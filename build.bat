@@ -1,13 +1,49 @@
 @echo off
-rem Double-click to rebuild the game into build\ (game_name_placeholder.exe + .pck) and build\game_name_placeholder.zip.
+rem Double-click to build the game for Windows and Mac. The two zips to hand out end up in build\.
+setlocal
 cd /d "%~dp0"
-if not exist build mkdir build
-"tools\godot\Godot_v4.8-stable_win64_console.exe" --headless --path . --export-pack "Windows Desktop" build\game_name_placeholder.pck
-copy /y "tools\godot\Godot_v4.8-stable_win64.exe" build\game_name_placeholder.exe >nul
-powershell -NoProfile -Command "Compress-Archive -Force -Path build\game_name_placeholder.exe, build\game_name_placeholder.pck -DestinationPath build\game_name_placeholder.zip"
-echo Built: build\game_name_placeholder.exe
-rem Mac: needs macos.zip from Godot's official 4.8 export templates in tools\godot.
-if exist tools\godot\macos.zip (
-  "tools\godot\Godot_v4.8-stable_win64_console.exe" --headless --path . --export-release "macOS" build\game_name_placeholder_mac.zip && echo Built: build\game_name_placeholder_mac.zip
-) else echo No Mac build: tools\godot\macos.zip is missing
+set NAME=game_name_placeholder
+set ENGINE=tools\godot\Godot_v4.8-stable_win64
+set WIN=build\%NAME%.zip
+set MAC=build\%NAME%_mac.zip
 
+if not exist "%ENGINE%.exe" set "WHY=%ENGINE%.exe is missing: get Godot 4.8 from godotengine.org" & goto failed
+if not exist "%ENGINE%_console.exe" set "WHY=%ENGINE%_console.exe is missing: it comes with Godot 4.8" & goto failed
+if not exist tools\godot\macos.zip set "WHY=tools\godot\macos.zip is missing: it is in Godot's 4.8 export templates" & goto failed
+if not exist build mkdir build
+rem The old files go first, so that a failed step can't pass off an old version as new.
+for %%f in ("build\%NAME%.exe" "build\%NAME%.pck" "%WIN%" "%MAC%") do (
+  if exist %%f del /q %%f
+  if exist %%f set "WHY=%%~f is in use: close the game first" & goto failed
+)
+
+echo [1/3] Reading new pictures and files ...
+"%ENGINE%_console.exe" --headless --path . --import >build\log.txt 2>&1
+if errorlevel 1 set "WHY=Godot could not read the project, see build\log.txt" & goto failed
+
+echo [2/3] Windows ...
+"%ENGINE%_console.exe" --headless --path . --export-pack "Windows Desktop" "build\%NAME%.pck" >>build\log.txt 2>&1
+if errorlevel 1 set "WHY=The Windows version failed, see build\log.txt" & goto failed
+if not exist "build\%NAME%.pck" set "WHY=The Windows version failed, see build\log.txt" & goto failed
+copy /y "%ENGINE%.exe" "build\%NAME%.exe" >nul
+if errorlevel 1 set "WHY=Could not copy the Windows program" & goto failed
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'build\%NAME%.exe', 'build\%NAME%.pck' -DestinationPath '%WIN%'"
+if errorlevel 1 set "WHY=Could not pack the Windows zip" & goto failed
+
+echo [3/3] Mac ...
+"%ENGINE%_console.exe" --headless --path . --export-release "macOS" "%MAC%" >>build\log.txt 2>&1
+if errorlevel 1 set "WHY=The Mac version failed, see build\log.txt" & goto failed
+if not exist "%MAC%" set "WHY=The Mac version failed, see build\log.txt" & goto failed
+
+echo.
+echo Done:
+echo   Windows: %WIN%
+echo   Mac:     %MAC%
+pause
+exit /b 0
+
+:failed
+echo.
+echo NOT BUILT. %WHY%
+pause
+exit /b 1

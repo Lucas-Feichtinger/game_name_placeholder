@@ -3,7 +3,7 @@
 The user's own list, noted on 2026-12-20. **Start an item only when the user says so.** 4, 5 and 6 are done (2026-12-20); trading with ships itself is not. **Gameplay first, visual tasks later** (user, 2026-12-20, 15:22).
 
 1. **Update all building models, one by one.** The tier 1 houses themselves are new, but everything else on their plots still looks old: the chicken coop, the clothing racks, the floors.
-2. **Start working on the fighting.** (Battles were parked until now.)
+2. **Start working on the fighting.** The task is written: `tasks/battles/TASK.md` (2026-12-20).
 3. **Home screen.**
 4. DONE **Better layout of the UI in the game.**
    - The top shows how many citizens of each tier are in use.
