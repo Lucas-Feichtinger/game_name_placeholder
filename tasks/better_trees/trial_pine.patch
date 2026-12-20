@@ -1,0 +1,162 @@
+diff --git a/scripts/models.gd b/scripts/models.gd
+index 8640179..207e01f 100755
+--- a/scripts/models.gd
++++ b/scripts/models.gd
+@@ -1430,6 +1430,45 @@ static func _limb(b: Builder, from: Vector3, to: Vector3, r0: float, r1: float,
+ 	b.add(m, Transform3D(basis, (from + to) * 0.5), c, S.PLANKS if r0 > 0.05 else S.PLAIN)  # thin twigs: plain (see _drystone)
+ 
+ 
++## TRIAL of 2026-12-20: an umbrella pine. A trunk and its limbs, a dark lump for every bough, and on each lump many
++## small sprays of needles that face outwards from it, so that each one catches the light its own way.
++## far: 0 close up, 1 from about zoom 90 on, 2 from about zoom 265 on.
++const PINE_TONES: Array[Color] = [Color("2b4531"), Color("3e5e3d"), Color("567842"), Color("739048"), Color("90a351")]
++const PINE_BOUGHS := [[Vector3(0.14, 1.98, -0.08), 0.5, 0.21], [Vector3(-0.56, 1.76, 0.1), 0.4, 0.16], [Vector3(0.78, 1.74, 0.12), 0.38, 0.16],
++	[Vector3(0.36, 1.78, -0.6), 0.36, 0.15], [Vector3(0.14, 1.68, 0.56), 0.4, 0.16], [Vector3(-0.38, 1.88, -0.42), 0.34, 0.15]]  # middle, radius, height
++
++
++static func _pine(b: Builder, far := 0) -> void:
++	var fork := Vector3(0.12, 1.12, 0.03)
++	var crown := Vector3(0.12, 1.3, 0.0)
++	if far < 2:
++		_limb(b, Vector3(0, -0.1, 0), Vector3(0.02, 0.6, 0), 0.1, 0.075, BARK)
++		_limb(b, Vector3(0.02, 0.6, 0), fork, 0.075, 0.06, BARK)
++	for i in PINE_BOUGHS.size():
++		var mid: Vector3 = PINE_BOUGHS[i][0]
++		var r: float = PINE_BOUGHS[i][1]
++		var h: float = PINE_BOUGHS[i][2]
++		if far == 0:
++			_limb(b, fork, mid + Vector3(0, -h * 0.4, 0), 0.05, 0.022, BARK.lightened(0.05 * (i % 2)))
++		if far < 2:  # the dark inside: two low cones back to back, 12 triangles
++			for k in 6:
++				var p0 := mid + Vector3(cos(k * TAU / 6.0) * r, -h * 0.25, sin(k * TAU / 6.0) * r)
++				var p1 := mid + Vector3(cos((k + 1) * TAU / 6.0) * r, -h * 0.25, sin((k + 1) * TAU / 6.0) * r)
++				b.tri(p1, p0, mid + Vector3(0, h * 0.7, 0), Color("27402f"), S.LEAVES)
++				b.tri(p0, p1, mid + Vector3(0, -h * 0.7, 0), Color("27402f"), S.LEAVES)
++		var sprays: int = [24, 7, 2][far]
++		for k in sprays:
++			var y := 1.0 - (k + 0.5) * 1.45 / sprays + (_r(i * 7 + k, 21) - 0.5) * 0.3
++			var turn := k * 2.39996 + i * 1.7 + (_r(i * 5 + k, 22) - 0.5) * 1.1
++			var flat := sqrt(maxf(0.0, 1.0 - y * y))
++			var out := Vector3(cos(turn) * flat, y, sin(turn) * flat)
++			var at := mid + out * Vector3(r, h, r) * (0.88 + _r(i * 3 + k, 23) * 0.3)
++			var faces := ((out / Vector3(r, h, r)).normalized() * 0.8 + (at - crown).normalized() * 0.4).normalized()
++			var sunny := clampf(0.5 + out.y * 0.42 - out.x * 0.2 + out.z * 0.1 + (_r(i * 11 + k, 24) - 0.5) * 0.34, 0.0, 0.999)
++			var size: Vector2 = Vector2(0.31, 0.25) * (0.7 + _r(k, i + 25) * 0.65) * [1.0, 1.75, 2.9][far]
++			b.card(at, size, PINE_TONES[int(sunny * 5.0)], C.NEEDLES, faces)
++
++
+ ## An old olive tree: a short twisted trunk splitting into limbs, branches spreading out to clumps of
+ ## narrow silver-green leaves, and a few dark olives.
+ static func _olive_tree(b: Builder, pos: Vector3, s: float) -> void:
+@@ -1752,15 +1791,10 @@ static func decor(kind: String) -> ArrayMesh:
+ 				b.card(Vector3(0.36, 0.32, 0.14), Vector2(0.7, 0.8), Color.WHITE, C.REED, Vector3(0, 1, 0.3))
+ 			"thyme":
+ 				b.card(Vector3(0, 0.1, 0), Vector2(0.62, 0.56), Color.WHITE, C.THYME, Vector3(-0.2, 1, 0.3))
+-			"pine", "tree":  # Aleppo / umbrella pine: a bare trunk and a flat, dark crown
+-				b.cyl(0.07, 1.05, Vector3.ZERO, BARK, 0.05, 6, S.PLANKS)
+-				b.box(Vector3(0.04, 0.04, 0.35), Vector3(0.0, 0.9, 0.12), BARK, 0.0, S.PLANKS)
+-				var top := Vector3(0.02, 1.2, 0)
+-				for i in 11:
+-					var a := i * 2.39
+-					var r := 0.18 + _r(i, 3) * 0.4
+-					var o := Vector3(cos(a) * r, (_r(i, 4) - 0.5) * 0.14 + (0.08 if r < 0.3 else 0.0), sin(a) * r * 0.8)
+-					b.card(top + o, Vector2(0.62, 0.42), PINE.lightened((_r(i, 5) - 0.5) * 0.12), C.PINE, o * 1.5 + Vector3(0, 0.9, 0))
++			"pine", "tree":
++				_pine(b)
++			"pine_mid":
++				_pine(b, 1)
+ 			"oak":  # holm oak: a round, dense crown
+ 				b.cyl(0.07, 0.55, Vector3.ZERO, BARK, 0.05, 6, S.PLANKS)
+ 				var top := Vector3(0, 0.92, 0)
+@@ -1774,10 +1808,8 @@ static func decor(kind: String) -> ArrayMesh:
+ 				_cypress(b, Vector3.ZERO, 1.7 + _r(1, 1) * 0.2)
+ 			"olive":
+ 				_olive_tree(b, Vector3.ZERO, 1.0)
+-			"pine_far":  # trees as seen from far above: a few big leaves
+-				for i in 3:
+-					var o := Vector3(cos(i * 2.39) * 0.26, i * 0.05, sin(i * 2.39) * 0.2)
+-					b.card(Vector3(0, 1.2, 0) + o, Vector2(1.05, 0.66), PINE.lightened((i - 1) * 0.06), C.PINE, o * 1.5 + Vector3(0, 0.9, 0))
++			"pine_far":
++				_pine(b, 2)
+ 			"oak_far":
+ 				for i in 3:
+ 					var o := Vector3(cos(i * 2.39) * 0.2, (i - 1) * 0.22, sin(i * 2.39) * 0.2)
+diff --git a/scripts/pixel_art.gd b/scripts/pixel_art.gd
+index 004f399..032a860 100755
+--- a/scripts/pixel_art.gd
++++ b/scripts/pixel_art.gd
+@@ -7,7 +7,7 @@ class_name PixelArt
+ ## A vertex carries its texture id in the colour alpha (see code()).
+ 
+ enum Surf { PLAIN, PLASTER, STONE, TILES, PLANKS, BOARDS, LEAVES, THATCH, GRASS, SAND, ROCK, CLIFF, COBBLE, DIRT, FIELD, MARBLE, FLAGS, SOIL }
+-enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES, CLUMP, BROOM, REED, THYME, OLEANDER, SCRUB }
++enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES, CLUMP, BROOM, REED, THYME, OLEANDER, SCRUB, NEEDLES }
+ 
+ const SIZE := 64
+ const CARD := 16
+@@ -412,6 +412,7 @@ static func _card(id: int) -> Image:
+ 		Card.STALKS: _tuft(img, 250, 9, true)
+ 		Card.BLOOM: _bloom(img)
+ 		Card.CYPRESS: _cypress(img)
++		Card.NEEDLES: _needles(img)
+ 		Card.VINE: _vine(img)
+ 		Card.STONES: _stones(img)
+ 		Card.CLUMP: _grass_clump(img)
+@@ -424,6 +425,18 @@ static func _card(id: int) -> Image:
+ 	return img
+ 
+ 
++## A spray of needle tufts with gaps between them, painted in blocks of 2 x 2 so that it survives being drawn small.
++static func _needles(img: Image) -> void:
++	for t: Array in [[3, 2, 0], [5, 1, 1], [1, 4, 2], [4, 4, 3], [6, 3, 4], [2, 6, 5], [5, 6, 6]]:
++		for s: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
++			var q := Vector2i(t[0], t[1]) + s
++			if q.x < 0 or q.y < 0 or q.x > 7 or q.y > 7 or _h(q.x, q.y, 400 + t[2]) < 0.07:
++				continue
++			var v := 1.16 if s.y < 0 else (0.98 if s.y == 0 else 0.76)
++			v *= 1.06 - (q.x + q.y) * 0.014
++			img.fill_rect(Rect2i(q * 2, Vector2i(2, 2)), Color(v * 0.8, v * 0.8, v * 0.8, 1.0))
++
++
+ ## A clump of foliage: a ragged blob, four shades lit from the upper left, optional holes.
+ static func _clump(img: Image, c: Vector2, r: Vector2, holes: float, s: int, needles := false) -> void:
+ 	for y in CARD:
+diff --git a/scripts/terrain_chunk.gd b/scripts/terrain_chunk.gd
+index fa1f9d2..3fd8314 100755
+--- a/scripts/terrain_chunk.gd
++++ b/scripts/terrain_chunk.gd
+@@ -272,6 +272,12 @@ func _show(name: String, buffer: PackedFloat32Array) -> void:
+ 			var far := _many(Models.decor(kind + "_far"))
+ 			far.visibility_range_begin = TREE_FAR
+ 			_things[name].append(far)
++			if kind == "pine":  # TRIAL: only the pine has a version for the middle distance yet
++				mmi.visibility_range_end = 155.0
++				var mid := _many(Models.decor("pine_mid"))
++				mid.visibility_range_begin = 155.0
++				mid.visibility_range_end = TREE_FAR
++				_things[name].append(mid)
+ 	for mmi: MultiMeshInstance3D in _things[name]:
+ 		mmi.multimesh.instance_count = buffer.size() / Wild.FLOATS
+ 		if buffer:
+diff --git a/scripts/wild.gd b/scripts/wild.gd
+index 7664e22..18e32d0 100644
+--- a/scripts/wild.gd
++++ b/scripts/wild.gd
+@@ -238,7 +238,7 @@ func _plants(h: Vector2i) -> void:
+ 			plant("bloom", near(mid), 1.0, h, Color("f6f2e6"))
+ 		return
+ 	if t == World.T.FOREST:
+-		for n in 3:
++		for n in 2:  # fewer, for their crowns are wider
+ 			var p := near(mid, 0.85)
+ 			if world.field_at("wood", p) < 0.012:  # the wood's edge follows its own line, not the tiles
+ 				if r.randf() < 0.45:
+@@ -246,7 +246,7 @@ func _plants(h: Vector2i) -> void:
+ 				continue
+ 			if n == 2 and r.randf() < 0.3:
+ 				continue
+-			plant(_tree(wet, peak, east), p, r.randf_range(0.92, 1.35), h)
++			plant(_tree(wet, peak, east), p, r.randf_range(0.8, 1.2), h, Color(0.9, 0.96, 0.98).lerp(Color(1.06, 1.0, 0.88), pick(h, 40 + n)))
+ 		if r.randf() < 0.3:
+ 			plant("scrub", near(mid), r.randf_range(0.5, 0.85), h)
+ 		return

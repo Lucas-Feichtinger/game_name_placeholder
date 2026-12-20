@@ -1,0 +1,214 @@
+class_name Crops
+extends Wild
+## What people grow and leave on the ground they work: wheat and flax in rows, vines on stakes, olive trees behind a
+## dry-stone wall with a gate, sheep on the pastures, blocks of cut stone by the quarries. sow() works out one block of
+## the map. The rows run on from tile to tile, and everything keeps inside the rounded outline that the land shader
+## paints (shaders/worked.gdshaderinc, plot_at), so a field looks like one field and not like tiles.
+
+const TREES := ["pine", "pine", "oak", "oak", "cypress"]
+const WALL := 0.53  # length of one piece of dry-stone wall
+
+var kind := ""      # the building type being worked on
+var _gates := {}    # tile of a grove -> its grove's gate, [tile x, tile y, edge]
+
+
+static func sow(w: World, tiles: Array[Vector2i]) -> Dictionary:
+	var me := Crops.new()
+	me.world = w
+	me.land = w.land
+	for h in tiles:
+		if w.occupant.has(h) and not w.is_road(h):
+			me.r.seed = hash(h) + 1
+			me.kind = w.occupant[h]["type"]
+			me._work(h, w.types[me.kind]["ground"])
+	return me.found
+
+
+func _work(h: Vector2i, ground: String) -> void:
+	var mid := Tile.to_plane(h)
+	match ground:
+		"field":
+			for p in _rows(h, Vector2(0.53, 0.26), 0.55):
+				put("plant:wheat", _on(p), r.randf_range(-0.05, 0.05), r.randf_range(0.92, 1.08), h)
+			for i in Tile.SIDES:  # stones cleared from the soil and dropped along its edge: heaps here and there, no wall
+				if not _mine(h + Tile.EDGES[i]):
+					var line := _border(h, i, -0.06)
+					for k in 2:
+						if r.randf() < 0.6:
+							rock("chips" if r.randf() < 0.65 else "block", line[r.randi() % line.size()], r.randf_range(0.34, 0.62), 0.05, h, r.randf() * TAU)
+		"flax":
+			for p in _rows(h, Vector2(0.3, 0.28), 0.53):
+				plant("flax", p + _off(0.05), r.randf_range(0.85, 1.15), h)
+		"vines":
+			for p in _rows(h, Vector2(1.2, 0.8), 0.6):
+				put("plant:vine", _on(p), 0.0, 1.0, h)
+		"grove":
+			var groves := 0
+			for p in _rows(h, Vector2(1.2, 1.15), 0.62):
+				groves += 1
+				tree("olive", p + _off(0.14), h, groves, false, r.randf_range(0.54, 0.66))
+			_scatter(h, "tuft", 2, 0.4, Color("b8a860"))
+			_wall(h)
+		"pasture", "goatpasture":
+			_scatter(h, "tuft", 3, 0.6, Color("a9b25a") if ground == "pasture" else Color("c0ad62"))
+			_scatter(h, "bloom", 1, 0.2, Color("f4f0e2"))
+			_scatter(h, "sheep" if ground == "pasture" else "goat", 1, 0.7)
+		"paddy":
+			for p in _rows(h, Vector2(0.32, 0.3), 0.68):
+				plant("rice", p + _off(0.05), r.randf_range(0.85, 1.1), h)
+		"bamboo":
+			if world.types[kind].has("module_of"):
+				for p in _rows(h, Vector2(0.62, 0.6), 0.52):
+					plant("bamboo", p + _off(0.16), r.randf_range(0.8, 1.15), h)
+		"herbs":
+			for p in _rows(h, Vector2(0.44, 0.42), 0.55):
+				plant("herb", p + _off(0.06), r.randf_range(0.85, 1.2), h)
+		"lacquertrees":
+			for p in _rows(h, Vector2(1.1, 1.1), 0.56):
+				plant("lacquertree", p + _off(0.16), r.randf_range(0.85, 1.15), h)
+		"mulberries":
+			for p in _rows(h, Vector2(0.9, 0.85), 0.56):
+				plant("mulberry", p + _off(0.1), r.randf_range(0.85, 1.15), h)
+		"forest":  # trees the lumberjack has planted
+			for n in 2:
+				tree(TREES[r.randi() % TREES.size()], near(mid, 0.7), h, n)
+			_scatter(h, "scrub", 1, 0.35)
+		"quarry":
+			_scatter(h, "block", 2, 0.7)
+		"clay":
+			_scatter(h, "clay", 2, 0.8)
+		"garden":
+			_scatter(h, "tuft", 2, 0.35, Color("a9ab55"))
+			_scatter(h, "bloom", 1, 0.25, BLOOMS[r.randi() % BLOOMS.size()])
+
+
+func _off(far: float) -> Vector2:
+	return Vector2(r.randf_range(-far, far), r.randf_range(-far, far))
+
+
+func _on(p: Vector2) -> Vector3:
+	return Vector3(p.x, land.height_at(p) - 0.02, p.y)
+
+
+func _scatter(h: Vector2i, what: String, count: int, chance: float, tint := Color.WHITE) -> void:
+	for n in count:
+		if r.randf() < chance:
+			plant(what, near(Tile.to_plane(h), 0.62), r.randf_range(0.85, 1.2), h, tint)
+
+
+func _mine(h: Vector2i) -> bool:
+	return world.occupant.get(h, {}).get("type") == kind
+
+
+## How deep inside the plot a point lies: 0.5 at its outline, 1 in the middle of a tile. The same vote of the four
+## tiles around it that the land shader takes.
+func _depth(p: Vector2) -> float:
+	var u := p / Tile.SIZE
+	var i := Vector2i(u.floor())
+	var f := u - u.floor()
+	return (1.0 - f.y) * ((1.0 - f.x) * float(_mine(i)) + f.x * float(_mine(i + Vector2i(1, 0)))) \
+		+ f.y * ((1.0 - f.x) * float(_mine(i + Vector2i(0, 1))) + f.x * float(_mine(i + Vector2i(1, 1))))
+
+
+## Places in a tile to plant at: a grid laid over the whole island, its rows bending a little, every other row shifted
+## by half a step. Only those at least this deep in the plot.
+func _rows(h: Vector2i, gap: Vector2, deep: float) -> PackedVector2Array:
+	var lo := Tile.to_plane(h) - Vector2(Tile.SIZE, Tile.SIZE) * 0.5
+	var out := PackedVector2Array()
+	for j in range(ceili(lo.y / gap.y), ceili((lo.y + Tile.SIZE) / gap.y)):
+		var shift := 0.5 if posmod(j, 2) else 0.0
+		for i in range(ceili(lo.x / gap.x - shift), ceili((lo.x + Tile.SIZE) / gap.x - shift)):
+			var p := Vector2((i + shift) * gap.x, j * gap.y)
+			p.y += sin(p.x * 0.6 + p.y * 0.1) * 0.09
+			if _depth(p) > deep:
+				out.append(p)
+	return out
+
+
+## The plot's outline from the middle of a tile's outer edge i on to the middle of the next outer edge, clockwise:
+## straight along a straight border, rounded at the corners. `inset`: how far inside the true outline.
+func _border(h: Vector2i, i: int, inset: float) -> PackedVector2Array:
+	var j := (i + 1) % Tile.SIDES
+	var next := h
+	var next_i := j
+	if _mine(h + Tile.EDGES[j]):
+		next = h + Tile.EDGES[j]
+		next_i = i
+		if _mine(next + Tile.EDGES[i]):
+			next += Tile.EDGES[i]
+			next_i = (i + 3) % Tile.SIDES
+	var out := Vector2(Tile.EDGES[i])
+	var out2 := Vector2(Tile.EDGES[next_i])
+	var half := Tile.SIZE * 0.5
+	var a := Tile.to_plane(h) + out * (half - inset)
+	var b := Tile.to_plane(next) + out2 * (half - inset)
+	var c := Tile.to_plane(h) + (out + Vector2(Tile.EDGES[j])) * half - out * inset
+	if next_i != i:
+		c -= out2 * inset
+	var pts := PackedVector2Array()
+	for k in 9:
+		pts.append(a.lerp(c, k / 8.0).lerp(c.lerp(b, k / 8.0), k / 8.0))
+	return pts
+
+
+## The dry-stone wall round an olive grove, following its outline, with a gate on the side nearest the farm.
+func _wall(h: Vector2i) -> void:
+	for i in Tile.SIDES:
+		if _mine(h + Tile.EDGES[i]):
+			continue
+		var g := _gate(h)
+		var gate := Tile.to_plane(Vector2i(g.x, g.y)) + Vector2(Tile.EDGES[g.z]) * (Tile.SIZE * 0.5 - 0.12)
+		var line := _border(h, i, 0.12)
+		if g == Vector3i(h.x, h.y, i):
+			var along := Vector2(Tile.EDGES[i]).orthogonal()
+			put("plant:gate", _on(gate), atan2(-along.y, along.x), 1.35, h)
+		var length := 0.0
+		for k in line.size() - 1:
+			length += line[k].distance_to(line[k + 1])
+		var count := maxi(1, roundi(length / WALL))
+		var at := 0.0
+		var n := 0
+		for k in line.size() - 1:
+			var step := line[k].distance_to(line[k + 1])
+			while n < count and (n + 0.5) * length / count <= at + step:
+				var p := line[k].lerp(line[k + 1], ((n + 0.5) * length / count - at) / maxf(step, 0.001))
+				var along := (line[k + 1] - line[k]).normalized()
+				if p.distance_to(gate) > 0.62:
+					put("plant:drywall%d" % (r.randi() % 4), _on(p) - Vector3(0, 0.03, 0), atan2(-along.y, along.x) + (PI if r.randf() < 0.5 else 0.0), 1.0, h)
+				n += 1
+			at += step
+
+
+## A grove's gate: [tile x, tile y, edge], of all its outer edges the one nearest an olive farm.
+func _gate(h: Vector2i) -> Vector3i:
+	if _gates.has(h):
+		return _gates[h]
+	var grove: Array[Vector2i] = [h]
+	var seen := {h: true}
+	var k := 0
+	while k < grove.size():
+		for d in Tile.EDGES:
+			if _mine(grove[k] + d) and not seen.has(grove[k] + d):
+				seen[grove[k] + d] = true
+				grove.append(grove[k] + d)
+		k += 1
+	var farm := Vector2.ZERO
+	var best := INF
+	for b in world.buildings:
+		if b["type"] == world.types[kind]["module_of"] and b["island"] == world.island[h]:
+			var d := Tile.center(b["tiles"]).distance_to(Tile.to_plane(h))
+			if d < best:
+				best = d
+				farm = Tile.center(b["tiles"])
+	var gate := Vector3i(h.x, h.y, 0)
+	best = INF
+	for t in grove:
+		for i in Tile.SIDES:
+			if not _mine(t + Tile.EDGES[i]):
+				var d := (Tile.to_plane(t) + Vector2(Tile.EDGES[i]) * 0.8).distance_to(farm)
+				if d < best:
+					best = d
+					gate = Vector3i(t.x, t.y, i)
+	for t in grove:
+		_gates[t] = gate
+	return gate

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Prompt interpreter: if this message asks for anything about the game, load the interpret skill first, open the reply with its Brief, and fill in the missing detail from its rules.'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,121 @@
+extends SceneTree
+## Run: godot --headless --script res://tests/test_m3.gd   (exit code = number of failures)
+
+var failures := 0
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failures += 1
+		push_error("FAIL: " + what)
+
+
+func _init() -> void:
+	# --- generated map: three islands with different fertility, joined by sea ---
+	var w := World.new()
+	w.load_types()
+	w.generate(42, 277, 135)
+	var land := [0, 0, 0, 0, 0, 0, 0, 0]
+	for h in w.island:
+		land[w.island[h]] += 1
+	check(land[0] > 1200 and land[1] > 600 and land[2] > 80, "all three islands have land: %s" % [land])
+	var naxos_hex: Vector2i = w.island.keys().filter(func(h): return w.island[h] == 1 and w.terrain[h] == World.T.GRASS)[0]
+	check(w.check("farm", naxos_hex, 0).ends_with("has no grain"), "no grain farms on Naxos")
+
+	var sea := Sea.new(w)
+	var west := Tile.from_plane(Vector2(10, w.plane_size().y - 10))
+	var east := Tile.from_plane(Vector2(w.plane_size().x - 10, 10))
+	check(sea.path(west, east).size() > 100, "ships can sail across the whole map")
+
+	# an island with a one-hex lake in the middle: the lake is not part of the sea
+	var lw := World.new()
+	lw.fill(9, 9, World.T.DEEP)
+	for h: Vector2i in lw.terrain:
+		var c := h.x
+		if c in range(2, 7) and h.y in range(2, 7):
+			lw.terrain[h] = World.T.GRASS
+	var lake := Vector2i(4, 4)
+	lw.terrain[lake] = World.T.SHALLOW
+	var lsea := Sea.new(lw)
+	check(not lsea.ids.has(lake), "inland lake is not sea")
+	check(lsea.ids.has(Vector2i.ZERO), "open water is sea")
+
+	# --- trade between two islands ---
+	var t := World.new()
+	t.load_types()
+	t.fill(12, 6, World.T.GRASS)
+	t.islands.append({"name": "Other", "fertility": []})
+	for h in t.island:
+		if h.x >= 6:
+			t.island[h] = 1
+	var a := t.add("warehouse", [Vector2i(0, 0)] as Array[Vector2i])
+	var b := t.add("warehouse", [Vector2i(8, 0)] as Array[Vector2i])
+	check(a["island"] == 0 and b["island"] == 1, "warehouses on different islands")
+	var e := Economy.new(t)
+	e.isle(0).stock["fish"] = 30.0
+	e.isle(0).stock["wood"] = 100.0
+	var ship := Ship.new()
+	ship.stops = [a, b]
+	ship.transfers = {"fish": [0, 1], "wood": [0, 1]}
+	e.trade(ship, 0)
+	check(ship.cargo["fish"] == 30.0 and ship.cargo["wood"] == 20.0, "30 fish fill two slots, wood the third: %s" % ship.cargo)
+	check(ship.used_slots() == ship.slots() and ship.room("wood") == 0.0 and ship.room("fish") == 10.0, "the hold is full, the fish slot has room")
+	check(e.isle(0).stock["fish"] == 0.0, "fish left island A")
+	e.trade(ship, 1)
+	check(e.isle(1).stock.get("fish", 0.0) == 30.0 and e.isle(1).stock.get("wood", 0.0) == 20.0, "fish and wood arrived on island B")
+	check(ship.carried() == 0.0, "ship unloaded everything")
+
+	ship.cargo = {"fish": 10.0}
+	e.isle(1).stock["fish"] = e.capacity(1) + 20.0
+	e.trade(ship, 1)
+	check(ship.cargo["fish"] == 10.0 and e.isle(1).stock["fish"] == e.capacity(1) + 20.0, "an overfull harbour takes nothing and gives nothing back")
+	ship.cargo = {}
+	e.isle(1).stock["fish"] = 30.0
+
+	# --- a 3-stop route: fish loaded at stop 1 stays aboard at stop 2 and is unloaded at stop 3 ---
+	var c := t.add("warehouse", [Vector2i(4, 2)] as Array[Vector2i])
+	ship.add_stop()
+	ship.stops[2] = c
+	ship.transfers = {}
+	for i in 2:
+		ship.cycle("fish")
+	check(ship.transfers["fish"] == [0, 2], "second click: 1→3, got %s" % [ship.transfers["fish"]])
+	e.isle(0).stock["fish"] = 10.0
+	e.trade(ship, 0)
+	e.trade(ship, 1)
+	check(ship.cargo.get("fish", 0.0) == 10.0, "fish stays aboard at stop 2")
+	e.trade(ship, 2)
+	check(ship.carried() == 0.0, "fish unloaded at stop 3")
+	ship.remove_stop()
+	check(ship.stops.size() == 2 and not ship.transfers.has("fish"), "removing stop 3 drops its transfers")
+	ship.stops[1] = b
+	ship.transfers = {"fish": [0, 1]}
+
+	# --- save and load round trip ---
+	e.gold = 1234.0
+	e.isle(1).stock["wool"] = 7.0
+	e.isle(0).stock["fish"] = 5.0
+	e.isle(0).supply = {1: {"fish": 0.75}}
+	var path := "user://test_save.json"
+	check(SaveGame.write(w, e, [ship], path) == "", "save written")
+	w.add("house", [w.island.keys()[0]] as Array[Vector2i])
+	check(SaveGame.write(w, e, [], path) == "", "save with a building written")
+	var d := SaveGame.read(path)
+	check(not d.is_empty(), "save can be read back")
+	var w2 := World.new()
+	w2.load_types()
+	var e2 := Economy.new(w2)
+	SaveGame.restore(d, w2, e2)
+	check(w2.buildings.size() == 1 and w2.buildings[0]["type"] == "house", "building restored")
+	check(e2.gold == 1234.0 and e2.isle(1).stock.get("wool") == 7.0, "gold and stock restored")
+	var home := {"tier": 1, "island": 0}
+	check(is_equal_approx(e2.need_met(home, "fish"), 0.75), "the houses are as well supplied as before: %s" % e2.need_met(home, "fish"))
+	d.erase("supply")
+	SaveGame.restore(d, w2, e2)
+	check(e2.need_met(home, "fish") == 1.0 and e2.need_met(home, "olives") == 0.0, "an older save: what is in storage counts as met")
+	check(w2.terrain == w.terrain, "terrain restored")
+	check(SaveGame.read("user://does_not_exist.json").is_empty(), "missing save is reported as empty")
+
+	ship.free()
+	print("tests: %d failure(s)" % failures)
+	quit(failures)

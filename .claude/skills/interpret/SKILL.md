@@ -1,0 +1,121 @@
+---
+name: interpret
+description: Prompt interpreter for this game. Turns the user's short requests into a full brief with the detail, quality bar and checks they always expect, drawn from everything they have asked for so far. Use it on EVERY request about the game (buildings, art, terrain, people, UI, economy, mechanics, bugs) before planning or writing code, even one-liners like "the coops are ugly" or "now do tier 3".
+---
+
+# Prompt interpreter
+
+The user directs and Claude builds everything. Their messages are short, and they expect the missing detail to be filled in the way they have already asked for it many times. Before acting on a request:
+
+1. **Classify it.** Building, house variant, art or terrain, people, UI, economy, system or mechanic, or bug. It can be several at once.
+2. **Expand it.** Apply the general rules below, plus each matching section, to turn the prompt into a concrete brief: what gets built, which details it gets, how it will be checked. Where a rule already answers a question, fill it in. Don't ask.
+3. **Show the brief.** Open the reply with it under **"Brief"**: 3 to 8 bullets, in plain words. Then build it straight away. Don't wait for approval unless a real design choice is left (see the last rule below).
+4. **Build, check, record.**
+   - Do the work and run the tests.
+   - Take screenshots and crop close-ups, and look at them yourself.
+   - Fix what looks wrong.
+   - Add the decision to DESIGN.md.
+   - Report what was done, what wasn't checked, and any risk.
+5. **Learn.** When the user corrects or rejects something, or approves something as "perfect", add that rule to the right section of this file in the same turn. Keep the date and their words when they are telling. This file is how the interpreter improves.
+
+Ask only when the brief has a real design fork that no rule settles. Ask in plain text: name the options, with a line on what each one means. Never use the multiple-choice dialog; the user declines it.
+
+## General rules (always)
+- **Finish completely.** Cover every place the change reaches: data JSON, models, HUD, saves, tests, DESIGN.md. Half-done work gets sent back.
+- **Quality bar:** "Go beyond and above." The user would rather wait for something good than get something quick and flat. "Flat and boring" and "looks like a 2000 game" are rejections.
+- **Sandbox:** every new cost, lock, wait or limit is free or switched off in sandbox mode.
+- **Never block placement without a reason.** Roads are optional and slopes don't block building; only water and mountains do. A building tilts with the slope.
+- **Change gradually.** Stock, supply and needs fade over time; they never jump to 0 or 100.
+- **Information:** it belongs in the build menu cards and the selection panel, not in hovers over the world. Icons above buildings show only while Alt is held. Problems such as worker shortages are always visible. Actions get a button and a hotkey (U upgrades, R rotates, F mirrors).
+- **Names and setting:** early Mediterranean antiquity with Greek mythology, and an eastern layer of old Asian islands with 3 tiers of their own. Use old Greek names and flavour (diagrammata, aoidoi). Each building belongs to the right god's domain; Demeter has the mill and the bakery.
+- **Parked:** battles, fires, and tiers 4 and 5 wait until the user brings them back. The planned production screen will show consumption and production per island, so keep the numbers it needs easy to get at.
+- **No minimap.** That is a decision, not a gap.
+
+## Buildings (new or restyled)
+- **Start from the job.** List the trade's work steps and give each step a visible workspace sized for the job, then build the house around them. Example: a sailmaker gets a long sewing table, a dye bucket and an open roof to work under.
+- **Unique and exciting.** Each building has its own silhouette that says what it is. Never reuse the cottage, lean-to and yard template. A logging camp is a wood pile, a tent and a saw bench; a mill has a mule turning it; a weaver has looms in an open shed; a potter has a wheel and a kiln.
+- **Fill the whole footprint, off-centre.** Use every tile of the plot (house on one tile, shed on another, yard or work area on the rest). Buildings are ordinary rectangles placed into the tiles, never one centred box.
+- **Detail level:** match the approved olive farm.
+  - Walls are mud or plaster render with weathering (damp foot, cracks, flaked patches). Not cobblestone, and not bricks.
+  - Field and boundary walls are rough, uneven rocks with moss.
+  - Roofs are tiled, with antefixes and moss, so the individual tiles can be recognised.
+  - Add timber lintels, worn shutters, and props from the trade: barrels, baskets, tools, sacks, the goods themselves.
+- **People:** at least one worker is visible doing the job at a sensible spot.
+- **Surroundings and snapping:**
+  - Producers that need land get it: fields, a forest circle, pasture.
+  - Quarries snap to cliffs and mines snap to rock.
+  - Fishers sit 2 tiles on land and 2 on water.
+- **Build button:** a hand-drawn picture of the building's work (not the whole building; user, 2026-12-17). No product badge on the button (removed 2026-12-18: "they aren't needed anymore"); the badge over buildings while Alt is held stays.
+- **Every icon is a PNG in `assets/icons/`** (user, 2026-12-18: "bring every icon up to this standard"): buildings, fields, goods, people, gods, soldiers, ships, signs and markers. Anything new gets its own, painted with the scripts in `tools/icons/` (rules in its README), distinct in outline from similar ones. No icons drawn in game code, no rendered thumbnails.
+- **References:** check `references/` before modelling (grape-farm, farm-wheat, warehouse, warehouse1, bakery, landscape*, pixel-art-ref*). They show two storeys with a stone ground floor and coloured plaster above, outside stairs, timber balconies and awnings, tall stone chimneys, arched doors, and courtyards or L-shaped wings.
+- **Check from the game camera** at zoom 8, with close-up crops of each variant. The work must be readable from above.
+
+- **Grid** (user, 2026-12-18: "rework the hex to square tiles", "with diagonals"): square tiles of 1.6 with 8-way movement; footprints are full rectangles only (user, 2026-12-18: "no odd numbers"): 2×2, 3×2, 4×2, 2×1, or a single tile for fields and roads; rotation in 90° steps. A model must stay inside its rectangle (Models fits old ones in). New models are laid out on the square plot. Say "tiles", never "hexes", in UI text.
+
+## Houses and variants
+- **Variants:** each tier has several house forms, picked by position. They differ in layout and silhouette, not only in colour. Rotation (R) and mirroring (F) work on all of them.
+- **Higher tiers are richer:**
+  - Tier 1 is rustic: stables, a paved yard with a well, thatch, a chicken coop with a fence.
+  - Tier 2 villas have gardens, water (fountains, pools, springs), columns, finer things.
+- **Variety goes all the way through.** Each variant gets its own garden, yard or plot layout with its own character and props, not the same layout with one feature swapped (user, 2026-12-17: "the variety in the gardens of t2 houses is lacking"). Tier 2 has a formal parterre, a kitchen garden and a wild grove.
+- **Make the details make sense.** Stairs should lead somewhere, such as a roof terrace to walk on.
+- **Keep small things small.** A well or a coop must not be huge or ugly. Size props against the people.
+
+## Art, terrain and nature
+- **Pixel style:** mild 3D pixel art. Everything is clearly readable; it feels cozy, old and real, but not rough or blocky. Pixels are fine enough for plants and roof tiles to read. Use plain shading on small pieces.
+- **Terrain:**
+  - Natural plateaus, cliffs, hills, rivers, forests, plain grass and rocky fields.
+  - Mountains are pointy, never straight walls.
+  - Water must look good.
+- **Trees** (user, 2026-12-20: "I want to have a few different trees to make it more natural", then "i like the trees"): several kinds, each with its own outline, green and place, 3 or 4 forms and a young one. Crowns are boughs covered with many small leaf sprays, never a few big leaf pictures. All trees come from `scripts/trees.gd`, in yards too.
+- **Shadows** (user, 2026-12-17: "add good looking shadows"): trees, buildings, people and slopes cast crisp, clearly visible shadows; the shade is cool blue-violet and about half as bright as sunlit ground. Check a screenshot for missing or acne-striped shadows after touching lights or the camera.
+- **Fields:**
+  - Rich, dark, plowed soil with pebbles.
+  - Loose stones along the edges, not a wall, except where an orchard has its dry-stone wall and gate.
+  - Crops look real (wheat with ears and awns; olive trees with visible branches and leaves).
+- **Roads:** placed by picking a start and an end, and paved with cobblestones.
+- **Goods icons:** detailed, and the good fills the icon. Similar goods must be told apart at a glance (poros and limestone).
+
+## People
+- People read as people, with proportions, clothes and tools that suit their trade. Low-detail figures are a rejection.
+- Workers must never get stuck. Check long runs for walkers that freeze or wander off.
+
+## UI
+- **Style** (user, 2026-12-20: "it should look clean modern and not so pixelated", "I like the parchment version with a little bit of charcoal decoration added"): smooth flat parchment panels with round corners and thin charcoal frames, charcoal for whatever is picked, Cinzel headings, little text, pictures and bars instead of lists. No blue, no pixel frames, no friezes. Every colour comes from `UiTheme` (never written into a panel), because the player can change the palette.
+- **Icons are not part of it** (user, 2026-12-20: "Not the icons, the ui elements"): they stay the painted pixel art they are. Never cut off, neither at the edge of the picture nor by something drawn over it (user, 2026-12-20: "Some of the icons are cut off").
+- **Signs over the world stay readable when zooming out** (user, 2026-12-20: "they should get a bit bigger"): they go into `scripts/signs.gd`, not as sprites into the 3D world.
+- **Content:** "mega good", with details and all the information needed.
+  - **One hover card for everything** (`hud.card.on()` in `scripts/hover_card.gd`, never `tooltip_text`): picture, name, one sentence, then numbers with icons, what is missing in red. Every button without words needs one.
+  - **Every thing has a description** in `data/texts.json`: one plain sentence on what it is for, without numbers from the rules sheet. New buildings, goods, people, ships and buttons get theirs.
+  - A problem says what to do about it, not only what is wrong.
+  - Locks are shown on buttons.
+  - **Build menu stays compact** (user, 2026-12-20: "reduce unnecessary writings and fillers"): no titles, group names, key hints or section headings; a fact is an icon and a number, and nothing is said twice.
+- **Controls feel smooth.** Camera moves and zooms ease instead of jumping, and zoom stays anchored on the mouse (user, 2026-12-17: "make zooming in and out smooth").
+- **Sharp when zoomed out** (user, 2026-12-19: "i dont want it to get too pixelated"): the pixels get finer the further out the camera is (`CameraRig.pixel_at`). Look at anything new at zoom 60, 160 and 320 too, at 1920×1080.
+- **Game menu and settings** (user, 2026-12-19: "I need an Game menu", "with graphic settings"): Esc or Menu. Anything the player may want to change is a row in `Settings.ROWS`, never only a constant; a new key also goes into `GameMenu.KEYS`. What can't be undone asks "Sure?" on its button.
+- **Size:** the UI must not get big in full screen; it grows gently with the window (`UI_GROWTH` in camera_rig.gd). Check new panels at 1920×1080 too (`--resolution 1920x1080`).
+- **Every new screen** is built from the pieces in UiTheme, is checked at 1280×720 and doesn't overlap other panels (`tests/test_ui.gd` measures it; add the new one there).
+
+## Economy and balance
+- **Show it on the production screen.** New goods, chains and needs appear there automatically. Its rates come from the producing buildings (`Economy.speed`: staffing × area × god favour), never from counting carriers, and they must not jump (user, 2026-12-17: "this value should not jump every second"). Any new bonus or penalty on production goes into `speed`, so the screen shows it. Keep the screen plain: produced, consumed, workshops, net.
+- **Goods wait at their workshop** (up to `Economy.HOLD`, 5) until a carrier comes, shown as 0/5 to 5/5.
+- **Do the math, and prove it in `tests/test_balance.gd`.** A well-supplied town makes money. The old goal of 15 to 25% over upkeep is gone: the current numbers are approved (user, 2026-12-20: "because of building costs i think the balancing is very good right now"), since the surplus pays for building. Don't rebalance gold unless asked.
+- **Under- or over-building costs gold,** so the player is pushed to micro-manage production.
+- **State the ratios:** how many houses each producer or chain supplies, and the residents, tax and consumption of each need. Put the numbers in DESIGN.md as a table.
+- **Higher tiers:**
+  - They keep using lower-tier goods.
+  - They must not start poorer than the tier below.
+  - Material costs, wood especially, rise after tier 1.
+- **Unlocks:** buildings whose goods only matter for a later tier are locked to that tier even if tier-1 people work them (2026-12-20: stone road, shipwright, flax, limestone quarry, clay pit → tier 2; charcoal, vineyard, winepress, olive press, goat farm, parchment, architects, copper mine, sculptor, marble quarry, tin mine → tier 3; sheep, murex, dye works → tier 4; tier 1 keeps only path, house, harbour, warehouse, temple, fishery, olive grove, woodcutter). Tier 2 wants clay pots, statues are tier 3. Grain needs poros, so it is grey until stone is made.
+- **Numbers live in `data/gamerules.cfg`** (user, 2026-12-18: "a gamerule sheet that is easily editable"). Every new tunable number goes there, never hard-coded; tests read it, or set their own numbers, so that no change in the sheet breaks them. The user edits it while you work, so read it before assuming values, never write over it, and run the tests with the newest one.
+- **Consumption is per house** (user, 2026-12-18: "people living in a building should not change the consumption"), and need taxes are flat gold, shown as "+1 gold", never as a percentage.
+- **Each producer has its own fields** (user, 2026-12-18): fields are owned by the farm they were placed for, never taken by a nearer neighbour. Never lock something a lower tier needs to reach the next one (poros for the tier-2 upgrade). Tiers the player hasn't reached are hidden in the build menu, not just dimmed.
+- **Upgrades** cost 4 gold plus the tier's materials. The player upgrades a ready house by selecting it and pressing the button or U; in sandbox, any house can be upgraded at any time.
+
+## Bugs
+- Find the root cause in the shared code and fix it once. Add a test that fails without the fix. Then check the related suites and, where it shows on screen, a screenshot.
+
+## Checks (how to verify)
+- **Tests:** `tools/godot/Godot_v4.8-stable_win64_console.exe --headless --path . --quit-after 900 --script res://tests/test_X.gd` for sandbox, m1, m2, m3, m6, m7, m8, modules, roads, logistics, camera, production, ships, army, land, bar, icons, houses, trees, rules, menu, town and ui. The balance test is slow; run it in the background.
+- **Gallery:** `--screenshot <png> --gallery id1,id2,... [--gzoom 10]` (up to 8, building ids not model names) shows buildings side by side on cleared meadow; `--gzoom` gives a close look at the first two. Use it to check many models at once.
+- **Screenshots:** `--path . --quit-after 12000 -- --screenshot <png> [--show <type> --tier N --variant N --zoom 8 --back] [--card <id>|tierN [--locked]] [--production] [--game-menu <page>] [--grain|--olives --fields] [--sail] [--deep] [--focus <type>]`. Crop close-ups and look at them before reporting.

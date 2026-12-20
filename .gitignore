@@ -1,0 +1,12 @@
+# Godot itself (too big for GitHub; put it back in tools/godot to play or build) and the editor's cache
+tools/godot/
+.godot/
+# made by build.bat
+build/
+# old copies from before there was git
+_backup/
+# other people's pictures, only for looking at
+references/
+# personal Claude settings
+.claude/settings.local.json
+__pycache__/

@@ -1,0 +1,14 @@
+{
+	"demeter": {"name": "Demeter", "title": "goddess of the harvest", "offering": "bread", "domain": "harvest",
+		"blessing": "Farms, vineyards, groves, pastures and clay pits work 25% faster",
+		"wrath": "Farms, vineyards, groves, pastures and clay pits work at half speed"},
+	"poseidon": {"name": "Poseidon", "title": "god of the sea", "offering": "fish", "domain": "sea",
+		"blessing": "Fisheries work 25% faster, ships sail 25% faster",
+		"wrath": "Fisheries work at half speed, ships sail at half speed"},
+	"athena": {"name": "Athena", "title": "goddess of wisdom and the city", "offering": "oil", "domain": "city",
+		"blessing": "Houses pay 20% more taxes",
+		"wrath": "Houses pay 20% less taxes"},
+	"hephaestus": {"name": "Hephaestus", "title": "god of the forge", "offering": "pottery", "domain": "craft",
+		"blessing": "Workshops work 25% faster",
+		"wrath": "Workshops work at half speed"}
+}
