@@ -7,7 +7,6 @@ signal arrived(ship: Ship)
 signal departed(ship: Ship)
 
 const SPEED := 7.0  # world units (about 4 tiles) per second
-const SLOT := 20  # a hold slot carries up to this much of one good, or one squad of soldiers
 const LOAD_TIME := 2.0
 const MAX_STOPS := 4
 ## hp, damage per second, attack range, how far it spots prey, speed factor, hold slots; cost and the house tier
@@ -27,6 +26,11 @@ const COST: Dictionary = KINDS["trade"]["cost"]
 const NAMES := ["Argo", "Nike", "Thalassa", "Eos", "Alkyone", "Delphis", "Zephyros", "Aura", "Galene", "Thetis",
 	"Kymothoe", "Euploia", "Pontia", "Selene", "Halia", "Aktaia"]
 
+const SECONDS := {"trade": ["trireme", 90.0], "gaulos": ["gaulos", 180.0], "warship": ["war_trireme", 150.0]}  # its name in the rules sheet, and the time to build one if that says nothing
+
+static var _rules := World.rules()
+static var SLOT := maxi(1, int(_rules.get_value("ships", "slot", 40)))  # a hold slot carries up to this much of one good, or one squad of soldiers
+
 var kind := "trade"
 var hp := 100.0
 var age := 0.0            # seconds an enemy has been around
@@ -45,6 +49,11 @@ var goto := Vector2.INF  # a spot the player sent it to by right click; it ancho
 var title := ""           # the ship's own name, shown in its panel
 var speed_mult := 1.0  # set from Poseidon's mood
 var game_speed := 1.0  # 0 = paused
+
+
+## Seconds a shipwright with all its workers needs for one.
+static func build_time(k: String) -> float:
+	return maxf(1.0, float(_rules.get_value("ships", SECONDS[k][0] + "_seconds", SECONDS[k][1])))
 
 
 func stats() -> Dictionary:
@@ -68,7 +77,7 @@ func slots() -> int:
 func used_slots() -> int:
 	var n := troops.size()
 	for g in cargo:
-		n += ceili(cargo[g] / SLOT - 0.001)
+		n += ceili(cargo[g] / float(SLOT) - 0.001)
 	return n
 
 
@@ -77,7 +86,7 @@ func room(g: String) -> float:
 	var others := troops.size()
 	for h in cargo:
 		if h != g:
-			others += ceili(cargo[h] / SLOT - 0.001)
+			others += ceili(cargo[h] / float(SLOT) - 0.001)
 	return maxf(0.0, (slots() - others) * SLOT - cargo.get(g, 0.0))
 
 

@@ -11,6 +11,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
+	Ship.SLOT = 20  # its own number, whatever the rules sheet says
 	# --- generated map: three islands with different fertility, joined by sea ---
 	var w := World.new()
 	w.load_types()

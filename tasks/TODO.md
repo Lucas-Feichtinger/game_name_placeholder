@@ -11,6 +11,9 @@ The user's own list, noted on 2026-12-20. **Start an item only when the user say
    - DONE (2026-12-20, evening) **The new look:** parchment and charcoal, one hover card for everything, a description for every building, good and button, clear panels for whatever is selected.
 5. DONE **Place several houses at once** by dragging and releasing.
 6. DONE **Settling screen at the bottom** (added 15:21): for settling new islands, a screen at the bottom of the game with the harbour to click and place. The same screen is there at the start of the game.
+7. **Trading** (user, 2026-12-21).
+   - DONE **Loading ships in the storage panel,** and a ship panel with only what is needed.
+   - PLANNED **The trading screen** for routes between islands: `tasks/trading/TASK.md`, picture beside it. Waits for the user's go.
 
 ## Small things Claude found, part of item 1
 

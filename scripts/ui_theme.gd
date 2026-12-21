@@ -303,6 +303,11 @@ static func signed(v: float, digits := 1) -> String:
 
 
 ## An amount without needless zeros: 4, 0.3.
+static func clock(seconds: float) -> String:
+	var s := ceili(seconds)
+	return "%d:%02d" % [s / 60, s % 60]
+
+
 static func plain(v: float) -> String:
 	return str(snappedf(v, 0.1)).trim_suffix(".0")
 

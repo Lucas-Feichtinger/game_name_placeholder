@@ -107,7 +107,7 @@ func setup(g: Node) -> void:
 ## A new Hud in other colours opens on what the old one had open.
 func take_over(old: Hud) -> void:
 	bar.take_over(old.bar)
-	store_panel.open = old.store_panel.open
+	store_panel.take_over(old.store_panel)
 	production.visible = old.production.visible
 	panel.route_open = old.panel.route_open
 	sandbox_button.set_pressed_no_signal(old.sandbox_button.button_pressed)
@@ -367,6 +367,7 @@ func set_speed(v: float) -> void:
 
 
 func update_stats() -> void:
+	store_panel.tend()
 	var e: Economy = game.economy
 	var i: int = game.current_island()
 	var isl: Dictionary = game.world.islands[i]

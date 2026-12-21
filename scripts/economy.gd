@@ -437,6 +437,8 @@ func problem(b: Dictionary) -> String:
 		return "" if status in ["", "Working", "Starting"] else status
 	if b["type"] == "temple" and GODS_ON and (not b.has("god") or status.begins_with("No ")):
 		return status if status else "Not dedicated to a god yet"
+	if b["type"] == "shipwright" and b.get("orders", []) and speed(b) < 0.995:
+		return "Short of workers (%d%%)" % int(speed(b) * 100)
 	return ""
 
 

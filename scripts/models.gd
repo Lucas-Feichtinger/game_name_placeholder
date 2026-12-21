@@ -14,6 +14,7 @@ const Rustic := preload("res://scripts/models/rustic.gd")
 const Town := preload("res://scripts/models/town.gd")
 const Country := preload("res://scripts/models/country.gd")
 const East := preload("res://scripts/models/east.gd")
+const Grown := preload("res://scripts/grown.gd")
 
 
 # --- buildings ---------------------------------------------------------------
@@ -31,16 +32,16 @@ static func _mirror(src: ArrayMesh) -> ArrayMesh:
 			normals[i].x = -normals[i].x
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
-		var lods := {}
+		var lods: Dictionary = src.get_meta("lods", {}).get(k, {}).duplicate()
 		if arrays[Mesh.ARRAY_INDEX]:
 			arrays[Mesh.ARRAY_INDEX] = _turn_over(arrays[Mesh.ARRAY_INDEX])
-			lods = src.get_meta("lods", {}).get(k, {}).duplicate()
 			for far in lods:
 				lods[far] = _turn_over(lods[far])
 		else:
 			var sizes: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 			for what in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
 				arrays[what] = _turn_over(arrays[what], sizes)
+			# the vertex slots themselves swapped, so these index lists already wind the other way
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		mesh.surface_set_material(k, _mirrored_skin(src.surface_get_material(k)))
 		simpler[k] = lods
@@ -82,7 +83,9 @@ static func _add_sculpted(mesh: ArrayMesh, sculpted: String, at: Vector3) -> voi
 	var k := mesh.get_surface_count()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], src.get_meta("lods", {}))
 	mesh.surface_set_material(k, src.surface_get_material(0))
-	mesh.set_meta("lods", {k: src.get_meta("lods", {})})
+	var kept: Dictionary = mesh.get_meta("lods", {}) if mesh.has_meta("lods") else {}
+	kept[k] = src.get_meta("lods", {})
+	mesh.set_meta("lods", kept)
 
 
 ## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3}.
@@ -102,23 +105,23 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 		match model:
 			"house": Houses._house(b, tier, variant)
 			"warehouse": Civic._warehouse(b)
-			"harbour": Civic._harbour(b)
-			"storehouse": Rustic._storehouse(b)
-			"temple": Civic._temple(b)
+			"harbour": Grown.harbour(b)
+			"storehouse": Grown.warehouse(b)
+			"temple": Grown.temple(b)
 			"agora": Civic._agora(b)
 			"bathhouse": Civic._bathhouse(b)
 			"gymnasium": Civic._gymnasium(b)
 			"shipwright": Civic._shipwright(b)
-			"fishery": Rustic._fisher(b)
+			"fishery": Grown.fishery(b)
 			"murexhut": Country._murexhut(b)
 			"barn": Rustic._grainfarm(b)
 			"vinehut": Rustic._vinefarm(b)
-			"olivehut": Rustic._olivefarm(b)
+			"olivehut": Grown.olive(b)
 			"flaxhut": Country._flaxfarm(b)
 			"sheepfold": Country._sheepfarm(b)
 			"goathut": Country._goatfarm(b)
 			"clayshed": Country._claypit(b)
-			"lumberjack": Rustic._lumberjack(b)
+			"lumberjack": Grown.lumberjack(b)
 			"kiln": Country._charcoal(b)
 			"coppermine": Country._coppermine(b)
 			"tinmine": Country._tinmine(b)

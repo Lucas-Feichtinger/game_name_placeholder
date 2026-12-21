@@ -50,6 +50,7 @@ func open_spot(isle: int, room := 5) -> Vector2i:
 
 
 func _initialize() -> void:
+	Ship.SLOT = 20  # its own number, whatever the rules sheet says
 	get_root().add_child.call_deferred(troop_root)
 	await process_frame
 	w = World.new()

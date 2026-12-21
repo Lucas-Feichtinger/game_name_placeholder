@@ -26,9 +26,11 @@ var economy: Economy
 var logistics: Logistics
 var sea: Sea
 var deep: Deep
+var shipyard: Shipyard
 var army: Army
 var squad_root := Node3D.new()
 var selected_squads: Array[Squad] = []
+const Slip := preload("res://scripts/slip.gd")
 var colony_ship: Ship = null       # founding a colony: the harbour is placed from this ship's hold
 var drag_from := Vector2.INF       # where a box selection started, on screen
 const COLONY_WOOD := 10.0          # wood a ship must carry to found a colony (gold comes from the treasury)
@@ -101,6 +103,11 @@ func _ready() -> void:
 		message = text
 		hud.update_info())
 	deep.resume = _sail
+	shipyard = Shipyard.new(world, economy, sea)
+	shipyard.launch = _launch
+	shipyard.news.connect(func(text: String) -> void:
+		message = text
+		hud.update_info())
 	army = Army.new(world, economy, sea, ships)
 	army.make_squad = _make_squad
 	army.make_ship = _make_ship
@@ -265,6 +272,7 @@ func _process(dt: float) -> void:
 		economy.tick(1.0)
 		deep.tick(1.0)
 		army.tick(1.0)
+		shipyard.tick(1.0)
 		_board_waiting()
 		for s in army.squads:
 			_update_squad_bar(s)
@@ -467,6 +475,7 @@ func _apply() -> void:
 			message = "Not yours to pull down"
 			return
 		var b := world.remove_at(hover)
+		shipyard.scrap(b)
 		if b.has("node"):
 			b["node"].queue_free()
 		if is_same(b, selected):
@@ -804,6 +813,8 @@ func _select_none() -> void:
 func current_island() -> int:
 	if not selected.is_empty():
 		return selected["island"]
+	if hud and is_instance_valid(hud.store_panel.ship):  # a ship being loaded: the island it lies at
+		return hud.store_panel.quay["island"]
 	return world.nearest_island(Vector2(rig.position.x, rig.position.z))
 
 
@@ -1098,6 +1109,17 @@ func harbour_at(s: Ship) -> Dictionary:
 	return {}
 
 
+## Whether a ship of yours lies still at one of your harbours, ready to be loaded by hand. One that only calls there on
+## its route is not.
+func moored(s: Variant) -> bool:
+	return is_instance_valid(s) and ships.has(s) and not s.is_enemy() and s.path.is_empty() and s.wait <= 0.0 and not harbour_at(s).is_empty()
+
+
+## Your ships that lie so at an island.
+func moored_at(i: int) -> Array:
+	return ships.filter(func(s: Ship) -> bool: return moored(s) and harbour_at(s)["island"] == i)
+
+
 # --- ships -----------------------------------------------------------------
 
 func ship_at_mouse() -> Ship:
@@ -1186,20 +1208,30 @@ func _on_ship_removed(s: Ship) -> void:
 
 
 func build_ship(yard: Dictionary, kind := "trade") -> void:
-	var cost: Dictionary = Ship.KINDS[kind]["cost"]
-	var problem := economy.cost_problem_of(cost, yard["island"])
-	if not sea.has_dock(yard):
-		message = "No open water next to this shipwright"
-	elif not economy.sandbox and economy.reached < int(Ship.KINDS[kind].get("tier", 1)):
-		message = "Unlocks when %s live on your islands" % economy.tiers[int(Ship.KINDS[kind]["tier"])]["name"]
-	elif problem:
-		message = problem
-	else:
-		economy.pay_cost(cost, yard["island"])
-		_spawn_ship(sea.dock(yard), kind)
-		message = "Warship built. Give it a patrol route or a ship to escort." if kind == "warship" else "Ship built. Click it, then right-click where it should sail, or set its route."
+	var why := shipyard.problem(yard, kind)
+	message = why
+	if why.is_empty() and shipyard.order(yard, kind) and not economy.sandbox:
+		message = "%s ordered" % Ship.KINDS[kind]["name"]
+	_show_slip(yard)
 	hud.update_info()
 	hud.update_stats()
+	hud.update_details()
+
+
+func cancel_ship(yard: Dictionary, k: int) -> void:
+	shipyard.cancel(yard, k)
+	message = "Order cancelled: its price is back" if not economy.sandbox else ""
+	_show_slip(yard)
+	hud.update_info()
+	hud.update_stats()
+	hud.update_details()
+
+
+## A finished ship goes into the water. The key for the next ship goes to this one.
+func _launch(yard: Dictionary, kind: String) -> Ship:
+	var s := _spawn_ship(sea.dock(yard), kind)
+	_turn_of["ship"] = own_ships().size() - 2
+	return s
 
 
 func route_ok(s: Ship) -> bool:
@@ -1440,6 +1472,11 @@ func stop_name(s: Ship, k: int) -> String:
 	return world.islands[b["island"]]["name"]
 
 
+func _berth(s: Ship) -> String:
+	var b := harbour_at(s)
+	return "At anchor" if b.is_empty() else "In harbour on %s" % world.islands[b["island"]]["name"]
+
+
 func ship_status(s: Ship) -> String:
 	if s.is_enemy():
 		return "Hunting ships in the Deep" if s.fighting else "Lurking in the Deep"
@@ -1448,9 +1485,9 @@ func ship_status(s: Ship) -> String:
 	if s.escort and ships.has(s.escort):
 		return "Escorting a ship"
 	if s.goto != Vector2.INF:
-		return ("Sailing to the marked spot" if not s.path.is_empty() else "At anchor") + ("  ·  route paused" if route_ok(s) else "")
+		return ("Sailing to the marked spot" if not s.path.is_empty() else _berth(s)) + ("  ·  route paused" if route_ok(s) else "")
 	if not route_ok(s):
-		return "Idle: set every stop, or right-click the sea"
+		return _berth(s)
 	if s.wait > 0.0:
 		return "Loading at " + stop_name(s, s.leg)
 	return "Sailing to " + stop_name(s, s.leg)
@@ -1508,6 +1545,22 @@ func _add_view(b: Dictionary) -> void:
 	node.set_meta("top", top)
 	building_root.add_child(node)
 	b["node"] = node
+	if b["type"] == "shipwright":
+		_show_slip(b)
+
+
+## The ship on a yard's slip, as far as it has got.
+func _show_slip(b: Dictionary) -> void:
+	if not b.has("node"):
+		return
+	var mi: MeshInstance3D = b["node"].get_node_or_null("Slip")
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.name = "Slip"
+		mi.position = Slip.AT * Vector3(-1.0 if b.get("rot", 0) >= Tile.TURNS else 1.0, 1, 1)
+		b["node"].add_child(mi)
+	var o: Dictionary = Shipyard.orders(b)[0] if Shipyard.orders(b) else {}
+	mi.mesh = Slip.hull(o["kind"], Slip.stage(Shipyard.done(o))) if o else null
 
 
 ## The harbour's stone pier, from the quay's edge out into water deep enough for the ships that tie up beside it.
@@ -1567,6 +1620,9 @@ func _update_workers() -> void:
 		if b.has("worker"):
 			var producing: bool = world.types[b["type"]].has("produce")
 			b["worker"].active = not producing or b.get("status", "") == "Working"
+			if b["type"] == "shipwright":
+				b["worker"].active = not Shipyard.orders(b).is_empty() and economy.speed(b) > 0.0
+				_show_slip(b)
 	signs.update()
 
 
@@ -2290,6 +2346,13 @@ func _maybe_screenshot() -> void:
 			set_tool(id)
 			hover = world.hub(one) + Vector2i(3, -1)
 			_refresh_preview()
+		if "--slip" in args:  # a shipwright with a ship this far, 0 to 1, and another ordered
+			var share := float(args[args.find("--slip") + 1])
+			one["orders"] = [{"kind": "trade", "left": Ship.build_time("trade") * (1.0 - share)}, {"kind": "gaulos", "left": Ship.build_time("gaulos")}]
+			_show_slip(one)
+			if "--bare" not in args:  # without its panel and the tint over its tiles
+				selected = one
+				_selection_changed()
 		if "--area" in args:  # selected, so its area and the tiles it works are shaded
 			selected = one
 			_refresh_preview()
@@ -2405,6 +2468,14 @@ func _maybe_screenshot() -> void:
 			hud.bar.toggle_menu()
 	if "--tool" in args:  # debug: a tool or building in hand
 		set_tool(args[args.find("--tool") + 1])
+	if "--quay" in args:  # debug: a ship at the quay being loaded; with a number, as many ships
+		var quay := _place_near("warehouse", Tile.from_plane(world.harbours[0]))
+		var n := args.find("--quay") + 1
+		for k in maxi(1, int(args[n]) if n < args.size() else 1):
+			selected_ship = _spawn_ship(sea.dock(quay), "trade" if k == 0 else "gaulos")
+			selected_ship.cargo = {"wood": 20.0, "fish": 8.0}
+		look(selected_ship.plane_pos(), 20.0)
+		_selection_changed()
 	if "--storage" in args:  # debug: the storage of the sample town after a minute
 		_select_none()
 		hud.store_panel.shut()

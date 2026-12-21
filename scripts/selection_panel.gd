@@ -104,7 +104,7 @@ func _key() -> String:
 	var b: Dictionary = game.selected
 	if b.is_empty():
 		return ""
-	return "%s %s %s %s %d" % [b["type"], b["tiles"], b.get("tier", 0), b.get("god", ""), game.army.queue_of(b).size()]
+	return "%s %s %s %s %d" % [b["type"], b["tiles"], b.get("tier", 0), b.get("god", ""), game.army.queue_of(b).size() + Shipyard.orders(b).size()]
 
 
 func _squads() -> Array:
@@ -441,17 +441,48 @@ func _barracks(b: Dictionary) -> void:
 		_line("Army", [["", str(mine), "squad" if mine == 1 else "squads"], ["gold", str(int(game.economy.army_upkeep)), "a minute"]])
 
 
+## A shipwright: the ship on the slip and how long it still takes, what is ordered after it, and what can be ordered.
 func _yard(b: Dictionary) -> void:
-	for kind: String in ["trade", "gaulos", "warship"]:
+	var yard: Shipyard = game.shipyard
+	var list := Shipyard.orders(b)
+	if list:
+		var col := UiTheme.column(6)
+		for k in list.size():
+			var o: Dictionary = list[k]
+			var r := UiTheme.row(8)
+			r.add_child(UiTheme.icon("ship_" + o["kind"], 30 if k == 0 else 22))
+			var name_ := UiTheme.label(Ship.KINDS[o["kind"]]["name"], UiTheme.INK if k == 0 else UiTheme.SOFT, 14 if k == 0 else 13)
+			name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(name_)
+			var time := UiTheme.label("", UiTheme.INK if k == 0 else UiTheme.SOFT, 13)
+			r.add_child(time)
+			var off := UiTheme.shut(func() -> void: game.cancel_ship(b, list.find(o)))
+			off.custom_minimum_size = Vector2(24, 24)
+			hud.card.on(off, func() -> Dictionary: return HoverCard.plain("Cancel", "Its whole price comes back." if not game.economy.sandbox else ""))
+			r.add_child(off)
+			col.add_child(r)
+			if k:
+				time.text = UiTheme.clock(o["left"])
+				continue
+			var bar := UiTheme.meter(Shipyard.done(o), UiTheme.GOOD, ROOM - 20.0)
+			col.add_child(bar)
+			_live.append(func() -> void:
+				var left := yard.eta(b)
+				time.text = UiTheme.clock(left) if left < INF else "stands still"
+				time.add_theme_color_override("font_color", UiTheme.INK if left < INF else UiTheme.BAD_INK)
+				create_tween().tween_property(bar, "value", Shipyard.done(o), 0.9))
+		_add(UiTheme.well(col))
+		_says(func() -> String:
+			var v: float = game.economy.speed(b)
+			if v >= 0.995:
+				return ""
+			var t: int = game.economy.worker_tier(game.world.types[b["type"]], b["island"])
+			return "Too few workers: they build at %d%% speed. Build houses for %s." % [int(v * 100), game.economy.tiers[t]["name"]], UiTheme.BAD_INK)
+	for kind: String in Shipyard.KINDS:
 		var k: Dictionary = Ship.KINDS[kind]
-		var why := func() -> String:
-			var e: Economy = game.economy
-			if not e.sandbox and kind == "gaulos" and e.reached < int(k["tier"]):
-				return "Unlocks when %s live on your islands" % e.tiers[int(k["tier"])]["name"]
-			return e.cost_problem_of(k["cost"], b["island"])
 		var btn := _deed(Art.icon("ship_" + kind, 40), k["name"], hud.card.price(k["cost"], b["island"]),
-			func() -> void: game.build_ship(b, kind), func() -> Dictionary: return hud.card.ship(kind, why.call()))
-		_live.append(func() -> void: _dim(btn, why.call() != ""))
+			func() -> void: game.build_ship(b, kind), func() -> Dictionary: return hud.card.ship(kind, yard.problem(b, kind)))
+		_live.append(func() -> void: _dim(btn, yard.problem(b, kind) != ""))
 
 
 func _depot(b: Dictionary, d: Dictionary) -> void:
@@ -506,44 +537,49 @@ func _stockade(b: Dictionary, d: Dictionary) -> void:
 
 ## What the buttons of a ship's panel depend on.
 func _ship_key(ship: Ship) -> String:
-	var hb: Dictionary = game.harbour_at(ship)
-	var stock: Array = [] if hb.is_empty() else game.GOODS.filter(func(g: String) -> bool: return game.economy.isle(hb["island"]).stock.get(g, 0.0) >= 1.0)
-	return "%s %d %d %d %s %s %s %s %s %d %s" % [hb.get("tiles", []), game.colony_island(ship), ship.troops.size(), _near(ship).size(),
-		ship.cargo, stock, ship.goto != Vector2.INF, ship.path.is_empty(), route_open, ship.stops.size(), ship.escort]
+	return "%s %s %d %d %d %s %s %s %s %d %s %s %s %s" % [game.moored(ship), _loading(ship), game.colony_island(ship), ship.troops.size(), _near(ship).size(),
+		ship.cargo, ship.goto != Vector2.INF, ship.path.is_empty(), route_open, ship.stops.size(), ship.escort, game.route_ok(ship), _hurt(ship),
+		[ship.stops.map(func(b: Dictionary) -> Array: return b.get("tiles", [])), ship.transfers]]
+
+
+## Whether its hold stands in the storage panel now, to be loaded there: then it isn't shown here as well.
+func _loading(ship: Ship) -> bool:
+	return hud.store_panel.visible and hud.store_panel.ship == ship
+
+
+func _hurt(ship: Ship) -> bool:
+	return ship.hp < float(ship.stats()["hp"]) - 0.5
 
 
 func _near(ship: Ship) -> Array:
 	return game.army.squads.filter(func(s: Squad) -> bool: return s.side == "player" and s.aboard == null and s.plane_pos().distance_to(ship.plane_pos()) <= Army.BOARD_REACH)
 
 
+## A ship: what it is doing, what it carries, and what it can do now. How fast and strong its kind is stands on the
+## card of its picture; its hull only shows once it is damaged.
 func _ship(ship: Ship) -> void:
 	var k := ship.stats()
 	var foe := ship.is_enemy()
-	_add(UiTheme.headline(Art.icon("ship_" + ship.kind, 46), "%s (%s)" % [ship.title, k["name"]] if ship.title and not foe else k["name"], Texts.ship(ship.kind), ROOM))
-	var pill := UiTheme.pill("")
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_add(pill)
+	var head := UiTheme.headline(Art.icon("ship_" + ship.kind, 46), "%s (%s)" % [ship.title, k["name"]] if ship.title and not foe else k["name"], "…", ROOM)
+	hud.card.on(head, func() -> Dictionary: return hud.card.ship(ship.kind))
+	_add(head)
+	var how: Label = head.get_child(1).get_child(1)
 	_live.append(func() -> void:
-		var how: String = game.ship_status(ship)
-		UiTheme.set_pill(pill, how.get_slice(":", 0), -1 if ship.fighting or foe else 0 if how.begins_with("Idle") else 1))
-	_meter("Hull", func() -> Array:
-		var v := ship.hp / float(k["hp"])
-		return [v, "%d / %d" % [maxi(0, int(ship.hp)), int(k["hp"])], UiTheme.GOOD if v > 0.5 else UiTheme.BAD])
-	_line("Speed", [["", UiTheme.plain(ship.knots() / Tile.W), "tiles a second", 0 if foe else signi(roundi((ship.speed_mult - 1.0) * 100))]])
-	if k["attack"] > 0:
-		_line("Attack", [["", str(int(k["attack"])), "damage a second"]])
+		how.text = game.ship_status(ship)
+		how.add_theme_color_override("font_color", UiTheme.BAD_INK if ship.fighting or foe else UiTheme.SOFT))
+	if foe or _hurt(ship):
+		_meter("Hull", func() -> Array:
+			var v := ship.hp / float(k["hp"])
+			return [v, "%d / %d" % [maxi(0, int(ship.hp)), int(k["hp"])], UiTheme.GOOD if v > 0.5 else UiTheme.BAD])
 	if foe:
 		_line("Bounty", [["gold", str(int(k["bounty"])), "for sinking it"]])
 		return
-	var hb: Dictionary = game.harbour_at(ship)
-	if ship.slots() > 0:
-		var room := UiTheme.row(8)
-		room.add_child(UiTheme.section("Hold"))
-		room.add_child(UiTheme.small("click to unload" if not hb.is_empty() and ship.cargo else "%d of %d slots" % [ship.used_slots(), ship.slots()]))
-		_add(room)
-		_add(_hold(ship, hb))
-		if not hb.is_empty() and not route_open:
-			_load(ship, hb)
+	if ship.slots() > 0 and not _loading(ship):
+		_add(StoragePanel.hold_slots(hud, ship, 3, floorf((ROOM - 8.0) / 3.0)))
+		if game.moored(ship):
+			var b := UiTheme.primary(_small_button("Load and unload", func() -> void:
+				hud.store_panel.load_again(), "Opens the storage of this island beside the hold", _body))
+			b.custom_minimum_size.y = 36
 	if ship.troops:
 		var b := _small_button("Land %d squad%s" % [ship.troops.size(), "" if ship.troops.size() == 1 else "s"], func() -> void: game.land_troops(ship), "", _add(UiTheme.row(6)))
 		_live.append(func() -> void: _dim(b, game.army.shore(ship) == Vector2i.MAX))
@@ -560,14 +596,17 @@ func _ship(ship: Ship) -> void:
 	_orders(ship)
 	_route(ship)
 	var several: int = game._my_ships().size()
-	_add(UiTheme.prose(("%d ships are selected. Right-click sends them all." % several) if several > 1 else "Right-click the sea to sail there, or a harbour to moor.", ROOM, UiTheme.SOFT, 12))
+	if several > 1:
+		_add(UiTheme.prose("%d ships are selected. Right-click sends them all." % several, ROOM, UiTheme.SOFT, 12))
+	elif ship.path.is_empty() and not game.route_ok(ship) and not ship.escort:  # it has nothing to do: how to send it off
+		_add(UiTheme.prose("Right-click the sea to sail there, or a harbour to moor.", ROOM, UiTheme.SOFT, 12))
 
 
 func _orders(ship: Ship) -> void:
 	var r := UiTheme.row(6)
 	if ship.goto != Vector2.INF and game.route_ok(ship):
 		_small_button("Resume route", func() -> void: game.resume_route(ship), "Goes back to its route", r)
-	if not (ship.goto != Vector2.INF and ship.path.is_empty()):
+	if not ship.path.is_empty():
 		_small_button("Drop anchor", func() -> void: game.anchor(ship), "Stops where it is", r)
 	if ship.kind == "warship":
 		if ship.escort:
@@ -580,78 +619,29 @@ func _orders(ship: Ship) -> void:
 		r.free()
 
 
-## The hold as slots: goods, squads, and what is still empty. At a harbour a click unloads a slot.
-func _hold(ship: Ship, hb: Dictionary) -> HFlowContainer:
-	var r := HFlowContainer.new()
-	r.add_theme_constant_override("h_separation", 4)
-	r.add_theme_constant_override("v_separation", 4)
-	for g: String in ship.cargo:
-		var left: float = ship.cargo[g]
-		while left > 0.001:
-			var n := minf(left, Ship.SLOT)
-			left -= n
-			r.add_child(_slot(Art.icon(g, 24), str(int(n)), not hb.is_empty(), func() -> void:
-				game.economy.hand_unload(ship, hb["island"], g, Ship.SLOT)
-				refresh()
-				hud.update_stats(), func() -> Dictionary: return hud.card.good(g)))
-	for s: Squad in ship.troops:
-		r.add_child(_slot(Art.icon("squad_" + s.kind, 24), str(s.alive()), false, Callable(), func() -> Dictionary: return HoverCard.plain("%s, %d men" % [s.title, s.alive()])))
-	for k in ship.slots() - ship.used_slots():
-		r.add_child(_slot(null, "", false, Callable(), func() -> Dictionary: return HoverCard.plain("An empty slot")))
-	return r
-
-
-func _slot(pic: Texture2D, text: String, live: bool, act: Callable, says: Callable) -> Button:
-	var b := UiTheme.button("", act)
-	b.custom_minimum_size = Vector2(54, 34)
-	if not live:  # cargo to look at, not a button that is off
-		b.disabled = true
-		b.add_theme_stylebox_override("disabled", UiTheme.box(UiTheme.WELL if pic else UiTheme.veil(0.035), UiTheme.ROUND_IN, 5))
-	if pic:
-		var i := UiTheme.picture(pic, Vector2(24, 24))
-		i.position = Vector2(5, 5)
-		i.size = Vector2(24, 24)
-		b.add_child(i)
-		var l := UiTheme.label(text, UiTheme.INK, 13)
-		l.position = Vector2(32, 7)
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(l)
-	hud.card.on(b, says)
-	return b
-
-
-func _load(ship: Ship, hb: Dictionary) -> void:
-	var stock: Dictionary = game.economy.isle(hb["island"]).stock
-	var goods: Array = game.GOODS.filter(func(g: String) -> bool: return stock.get(g, 0.0) >= 1.0)
-	if goods.is_empty():
-		return
-	var head := UiTheme.row(8)
-	head.add_child(UiTheme.section("Load from %s" % game.world.islands[hb["island"]]["name"]))
-	head.add_child(UiTheme.small("%d at a time" % Ship.SLOT))
-	_add(head)
-	var grid := HFlowContainer.new()
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	_add(grid)
-	for g: String in goods:
-		var b := _slot(Art.icon(g, 24), str(int(stock[g])), true, func() -> void:
-			game.economy.hand_load(ship, hb["island"], g, Ship.SLOT)
-			refresh()
-			hud.update_stats(), func() -> Dictionary: return hud.card.good(g))
-		var n: Label = b.get_child(1)
-		grid.add_child(b)
-		_live.append(func() -> void:
-			n.text = str(int(stock.get(g, 0.0)))
-			_dim(b, ship.room(g) < 1.0))
-
-
 ## The route: its stops, and which good goes from which stop to which.
 func _route(ship: Ship) -> void:
-	var fold := UiTheme.button(("▾  " if route_open else "▸  ") + ("Trade route" if ship.kind != "warship" else "Patrol route"), func() -> void:
+	var fold := UiTheme.button("", func() -> void:
 		route_open = not route_open
 		refresh())
-	fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fold.custom_minimum_size.y = 36
 	_add(fold)
+	var line := UiTheme.row(6)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fold.add_child(line)
+	line.add_child(UiTheme.label("▾" if route_open else "▸", UiTheme.SOFT, 13))
+	var kind := "Patrol route" if ship.kind == "warship" else "Trade route"
+	var where := UiTheme.label(" → ".join(range(ship.stops.size()).map(func(k: int) -> String: return game.stop_name(ship, k))) if game.route_ok(ship) else kind, UiTheme.INK, 13)
+	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	where.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	where.clip_text = true
+	line.add_child(where)
+	for g: String in ship.transfers.keys().slice(0, 4):
+		line.add_child(UiTheme.icon(g, 20))
+	for c: Control in line.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.card.on(fold, func() -> Dictionary: return HoverCard.plain(kind, "The harbours it sails between by itself" + (", and what it carries." if ship.kind != "warship" else ".")))
 	if not route_open:
 		return
 	var stops := HFlowContainer.new()

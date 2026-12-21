@@ -7,7 +7,7 @@ const PATH := "user://save.json"  # the quick save (F5)
 const AUTOSAVE_PATH := "user://autosave.json"
 const DIR := "user://saves"       # the saves made in the game menu
 const VERSION := 5  # 5: new islands (4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
-const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp"]
+const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders"]
 
 
 ## Returns "" on success, otherwise what went wrong. `about` goes into the head: title, people, gold, tier, played

@@ -562,6 +562,8 @@ func ship(kind: String, why := "") -> Dictionary:
 	var rows := [["Cost", price(k["cost"], game.current_island())]] if k.has("cost") and not game.economy.sandbox else []
 	if k["slots"]:
 		rows.append(["Hold", [["", str(int(k["slots"])), "slots for %d goods each" % Ship.SLOT if k["slots"] > 1 else "slot for %d goods" % Ship.SLOT]]])
+	if Ship.SECONDS.has(kind) and not game.economy.sandbox:
+		rows.append(["Takes", [["", UiTheme.clock(Ship.build_time(kind)), "to build with all workers"]]])
 	rows.append(["Speed", [["", UiTheme.plain(Ship.SPEED * k["speed"] / Tile.W), "tiles a second"]]])
 	rows.append(["Hull", [["", str(int(k["hp"])), ""]]])
 	if k["attack"]:

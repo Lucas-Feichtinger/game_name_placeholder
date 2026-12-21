@@ -196,9 +196,7 @@ static func _shipwright(b: Builder) -> void:
 	b.box(Vector3(0.015, 0.9, 0.015), Vector3(0.9, 0.7, -0.2), Color("d8c79a"), 0.0, S.PLAIN)  # a rope down to the hull
 	for i in 5:  # the slipway's sleepers
 		b.box(Vector3(0.12, 0.08, 0.9), Vector3(-0.2 + i * 0.55, 0, 0.3), WOOD_DARK, 0.0, S.PLAIN)
-	_hull(b, Vector3(0.9, 0.15, 0.3), 2.4)  # trireme on the slip
-	for i in 4:  # its ribs, not yet planked at the stern
-		b.slab(Vector3(0.04, 0.4, 0.7), Transform3D(Basis(), Vector3(-0.15 + i * 0.12, 0.5, 0.3)), Color("9a7048"), S.PLAIN)
+	# the ship on the slip is not part of the model: it grows while it is built (scripts/slip.gd)
 	for i in 4:  # planks stacked to season
 		b.box(Vector3(1.0, 0.04, 0.12), Vector3(-1.3, i * 0.045, 0.9 + (i % 2) * 0.02), Color("a07850").lightened(i * 0.04), 0.0, S.PLAIN)
 	_woodpile(b, Vector3(2.4, 0, 0.9), 2, 4)

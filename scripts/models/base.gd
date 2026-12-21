@@ -201,9 +201,40 @@ class Builder:
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_TEX_UV2] = sizes
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var lods := _far_versions(arrays)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		mesh.surface_set_material(0, Models.material())
+		if not lods.is_empty():
+			mesh.set_meta("lods", {0: lods})
 		if green:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, green.commit().surface_get_arrays(0))
 			mesh.surface_set_material(1, Trees.material())
 		return mesh
+
+	## Simpler triangles for far away, indexing this surface's own vertices. Leaf cards are left out of them:
+	## up close the full mesh draws, and a card's corners all sit on one point, which a simplifier would throw away.
+	func _far_versions(arrays: Array) -> Dictionary:
+		var n := verts.size()
+		if n < 360 or not ClassDB.class_exists("ImporterMesh"):
+			return {}
+		var idx := PackedInt32Array()
+		var i := 0
+		while i < n:
+			if sizes[i].x == 0.0:
+				idx.append(i)
+				idx.append(i + 1)
+				idx.append(i + 2)
+			i += 3
+		if idx.size() < 360:
+			return {}
+		var indexed := arrays.duplicate()
+		indexed[Mesh.ARRAY_INDEX] = idx
+		var im := ImporterMesh.new()
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, indexed)
+		im.generate_lods(60.0, 25.0, [])
+		var lods := {}
+		for k in im.get_surface_lod_count(0):
+			var idc: PackedInt32Array = im.get_surface_lod_indices(0, k)
+			if idc.size() >= 24 and idc.size() < idx.size():
+				lods[im.get_surface_lod_size(0, k)] = idc
+		return lods
