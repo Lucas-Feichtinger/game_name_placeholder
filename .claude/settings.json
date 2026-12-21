@@ -10,5 +10,18 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__codegraph__*"
+    ]
+  },
+  "skillOverrides": {
+    "figma-designer": "off",
+    "hallmark": "off",
+    "landing-page-design": "off",
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:morning": "off"
   }
 }

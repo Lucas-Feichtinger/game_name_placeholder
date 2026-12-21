@@ -27,7 +27,8 @@ The main session talks to the user, writes the brief, splits the work, writes `D
 ## Side by side
 
 - The project is not under git: there is no undo and no separate copy per agent. **Every file has one writer at a time.** Name the files each agent owns in its prompt.
-- `scripts/main.gd`, `models.gd`, `ui_theme.gd`, `hud.gd`, `hover_card.gd`, `selection_panel.gd` and `bottom_bar.gd` are touched by almost everything: work that needs the same one goes one after the other.
+- Models are split by group (`scripts/models/`: houses, civic, war, rustic, town, country, east), so two agents can model buildings of different groups at once; `scripts/models/kit.gd` (shared helpers) and the dispatcher in `scripts/models.gd` still go one at a time.
+- `scripts/main.gd`, `ui_theme.gd`, `hud.gd`, `hover_card.gd`, `selection_panel.gd` and `bottom_bar.gd` are touched by almost everything: work that needs the same one goes one after the other.
 - At most 3 agents at once, and one that runs the game with a picture. Before a big change, put a copy of the files it touches in `_backup/`.
 - The user and other sessions edit too. Read a file fresh before changing it, above all `data/gamerules.cfg`.
 
