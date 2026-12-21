@@ -28,7 +28,7 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Change gradually.** Stock, supply and needs fade over time; they never jump to 0 or 100.
 - **Information:** it belongs in the build menu cards and the selection panel, not in hovers over the world. Icons above buildings show only while Alt is held. Problems such as worker shortages are always visible. Actions get a button and a hotkey (U upgrades, R rotates, F mirrors).
 - **Names and setting:** early Mediterranean antiquity with Greek mythology, and an eastern layer of old Asian islands with 3 tiers of their own. Use old Greek names and flavour (diagrammata, aoidoi). Each building belongs to the right god's domain; Demeter has the mill and the bakery.
-- **Parked:** battles, fires, and tiers 4 and 5 wait until the user brings them back. The planned production screen will show consumption and production per island, so keep the numbers it needs easy to get at.
+- **Parked:** battles, fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back. The planned production screen will show consumption and production per island, so keep the numbers it needs easy to get at.
 - **No minimap.** That is a decision, not a gap.
 
 ## Buildings (new or restyled)

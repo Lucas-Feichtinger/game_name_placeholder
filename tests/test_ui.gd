@@ -172,7 +172,7 @@ func _run() -> void:
 	g.dedicate(made["temple"], "athena")
 	g.selected = made["temple"]
 	g._selection_changed()
-	check(hud.panel.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Temple of Athena"), "a temple shows its god")
+	check(hud.panel.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == ("Temple of Athena" if Economy.GODS_ON else "Temple")), "a temple shows its god, or none while the gods are parked")
 	var ship: Ship = g._spawn_ship(g.sea.dock(made["warehouse"]))
 	ship.cargo = {"wood": 25.0}
 	g._select_none()

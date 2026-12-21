@@ -21,6 +21,7 @@ class Isle:
 	var tax := 0.0     # gold/min this island's houses pay, for the production screen
 	var upkeep := 0.0  # gold/min its buildings cost
 
+const GODS_ON := false  # shortcut: the gods' favour is parked (user, 2026-12-21); true brings back offerings, blessings and wrath
 const FAVOUR_START := 50.0
 const BLESSED := 60.0
 const ANGRY := 15.0
@@ -213,6 +214,9 @@ func mult(domain: String) -> float:
 
 
 func _tick_gods(dt: float) -> void:
+	if not GODS_ON:
+		gods_awake = false  # also for saves made while they were awake
+		return
 	if not gods_awake:
 		for b in world.buildings:
 			if world.is_house(b["type"]) and b["tier"] in [3, 4, 5]:  # Greek citizens and up
@@ -431,7 +435,7 @@ func problem(b: Dictionary) -> String:
 	var status: String = b.get("status", "")
 	if world.types[b["type"]].has("produce"):
 		return "" if status in ["", "Working", "Starting"] else status
-	if b["type"] == "temple" and (not b.has("god") or status.begins_with("No ")):
+	if b["type"] == "temple" and GODS_ON and (not b.has("god") or status.begins_with("No ")):
 		return status if status else "Not dedicated to a god yet"
 	return ""
 

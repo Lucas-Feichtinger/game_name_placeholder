@@ -312,7 +312,7 @@ func _workshop(b: Dictionary, d: Dictionary) -> void:
 	if d.get("upkeep", 0) and not e.sandbox:
 		foot.append(["gold", UiTheme.plain(d["upkeep"]), "upkeep a minute"])
 	for god: String in e.gods:
-		if d.has("domain") and e.gods[god]["domain"] == d["domain"]:
+		if Economy.GODS_ON and d.has("domain") and e.gods[god]["domain"] == d["domain"]:
 			var m := e.mood(god)
 			foot.append(["god_" + god, ["slower", "", "faster"][m + 1], e.gods[god]["name"], m])
 	if foot:
@@ -387,6 +387,9 @@ func _house(b: Dictionary) -> void:
 
 func _temple(b: Dictionary) -> void:
 	var e: Economy = game.economy
+	if not Economy.GODS_ON:
+		_add(UiTheme.headline(game.thumbs.get("temple"), "Temple", Texts.building("temple"), ROOM))
+		return
 	if not b.has("god"):
 		_add(UiTheme.headline(game.thumbs.get("temple"), "Temple", "Choose the god it honours. The offerings come out of this island's storage.", ROOM))
 		for god: String in e.gods:

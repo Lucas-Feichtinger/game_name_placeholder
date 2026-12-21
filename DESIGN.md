@@ -246,6 +246,8 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 
 ## 7. Gods (grounded mythology)
 
+> **Parked (user, 2026-12-21: "remove the gods favors for now").** `Economy.GODS_ON = false`: the gods never wake, temples take no offerings and are only the houses' need, and nothing is faster, slower or taxed differently; no favour shows in the HUD, panels or cards. To bring it back, set `GODS_ON` to true and give the temple its old text in `data/texts.json` ("You dedicate it to a god, who wants offerings and helps you in return."). The rules below describe it switched on.
+
 - **Favour** per god comes from temples and offerings (goods).
 - Example blessings: **Poseidon** calm seas and faster ships · **Demeter** bigger harvests · **Athena** faster research and upgrades · **Ares** battle morale · **Hermes** better prices · **Hephaestus** faster foundries.
 - **Neglect** leads to disasters: storms, plague, failed harvests, fires.

@@ -388,7 +388,7 @@ func building(id: String) -> Dictionary:
 		if e.tiers[t]["needs"].get(id, {}).get("service", false) and (t > 10) == east:
 			rows.append(["Gives", [[_person(t), gives(e.tiers[t]["needs"][id]), ""]]])
 	for god: String in e.gods:
-		if d.has("domain") and e.gods[god]["domain"] == d["domain"]:
+		if Economy.GODS_ON and d.has("domain") and e.gods[god]["domain"] == d["domain"]:
 			rows.append(["God", [["god_" + god, "", e.gods[god]["name"]]]])
 	out["rows"] = rows
 	return out
