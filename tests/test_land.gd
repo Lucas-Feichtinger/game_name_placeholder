@@ -194,6 +194,23 @@ func _saves(w: World, v: World) -> void:
 	SaveGame.restore(d, v, Economy.new(v))
 	check(v.terrain == w.terrain and v.terrain[spot] == World.T.GRASS, "a save keeps what was cleared")
 	check(v.occupant.has(spot) and not v.fields.is_empty(), "... and what was built")
+	check(str(d["terrain"]).length() < w.terrain.size(), "terrain is packed")
+	var old := d.duplicate(true)
+	old["version"] = 5
+	var chars := PackedStringArray()
+	for h in w.terrain:
+		chars.append(str(w.terrain[h]))
+	old["terrain"] = "".join(chars)
+	var of := FileAccess.open("user://land_test_v5.json", FileAccess.WRITE)
+	of.store_string(JSON.stringify(old))
+	of.close()
+	var d5 := SaveGame.read("user://land_test_v5.json")
+	check(not d5.is_empty(), "a version-5 save still loads")
+	var v5 := World.new()
+	v5.load_types()
+	SaveGame.restore(d5, v5, Economy.new(v5))
+	check(v5.terrain == w.terrain, "a version-5 string save restores terrain")
+	DirAccess.remove_absolute("user://land_test_v5.json")
 	d["version"] = 4
 	var f := FileAccess.open("user://land_test.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(d))
@@ -270,6 +287,7 @@ func _in_the_game() -> void:
 	g._refresh_preview()
 	g._apply()
 	g._process(0.0)
+	_drain(g)
 	var house: Dictionary = w.occupant[slope]
 	check(absf(w.land.height_at(Tile.center(house["tiles"])) - house["node"].position.y) < 0.15, "the ground comes up to the house")
 	g.set_tool("wheatfield")
@@ -280,7 +298,9 @@ func _in_the_game() -> void:
 			w.add("wheatfield", [h] as Array[Vector2i])
 			field.append(h)
 	g._process(0.0)
+	_drain(g)
 	check(chunk._things.has("plant:wheat") and chunk._things["plant:wheat"][0].multimesh.instance_count > 0, "wheat grows on the field")
+	_nearest_chunk(g)
 	check(not Wild.grow(w, chunk.tiles).is_empty() and chunk._taken(slope, 0), "nothing wild grows where the house stands")
 
 	g.save_game()
@@ -289,12 +309,14 @@ func _in_the_game() -> void:
 	g.set_tool("demolish")
 	g._apply()
 	g._process(0.0)
+	_drain(g)
 	check(w.land.heights != before and not w.occupant.has(slope), "the house is pulled down")
 	g.load_game()
 	check(g.message == "Game loaded", "the save loads: " + g.message)
 	check(w.occupant.has(slope) and w.land.heights == before, "house and plot are back")
 	check(wet.all(func(h: Vector2i) -> bool: return w.is_road(h)), "... and the bridge")
 	g._process(0.0)
+	_drain(g)
 	for path in [SaveGame.PATH, SaveGame.AUTOSAVE_PATH]:
 		if kept.has(path):
 			FileAccess.open(path, FileAccess.WRITE).store_buffer(kept[path])
@@ -302,3 +324,59 @@ func _in_the_game() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	g.queue_free()
 	await process_frame
+
+
+func _chunk_mid(ch: TerrainChunk) -> Vector2:
+	var corner: Vector2i = ch.tiles[0]
+	for t in ch.tiles:
+		corner = corner.min(t)
+	return Tile.to_plane(corner) + Vector2(TerrainChunk.SPAN, TerrainChunk.SPAN) * Tile.SIZE * 0.5
+
+
+## Rebuild every dirty chunk, one a frame, as play does.
+func _drain(g: Node) -> void:
+	for _i in 80:
+		if g._dirty_chunks.is_empty():
+			return
+		g._process(0.0)
+	check(g._dirty_chunks.is_empty(), "dirty chunks finish rebuilding")
+
+
+## One dirty chunk a frame, the one nearest the camera first.
+func _nearest_chunk(g: Node) -> void:
+	var keys: Array = g.chunks.keys()
+	check(keys.size() >= 2, "there are two chunks to dirty")
+	if keys.size() < 2:
+		return
+	var cam := Vector2(g.rig.position.x, g.rig.position.z)
+	var near: Vector2i = keys[0]
+	var far: Vector2i = keys[0]
+	var near_d := INF
+	var far_d := -1.0
+	for key: Vector2i in keys:
+		var d := cam.distance_squared_to(_chunk_mid(g.chunks[key]))
+		if d < near_d:
+			near_d = d
+			near = key
+		if d > far_d:
+			far_d = d
+			far = key
+	check(near != far, "a near chunk and a far chunk")
+	g._dirty_chunks.clear()
+	g._on_changed([g.chunks[near].tiles[0], g.chunks[far].tiles[0]])
+	var marked: int = g._dirty_chunks.size()
+	check(marked >= 2, "both chunks are dirty: %d" % marked)
+	var waiting: Array = g._dirty_chunks.keys()
+	g._process(0.0)
+	check(g._dirty_chunks.size() == marked - 1, "one dirty chunk is rebuilt in a frame: %d of %d left" % [g._dirty_chunks.size(), marked])
+	var rebuilt := Vector2i.MAX
+	var rebuilt_d := INF
+	var nearest_d := INF
+	for key: Vector2i in waiting:
+		var d := cam.distance_squared_to(_chunk_mid(g.chunks[key]))
+		nearest_d = minf(nearest_d, d)
+		if not g._dirty_chunks.has(key):
+			rebuilt = key
+			rebuilt_d = d
+	check(rebuilt != Vector2i.MAX and is_equal_approx(rebuilt_d, nearest_d), "the nearer chunk is rebuilt first")
+	_drain(g)

@@ -3,7 +3,9 @@ extends Wild
 ## What people grow and leave on the ground they work: wheat and flax in rows, vines on stakes, olive trees behind a
 ## dry-stone wall with a gate, sheep on the pastures, blocks of cut stone by the quarries. sow() works out one block of
 ## the map. The rows run on from tile to tile, and everything keeps inside the rounded outline that the land shader
-## paints (shaders/worked.gdshaderinc, plot_at), so a field looks like one field and not like tiles.
+## paints (shaders/worked.gdshaderinc, plot_at), so a field looks like one field and not like tiles. Results are kept
+## per tile: after a change only tiles within 2 are sown again, and a grove is sown whole because its gate depends on
+## the whole grove.
 
 const TREES := ["pine", "pine", "oak", "oak", "cypress"]
 const WALL := 0.53  # length of one piece of dry-stone wall
@@ -12,16 +14,101 @@ var kind := ""      # the building type being worked on
 var _gates := {}    # tile of a grove -> its grove's gate, [tile x, tile y, edge]
 
 
-static func sow(w: World, tiles: Array[Vector2i]) -> Dictionary:
+static func sow(w: World, tiles: Array[Vector2i], changed: Array = [], kept: Variant = null) -> Dictionary:
+	var cache: Dictionary = kept if kept is Dictionary else {}
+	var full := changed.is_empty() or cache.is_empty()
+	if full:
+		cache.clear()
+	var due := {} if full else _due(w, tiles, changed)
 	var me := Crops.new()
 	me.world = w
 	me.land = w.land
 	for h in tiles:
+		if not full and not due.has(h):
+			continue
+		cache.erase(h)
 		if w.occupant.has(h) and not w.is_road(h):
+			me.found = {}
 			me.r.seed = hash(h) + 1
 			me.kind = w.occupant[h]["type"]
 			me._work(h, w.types[me.kind]["ground"])
-	return me.found
+			cache[h] = _copy(me.found)
+	return _gather(tiles, cache)
+
+
+## A tile's sown batches, copied so a later rebuild cannot rewrite the cache.
+static func _copy(found: Dictionary) -> Dictionary:
+	var out := {}
+	for name: String in found:
+		var src: Batch = found[name]
+		var dst := Batch.new()
+		dst.floats = src.floats.duplicate()
+		dst.on = src.on.duplicate()
+		out[name] = dst
+	return out
+
+
+## The chunk's crops, tile by tile in the same order a full sow walks them.
+static func _gather(tiles: Array[Vector2i], kept: Dictionary) -> Dictionary:
+	var all := {}
+	for h in tiles:
+		if not kept.has(h):
+			continue
+		var part: Dictionary = kept[h]
+		for name: String in part:
+			if not all.has(name):
+				all[name] = Batch.new()
+			var src: Batch = part[name]
+			var dst: Batch = all[name]
+			dst.floats.append_array(src.floats)
+			dst.on.append_array(src.on)
+	return all
+
+
+## Tiles of this chunk that a change can alter: within 2, and every tile of a grove those reach. A farm placed or
+## pulled down can move a gate anywhere in the chunk, so then every grove here is sown again.
+static func _due(w: World, tiles: Array[Vector2i], changed: Array) -> Dictionary:
+	var here := {}
+	for h in tiles:
+		here[h] = true
+	var due := {}
+	var groves := false
+	for c in changed:
+		var at: Vector2i = c
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var n := at + Vector2i(dx, dy)
+				if here.has(n):
+					due[n] = true
+		var b: Dictionary = w.occupant.get(at, {})
+		if b.is_empty() or b.get("type") == "olivegrove" or w.types.get(b.get("type", ""), {}).get("ground", "") == "grove":
+			groves = true
+	if groves:
+		for h in tiles:
+			if _is_grove(w, h):
+				due[h] = true
+	var grow: Array[Vector2i] = []
+	for h in due:
+		if _is_grove(w, h):
+			grow.append(h)
+	var seen := {}
+	while not grow.is_empty():
+		var h: Vector2i = grow.pop_back()
+		if seen.has(h):
+			continue
+		seen[h] = true
+		if here.has(h):
+			due[h] = true
+		for d in Tile.EDGES:
+			var n: Vector2i = h + d
+			if _is_grove(w, n) and not seen.has(n):
+				grow.append(n)
+	return due
+
+
+static func _is_grove(w: World, h: Vector2i) -> bool:
+	var b: Dictionary = w.occupant.get(h, {})
+	return not b.is_empty() and w.types[b["type"]].get("ground", "") == "grove"
 
 
 func _work(h: Vector2i, ground: String) -> void:
@@ -77,9 +164,7 @@ func _work(h: Vector2i, ground: String) -> void:
 			_scatter(h, "block", 2, 0.7)
 		"clay":
 			_scatter(h, "clay", 2, 0.8)
-		"garden":
-			_scatter(h, "tuft", 2, 0.35, Color("a9ab55"))
-			_scatter(h, "bloom", 1, 0.25, BLOOMS[r.randi() % BLOOMS.size()])
+		# "garden", the ground under houses: nothing, their yards come with the house (tufts grew up through its floors)
 
 
 func _off(far: float) -> Vector2:

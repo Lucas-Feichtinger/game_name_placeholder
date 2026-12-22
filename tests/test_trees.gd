@@ -41,6 +41,24 @@ func _run() -> void:
 	quit(failures)
 
 
+## A signature of sown batches: names, tiles and floats, so a cached resow can be matched to a full sow.
+func _sig(all: Dictionary) -> String:
+	var names: Array = all.keys()
+	names.sort()
+	var parts: PackedStringArray = []
+	for name: String in names:
+		var batch: Wild.Batch = all[name]
+		parts.append("%s %s %s" % [name, batch.on, batch.floats])
+	return "\n".join(parts)
+
+
+func _gate_at(all: Dictionary) -> String:
+	if not all.has("plant:gate"):
+		return ""
+	var batch: Wild.Batch = all["plant:gate"]
+	return "%s %s" % [batch.on, batch.floats]
+
+
 ## How many trees of a block there are, tall ones or young ones.
 func many(chunk: TerrainChunk, young: bool) -> int:
 	var found := 0
@@ -79,5 +97,85 @@ func _on_the_land() -> void:
 				w.remove_at(h)
 				chunk.rebuild()
 				check(many(chunk, false) > low, "the tall trees round it are back when it is gone (those felled for it are not)")
+				_crops_again(g, w)
 				return
 	check(false, "there is a wood to build in")
+	_crops_again(g, w)
+
+
+## Cached sowing after a field or a grove tile changes must match a full sow, including the grove gate.
+func _crops_again(g: Node, w: World) -> void:
+	var chunk: TerrainChunk = null
+	var spot := Vector2i.MAX
+	for ch: TerrainChunk in g.chunks.values():
+		for h in ch.tiles:
+			if spot != Vector2i.MAX:
+				break
+			if w.terrain.get(h) != World.T.GRASS or w.occupant.has(h):
+				continue
+			if Tile.within(h, 4).all(func(o: Vector2i) -> bool: return o in ch.tiles and w.terrain.get(o) == World.T.GRASS and not w.occupant.has(o)):
+				chunk = ch
+				spot = h
+	check(chunk != null, "there is open ground to sow")
+	if chunk == null:
+		return
+	var fields: Array[Vector2i] = []
+	for h in chunk.tiles:
+		if w.terrain.get(h) == World.T.GRASS and not w.occupant.has(h):
+			w.add("wheatfield", [h] as Array[Vector2i])
+			fields.append(h)
+	check(fields.size() > 20, "the chunk has a field to sow: %d" % fields.size())
+	chunk.rebuild()
+	var t0 := Time.get_ticks_usec()
+	var whole_sow := Crops.sow(w, chunk.tiles)
+	var sow_us := Time.get_ticks_usec() - t0
+	t0 = Time.get_ticks_usec()
+	chunk.rebuild()
+	var full_us := Time.get_ticks_usec() - t0
+	var extra: Vector2i = fields[0]
+	w.remove_at(extra)
+	w.add("wheatfield", [extra] as Array[Vector2i])
+	t0 = Time.get_ticks_usec()
+	var cached := Crops.sow(w, chunk.tiles, [extra], chunk._sown)
+	var cached_us := Time.get_ticks_usec() - t0
+	t0 = Time.get_ticks_usec()
+	chunk.rebuild([extra])
+	var part_us := Time.get_ticks_usec() - t0
+	print("full sow %.2f ms, cached sow %.2f ms, rebuild full %.2f ms, after a small change %.2f ms" % [sow_us / 1000.0, cached_us / 1000.0, full_us / 1000.0, part_us / 1000.0])
+	check(cached_us < sow_us and part_us < sow_us, "a rebuild after a small change is cheaper than a full sow: %.2f ms vs %.2f ms" % [part_us / 1000.0, sow_us / 1000.0])
+	var fresh := {}
+	var whole := Crops.sow(w, chunk.tiles, [], fresh)
+	check(_sig(cached) == _sig(whole) and _sig(whole_sow) != "", "a cached resow matches a full sow after a field tile changes")
+
+	var grove_chunk: TerrainChunk = null
+	var farm_at := Vector2i.MAX
+	for ch: TerrainChunk in g.chunks.values():
+		for h in ch.tiles:
+			if farm_at == Vector2i.MAX and w.check("olivegrove", h, 0).is_empty():
+				farm_at = h
+				grove_chunk = ch
+	check(farm_at != Vector2i.MAX and grove_chunk != null, "an olive farm can stand")
+	if farm_at == Vector2i.MAX or grove_chunk == null:
+		return
+	w.place("olivegrove", farm_at, 0)
+	var grove: Array[Vector2i] = []
+	for h in Tile.within(farm_at, 5):
+		if grove.size() < 6 and h in grove_chunk.tiles and w.terrain.get(h, -1) in World.BUILDABLE and not w.occupant.has(h):
+			w.add("olivepatch", [h] as Array[Vector2i])
+			grove.append(h)
+	check(grove.size() >= 3, "an olive grove is sown: %d" % grove.size())
+	grove_chunk.rebuild()
+	var add := Vector2i.MAX
+	for h in Tile.within(farm_at, 6):
+		if add == Vector2i.MAX and h in grove_chunk.tiles and w.terrain.get(h, -1) in World.BUILDABLE and not w.occupant.has(h):
+			add = h
+	check(add != Vector2i.MAX, "the grove can grow by one tile")
+	if add == Vector2i.MAX:
+		return
+	w.add("olivepatch", [add] as Array[Vector2i])
+	grove_chunk.rebuild([add])
+	cached = Crops.sow(w, grove_chunk.tiles, [add], grove_chunk._sown)
+	fresh = {}
+	whole = Crops.sow(w, grove_chunk.tiles, [], fresh)
+	check(_sig(cached) == _sig(whole), "a cached resow matches a full sow after a grove tile changes")
+	check(_gate_at(cached) != "" and _gate_at(cached) == _gate_at(whole), "the grove gate matches a full sow: %s" % _gate_at(cached))

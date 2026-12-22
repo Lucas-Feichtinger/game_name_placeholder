@@ -206,7 +206,7 @@ func _dist(s: Squad, t: Variant) -> float:
 
 
 func _pos(t: Variant) -> Vector2:
-	return t.plane_pos() if t is Squad else Tile.center(t["tiles"])
+	return t.plane_pos() if t is Squad else world.gate(t)
 
 
 func _valid(t: Variant) -> bool:
@@ -363,7 +363,7 @@ func _landing(hb: Dictionary) -> Array:
 			if Tile.distance(h, c) != r or world.island.get(h, -1) != hb["island"] or world.occupant.has(h) or world.terrain[h] == World.T.ROCK:
 				continue
 			for n in Tile.neighbors(h):
-				if sea.ids.has(n):
+				if sea.has(n):
 					return [Tile.to_plane(h), Tile.to_plane(n)]
 	return []
 
@@ -373,7 +373,7 @@ func _offshore(p: Vector2, dist: float) -> Vector2:
 		var a := k * TAU / 24.0
 		var q := p + Vector2(cos(a), sin(a)) * dist
 		var h := Tile.from_plane(q)
-		if sea.ids.has(h) and world.terrain[h] == World.T.DEEP:
+		if sea.has(h) and world.terrain[h] == World.T.DEEP:
 			return q
 	return Vector2.INF
 
@@ -392,7 +392,7 @@ func _raids(dt: float) -> void:
 				elif ship.path.is_empty():
 					for k in 2:
 						var s: Squad = make_squad.call("raiders", r["land"] + Vector2(k * 0.8, 0), "pirates")
-						s.path = world.march_route(s.plane_pos(), Tile.center(r["harbour"]["tiles"]))
+						s.path = world.march_route(s.plane_pos(), world.gate(r["harbour"]))
 						s.ordered = false
 						crew.append(s)
 					r["phase"] = "ashore"
@@ -410,13 +410,14 @@ func _raids(dt: float) -> void:
 						continue
 					if not world.buildings.has(r["harbour"]):
 						continue
-					var at := Tile.center(r["harbour"]["tiles"])
+					var at := world.gate(r["harbour"])
 					if s.plane_pos().distance_to(at) < 3.5 and _carried(s) < LOOT_MAX:
 						_loot(s, r["harbour"], dt)
 						done = false
-					elif _carried(s) < LOOT_MAX and s.path.is_empty():
-						s.path = world.march_route(s.plane_pos(), at)
-						done = false
+					elif _carried(s) < LOOT_MAX:  # still on the way there
+						if s.path.is_empty():
+							s.path = world.march_route(s.plane_pos(), at)
+						done = done and s.path.is_empty()  # no way there: they give up
 				if done:
 					r["phase"] = "leaving"
 					for s: Squad in crew:

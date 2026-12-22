@@ -4,6 +4,8 @@ extends Node3D
 
 const MAP_COLS := 502  # Greek islands, the Deep, then the Jade isles (square tiles of 1.6: the same 803 x 216 sea)
 const MAP_ROWS := 135
+const GrownHarbour := preload("res://scripts/models/grown/harbour.gd")
+const GrownFishery := preload("res://scripts/models/grown/fishery.gd")
 const MAP_SEED := 42
 const CHUNK := 32
 const GOODS := ["wood", "poros", "tools", "diagrammata", "fish", "olives", "grain", "flour", "bread", "grapes", "wine", "oil",
@@ -75,8 +77,9 @@ const COURSE := Color(1.0, 0.95, 0.8, 0.7)
 const GOTO_MARK := Color(0.85, 0.35, 0.2, 0.9)
 var ghost := Node3D.new()
 var hud: Hud  # made once the colours are known, as its texts take theirs when they are made
-var _dirty_chunks := {}
+var _dirty_chunks := {}  # chunk key -> the tiles that changed since it was last rebuilt
 var _dirty_tiles := {}  # built on or cleared since the last frame: the ground is settled round them again
+var _second := 0  # parts of the last second still to run: 1 stats, 2 workers, 3 army
 
 
 func _ready() -> void:
@@ -122,6 +125,7 @@ func _ready() -> void:
 		message = text
 		hud.update_info())
 	army.garrison()
+	world.prepare_walking()
 	world.land = Land.new(world)
 	_setup_scene()
 	add_child(squad_root)
@@ -236,22 +240,79 @@ func _chunk_key(h: Vector2i) -> Vector2i:
 
 
 func _on_changed(tiles: Array) -> void:
+	_villas_due = true
 	for h: Vector2i in tiles:
 		_dirty_tiles[h] = true
 		for o: Vector2i in [Vector2i.ZERO, Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)]:  # what grows next door may have to go too
-			if chunks.has(_chunk_key(h + o)):
-				_dirty_chunks[_chunk_key(h + o)] = true
+			var key := _chunk_key(h + o)
+			if chunks.has(key):
+				if not _dirty_chunks.has(key):
+					_dirty_chunks[key] = []
+				_dirty_chunks[key].append(h)
+
+
+## One dirty chunk a frame, the one nearest the camera first. Far trees may appear a few frames late.
+func _rebuild_nearest() -> void:
+	if _dirty_chunks.is_empty():
+		return
+	var cam := Vector2(rig.position.x, rig.position.z)
+	var best := Vector2i.ZERO
+	var best_d := INF
+	var started := false
+	for key: Vector2i in _dirty_chunks:
+		var ch: TerrainChunk = chunks[key]
+		var corner: Vector2i = ch.tiles[0]
+		for t in ch.tiles:
+			corner = corner.min(t)
+		var mid := Tile.to_plane(corner) + Vector2(TerrainChunk.SPAN, TerrainChunk.SPAN) * Tile.SIZE * 0.5
+		var d := cam.distance_squared_to(mid)
+		if not started or d < best_d:
+			started = true
+			best = key
+			best_d = d
+	chunks[best].rebuild(_dirty_chunks[best])
+	_dirty_chunks.erase(best)
+
+
+## The rest of a second, one part a frame: stats, then workers and signs, then army and the other ticks.
+func _second_part() -> void:
+	match _second:
+		1:
+			hud.update_stats()
+			hud.update_details()
+			_second = 2
+		2:
+			_update_workers()
+			_second = 3
+		3:
+			deep.tick(1.0)
+			army.tick(1.0)
+			shipyard.tick(1.0)
+			_board_waiting()
+			for s in army.squads:
+				_update_squad_bar(s)
+			for s in ships:
+				if not s.is_enemy():
+					s.speed_mult = economy.mult("sea")
+				_update_bar(s)
+			_second = 0
+
+
+func _flush_second() -> void:
+	while _second > 0:
+		_second_part()
 
 
 # --- game loop and input ---------------------------------------------------
 
 func _process(dt: float) -> void:
+	if _villas_due:
+		_villas_due = false
+		_join_villas()
 	if not _dirty_tiles.is_empty():
 		world.land.resettle(_dirty_tiles.keys())
 		_dirty_tiles.clear()
-	for key in _dirty_chunks:
-		chunks[key].rebuild()
-	_dirty_chunks.clear()
+	_rebuild_nearest()
 	sun.directional_shadow_max_distance = rig.lens_distance() + rig.cam.size * 2.0
 	if speed > 0.0:
 		played += dt
@@ -267,22 +328,15 @@ func _process(dt: float) -> void:
 	if drag_from != Vector2.INF:
 		hud.show_drag(Rect2(drag_from, get_viewport().get_mouse_position() - drag_from).abs())
 	clock += dt * speed
+	var crossed := false
 	while clock >= 1.0:
 		clock -= 1.0
+		_flush_second()  # a hitch must not skip the last second's other parts
 		economy.tick(1.0)
-		deep.tick(1.0)
-		army.tick(1.0)
-		shipyard.tick(1.0)
-		_board_waiting()
-		for s in army.squads:
-			_update_squad_bar(s)
-		for s in ships:
-			if not s.is_enemy():
-				s.speed_mult = economy.mult("sea")
-			_update_bar(s)
-		_update_workers()
-		hud.update_stats()
-		hud.update_details()
+		_second = 1
+		crossed = true
+	if not crossed and _second > 0:
+		_second_part()
 	var p := terrain_at(get_viewport().get_mouse_position())
 	var h := Tile.from_plane(Vector2(p.x, p.z)) if p != Vector3.INF else Vector2i(-9999, -9999)
 	if h != hover:
@@ -930,7 +984,7 @@ func order_squads(p: Vector3) -> void:
 		for s in list:
 			s.target = b
 			s.ordered = false
-			s.path = world.march_route(s.plane_pos(), Tile.center(b["tiles"]))
+			s.path = world.march_route(s.plane_pos(), world.gate(b))
 		message = "Storm the stockade!"
 	elif ship and not ship.is_enemy():
 		var h := army.shore(ship)
@@ -1244,7 +1298,7 @@ func _sail(s: Ship) -> void:
 	if s.goto != Vector2.INF:
 		s.path = sea.route(s.plane_pos(), s.goto)
 	elif route_ok(s):
-		s.path = sea.route(s.plane_pos(), Tile.to_plane(sea.dock(s.stops[s.leg])))
+		s.path = sea.to_dock(s.plane_pos(), s.stops[s.leg])
 
 
 ## Right click with ships selected: the first sails to that spot, the others to open water round it.
@@ -1273,13 +1327,14 @@ func order_ship(s: Ship, p: Vector3) -> void:
 		return
 	var at := Vector2(p.x, p.z)
 	var b: Dictionary = world.occupant.get(Tile.from_plane(at), {})
-	if b.get("type") == "warehouse" and sea.has_dock(b):
+	var quay: bool = b.get("type") == "warehouse" and sea.has_dock(b)
+	if quay:
 		at = Tile.to_plane(sea.dock(b))
 	elif not sea.is_sea(at):
 		message = "Ships sail only on the open sea"
 		hud.update_info()
 		return
-	var path := sea.route(s.plane_pos(), at)
+	var path := sea.to_dock(s.plane_pos(), b) if quay else sea.route(s.plane_pos(), at)
 	if path.is_empty():
 		message = "No way there by sea"
 		hud.update_info()
@@ -1319,7 +1374,7 @@ func _draw_ship_marks() -> void:
 			walked -= d.length()
 			from = p
 		if q.target != null and army.squads.has(q.target) if q.target is Squad else q.target != null and world.buildings.has(q.target):
-			var tp: Vector2 = q.target.plane_pos() if q.target is Squad else Tile.center(q.target["tiles"])
+			var tp: Vector2 = q.target.plane_pos() if q.target is Squad else world.gate(q.target)
 			_ring(im, tp, 1.0 if q.target is Squad else 2.2, 0.1, GOTO_MARK, TerrainChunk.height_at(world, tp) + 0.06)
 	var s := selected_ship
 	if s == null or not ships.has(s):
@@ -1499,6 +1554,12 @@ func _model_of(b: Dictionary) -> Dictionary:
 	var def: Dictionary = world.types[b["type"]]
 	if not def.has("model"):
 		return {}
+	if b.has("villa"):  # the first house of a villa carries the whole of it
+		var all := world.villa(b)
+		var shape := world.villa_shape(all)
+		var place := (world.corner(b) - world.villa_corner(all)) / 2
+		var m := Models.villa(shape, posmod(hash(b["villa"]), 2))
+		return {"mesh": m["mesh"] if is_same(b, all[0]) else null, "spot": m["spots"][place.x + place.y * 2], "middle": all}
 	var h: Vector2i = b["tiles"][0]
 	return Models.building(def["model"], b.get("tier", 1), _variant(h), b.get("rot", 0) >= Tile.TURNS, world.plot_size(b["type"]))
 
@@ -1513,15 +1574,26 @@ func _variant(h: Vector2i) -> int:
 
 ## The 3D node for a building: its model and a worker. Roads and fields are drawn by the terrain.
 func _add_view(b: Dictionary) -> void:
+	if b["type"] == "house" and int(b.get("tier", 1)) >= World.VILLA and not b.has("villa"):
+		_villas_new.append_array(world.join_villas())
+		_villas_due = true  # its neighbours are drawn anew with the next frame
 	var m := _model_of(b)
 	if m.is_empty():
 		return
 	var node := Node3D.new()
-	_turn(node, b.get("rot", 0))
+	if not m.has("middle"):  # a villa looks to the front whichever way its houses were turned
+		_turn(node, b.get("rot", 0))
 	_stand(node, b["type"], b["tiles"])
 	var mi := MeshInstance3D.new()
 	mi.mesh = m["mesh"]
 	node.add_child(mi)
+	if m.has("middle"):
+		var tiles := []
+		for o: Dictionary in m["middle"]:
+			tiles.append_array(o["tiles"])
+		var off := Tile.center(tiles) - Tile.center(b["tiles"])
+		mi.position = Vector3(off.x, 0, off.y)
+		m["spot"] += mi.position
 	var work: String = world.types[b["type"]].get("work", "sweep" if world.is_house(b["type"]) else "")
 	if work:
 		var w := Worker.make(work, hash(b["tiles"][0]))
@@ -1529,18 +1601,18 @@ func _add_view(b: Dictionary) -> void:
 		node.add_child(w)
 		b["worker"] = w
 	if b["type"] == "warehouse":
-		_add_pier(b, node)
+		_add_boat(b, node)
 	if b["type"] == "fishery":  # its boat rides on the sea, however high the shore
 		var boat := MeshInstance3D.new()
-		boat.mesh = Models.rowboat()
+		boat.mesh = Models.harbour_boat()
 		var flip := -1.0 if b.get("rot", 0) >= Tile.TURNS else 1.0
-		var at: Vector3 = node.transform * Vector3(1.08 * flip, 0, 0.88)  # alongside the end of the jetty
+		var at: Vector3 = node.transform * Vector3(GrownFishery.BOAT.x * flip, 0, GrownFishery.BOAT.z)  # alongside the deck
 		boat.position = node.transform.affine_inverse() * Vector3(at.x, -0.02, at.z)
-		boat.rotation.y = 0.52 * flip
+		boat.rotation.y = 0.16 * flip
 		node.add_child(boat)
 	var top := 1.6  # the roof: the signs float over it
 	for c in node.get_children():
-		if c is MeshInstance3D:
+		if c is MeshInstance3D and c.mesh:
 			top = maxf(top, c.get_aabb().end.y)
 	node.set_meta("top", top)
 	building_root.add_child(node)
@@ -1563,22 +1635,19 @@ func _show_slip(b: Dictionary) -> void:
 	mi.mesh = Slip.hull(o["kind"], Slip.stage(Shipyard.done(o))) if o else null
 
 
-## The harbour's stone pier, from the quay's edge out into water deep enough for the ships that tie up beside it.
-func _add_pier(b: Dictionary, node: Node3D) -> void:
-	var dock := sea.dock(b)
-	if dock == Vector2i.MAX:
+## The harbour's own rowing boat, moored on the right of its pier (ships lie on the left), if there is water.
+func _add_boat(b: Dictionary, node: Node3D) -> void:
+	if b["tiles"].size() < 14:
 		return
-	var h: Vector2i = b["tiles"].reduce(func(m: Vector2i, t: Vector2i) -> Vector2i: return t if (dock - t).length_squared() < (dock - m).length_squared() else m)
-	var out := Tile.to_plane(dock - h).normalized()
-	var at := Tile.to_plane(h) + out * 0.7 + out.orthogonal() * 0.75  # alongside the ship, not under it
-	var length := 1.5
-	while length < 5.5 and world.land.shore_at(at + out * length) > -2.2:
-		length += 0.25
-	var pier := MeshInstance3D.new()
-	pier.mesh = Models.pier(node.position.y + 1.2, length)
-	pier.position = node.transform.affine_inverse() * Vector3(at.x, node.position.y, at.y)
-	pier.rotation.y = atan2(out.x, out.y) - node.rotation.y
-	node.add_child(pier)
+	var side: Vector2i = b["tiles"][1] - b["tiles"][0]
+	for i: int in [12, 13]:
+		if world.terrain.get(b["tiles"][i] + side, World.T.DEEP) not in World.WATER:
+			return
+	var boat := MeshInstance3D.new()
+	boat.mesh = Models.harbour_boat()
+	var at := GrownHarbour.BOAT
+	boat.position = Vector3(-at.x if b.get("rot", 0) >= Tile.TURNS else at.x, -node.position.y - 0.02, at.z)
+	node.add_child(boat)
 
 
 ## A carrier set out, turned round or got home: give it a figure (with a sack on the way back) or remove it.
@@ -1610,7 +1679,24 @@ func _place_carriers() -> void:
 func _on_upgraded(b: Dictionary) -> void:
 	if b.has("node"):
 		b["node"].queue_free()
+	_villas_due = true
 	_add_view(b)
+
+
+var _villas_due := false  # houses were built, moved up or pulled down: look which stand together now
+var _villas_new := []      # houses found to stand in another villa than before, still to be drawn
+
+
+## Tier 3 houses side by side become one villa, drawn anew when a house joins or leaves (see World.join_villas).
+func _join_villas() -> void:
+	var changed := _villas_new + world.join_villas()
+	_villas_new = []
+	for b: Dictionary in changed:
+		for h: Vector2i in b["tiles"]:
+			_dirty_tiles[h] = true
+		if b.has("node"):
+			b["node"].queue_free()
+			_add_view(b)
 
 
 ## Workers only move while their building is actually working; a marker floats over buildings with a problem
@@ -2070,6 +2156,7 @@ func _take_up(d: Dictionary) -> void:
 	selected_squads.clear()
 	_select_none()
 	SaveGame.restore(d, world, economy)
+	world.prepare_walking()
 	world.land.reset()
 	_dirty_tiles.clear()
 	_dirty_chunks.clear()
@@ -2155,7 +2242,7 @@ func _maybe_screenshot() -> void:
 		_fill_area(b)
 		if id == "temple" and not b.is_empty():
 			b["god"] = "demeter"
-	var dock: Vector2i = sea.ids.keys().reduce(func(a, b): return b if Tile.distance(b, c) < Tile.distance(a, c) else a)
+	var dock: Vector2i = sea.tiles.reduce(func(a, b): return b if Tile.distance(b, c) < Tile.distance(a, c) else a)
 	var ship := _spawn_ship(dock)
 	for t in 30:
 		economy.tick(1.0)
@@ -2315,8 +2402,8 @@ func _maybe_screenshot() -> void:
 	elif "--colony" in args:  # a trireme loaded with wood off the coast of Melos, selected
 		var melos := 5
 		var spot := Vector2.INF
-		for h: Vector2i in sea.ids:
-			if Tile.within(h, 2).any(func(n): return world.island.get(n, -1) == melos) and Tile.within(h, 1).all(func(n): return sea.ids.has(n)):
+		for h: Vector2i in sea.tiles:
+			if Tile.within(h, 2).any(func(n): return world.island.get(n, -1) == melos) and Tile.within(h, 1).all(func(n): return sea.has(n)):
 				spot = Tile.to_plane(h)
 				break
 		var s := _spawn_ship(Tile.from_plane(spot))
@@ -2424,9 +2511,9 @@ func _maybe_screenshot() -> void:
 		var s: Ship = ships[0]
 		var from := s.plane_pos()
 		var best := Vector2.INF
-		for h: Vector2i in sea.ids:
+		for h: Vector2i in sea.tiles:
 			var p := Tile.to_plane(h)
-			if absf(from.distance_to(p) - 16.0) < 1.0 and Tile.within(h, 2).all(func(n): return sea.ids.has(n)):
+			if absf(from.distance_to(p) - 16.0) < 1.0 and Tile.within(h, 2).all(func(n): return sea.has(n)):
 				best = p + Vector2(0.3, -0.2)  # off the tile centre: orders are free spots
 				break
 		_select_none()
@@ -2442,7 +2529,7 @@ func _maybe_screenshot() -> void:
 		for f in 30:
 			await get_tree().process_frame
 	if "--fleet" in args:  # debug: three ships picked with a box and sent off, a pirate among them
-		var sea_at: Vector2i = sea.ids.keys().filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(n: Vector2i) -> bool: return sea.ids.has(n)))[0]
+		var sea_at: Vector2i = sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(n: Vector2i) -> bool: return sea.has(n)))[0]
 		ships.filter(func(s: Ship) -> bool: return not s.is_enemy()).map(func(s: Ship) -> void: s.position = Tile.to_world(sea_at + Vector2i(0, 60)))
 		for k in 3:
 			_spawn_ship(sea_at + Vector2i(-3 + k * 3, k % 2 * 2))
@@ -2577,6 +2664,8 @@ func _shoot_views(list: String, out: String, with_hud: bool) -> void:
 		rig._yaw_goal = rig.yaw
 		look(Vector2(float(xy[0]), float(xy[1])), float(xy[2]))
 		overlay.visible = false
+		while not _dirty_chunks.is_empty():
+			await get_tree().process_frame
 		for f in 4:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw

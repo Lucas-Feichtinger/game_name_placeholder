@@ -41,15 +41,15 @@ func _init() -> void:
 	check(w.footprint("farm", at, 3) != w.footprint("farm", at, 0), "rotation changes farm footprint")
 	check(w.footprint("house", at, 1).size() == 4, "small buildings cover 4 hexes")
 	check(w.footprint("agora", at, 1).size() == 6, "medium buildings cover 6 hexes")
-	check(w.footprint("warehouse", at, 1).size() == 6, "the harbour covers 3 x 2 tiles")
+	check(w.footprint("warehouse", at, 1).size() == 14, "the harbour covers 4 x 3 tiles and a pier of 2")
 	for id in w.types:  # every building is a full rectangle: no odd shapes on squares
 		var fp: Array = w.types[id]["footprint"]
 		var size := w.plot_size(id) / Tile.SIZE
-		check(fp.size() == roundi(size.x * size.y), "%s fills its %dx%d rectangle" % [id, size.x, size.y])
+		check(id == "warehouse" or fp.size() == roundi(size.x * size.y), "%s fills its %dx%d rectangle" % [id, size.x, size.y])
 	var plain := w.footprint("warehouse", at, 0)
 	var mirrored := w.footprint("warehouse", at, 6)
-	check(mirrored.size() == 6 and plain != mirrored, "F mirrors the harbour: %s vs %s" % [plain, mirrored])
-	check(w.footprint("warehouse", at, 7).size() == 6 and w.footprint("warehouse", at, 6).has(at), "mirrored footprints still turn round their origin")
+	check(mirrored.size() == 14 and plain != mirrored, "F mirrors the harbour: %s vs %s" % [plain, mirrored])
+	check(w.footprint("warehouse", at, 7).size() == 14 and w.footprint("warehouse", at, 6).has(at), "mirrored footprints still turn round their origin")
 	check(w.footprint("temple", at, 1).size() == 8, "big buildings cover 8 hexes")
 	check(w.footprint("olivepatch", at, 1).size() == 2 and w.footprint("wheatfield", at, 1).size() == 1, "orchard patches are 2 hexes, fields 1")
 	check(w.remove_at(at)["type"] == "house", "demolish returns house")

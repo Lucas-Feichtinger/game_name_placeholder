@@ -192,7 +192,7 @@ func _run() -> void:
 	# a colony
 	var melos := 5
 	var spot := Vector2i.MAX
-	for h: Vector2i in g.sea.ids:
+	for h: Vector2i in g.sea.tiles:
 		if Tile.within(h, 2).any(func(o): return w.island.get(o, -1) == melos):
 			spot = h
 			break
@@ -216,7 +216,7 @@ func _run() -> void:
 	g._select_none()
 
 	# a box over ships
-	var wide: Vector2i = g.sea.ids.keys().filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(o: Vector2i) -> bool: return g.sea.ids.has(o)))[0]
+	var wide: Vector2i = g.sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(o: Vector2i) -> bool: return g.sea.has(o)))[0]
 	s.position = Tile.to_world(wide)
 	var s2: Ship = g._spawn_ship(wide + Vector2i(5, 0))
 	var foe: Ship = g._spawn_ship(wide + Vector2i(0, 4), "pirate")

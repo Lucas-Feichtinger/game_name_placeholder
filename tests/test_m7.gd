@@ -32,15 +32,16 @@ func _init() -> void:
 	var sea := Sea.new(w)
 	var west_dock := Tile.from_plane(Vector2(260, 108))
 	var east_dock := Tile.from_plane(Vector2(560, 150))
-	check(sea.ids.has(west_dock) and sea.ids.has(east_dock), "test docks are at sea")
+	check(sea.has(west_dock) and sea.has(east_dock), "test docks are at sea")
 	check(sea.path(west_dock, east_dock).size() > 100, "ships can sail from the Greek islands to the Jade isles")
+	_straight_as_before(sea)
 
 	# --- houses and buildings belong to their region ---
 	var thera: Vector2i = w.island.keys().filter(func(h): return w.island[h] == 0 and w.check("house", h, 0) == "")[0]
 	var lianhua: Vector2i = w.island.keys().filter(func(h): return w.island[h] == 3 and w.check("jadehouse", h, 0) == "")[0]
 	check(w.check("jadehouse", thera, 0) == "Only on the Jade isles", "no eastern houses on Thera")
 	check(w.check("house", lianhua, 0) == "Only on the Greek islands", "no Greek houses on Lianhua")
-	check(w.check("warehouse", lianhua, 0) in ["", "Must be built at the coast"], "warehouses are allowed everywhere")
+	check(w.check("warehouse", lianhua, 0) in ["", "Must be built at the coast", "Its pier must stand in the water", "Its back must stand on land"], "warehouses are allowed everywhere")
 	check(w.check("paddy", lianhua, 0) == "", "rice grows on Lianhua")
 	check(w.check("jademine", lianhua, 0) in ["Lianhua has no jade", "Must be built next to rock"], "no jade on Lianhua")
 
@@ -76,3 +77,58 @@ func _init() -> void:
 
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
+
+
+## The fast sea straighten must pick the same corners as the old scan from the far end.
+func _straight_as_before(sea: Sea) -> void:
+	var pairs: Array[Vector2i] = [Vector2i(83, 102), Vector2i(438, 83), Vector2i(240, 48), Vector2i(254, 101), Vector2i(35, 112), Vector2i(14, 52)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for _i in 24:
+		pairs.append(sea.tiles[rng.randi_range(0, sea.tiles.size() - 1)])
+		pairs.append(sea.tiles[rng.randi_range(0, sea.tiles.size() - 1)])
+	var differ := 0
+	for k in range(0, pairs.size(), 2):
+		var p: Vector2i = pairs[k]
+		var q: Vector2i = pairs[k + 1]
+		if p == q or not sea.has(p) or not sea.has(q):
+			continue
+		var raw := sea.path(p, q)
+		if raw.is_empty():
+			continue
+		var a := Tile.to_plane(p)
+		var b := Tile.to_plane(q)
+		var got := sea.route(a, b)
+		var old := _straighten_old(raw.duplicate(), a, b, sea.clear)
+		var gl := _route_len(a, got)
+		var ol := _route_len(a, old)
+		if got != old:
+			differ += 1
+		check(ol <= 0.001 or absf(gl - ol) / ol <= 0.005, "sea route stays within 0.5%% of the old scan: %s -> %s  %.2f vs %.2f" % [p, q, gl, ol])
+	check(differ == 0, "the fast sea straighten picks the same corners as the old scan: %d routes differ" % differ)
+
+
+func _straighten_old(pts: PackedVector2Array, from: Vector2, to: Vector2, clear: Callable) -> PackedVector2Array:
+	pts[0] = from
+	if pts.size() == 1:
+		pts.append(to)
+	else:
+		pts[pts.size() - 1] = to
+	var out := PackedVector2Array()
+	var i := 0
+	while i < pts.size() - 1:
+		var j := pts.size() - 1
+		while j > i + 1 and not clear.call(pts[i], pts[j]):
+			j -= 1
+		out.append(pts[j])
+		i = j
+	return out
+
+
+func _route_len(from: Vector2, pts: PackedVector2Array) -> float:
+	if pts.is_empty():
+		return 0.0
+	var n := from.distance_to(pts[0])
+	for i in range(1, pts.size()):
+		n += pts[i - 1].distance_to(pts[i])
+	return n

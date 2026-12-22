@@ -6,8 +6,8 @@ class_name SaveGame
 const PATH := "user://save.json"  # the quick save (F5)
 const AUTOSAVE_PATH := "user://autosave.json"
 const DIR := "user://saves"       # the saves made in the game menu
-const VERSION := 5  # 5: new islands (4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
-const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders"]
+const VERSION := 6  # 6: packed terrain (5: new islands, 4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
+const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders", "villa"]
 
 
 ## Returns "" on success, otherwise what went wrong. `about` goes into the head: title, people, gold, tier, played
@@ -28,9 +28,12 @@ static func write(world: World, economy: Economy, ships: Array, path := PATH, ar
 
 ## The whole game as plain data.
 static func pack(world: World, economy: Economy, ships: Array, army: Army = null) -> Dictionary:
-	var terrain := PackedStringArray()
+	var terrain := PackedByteArray()
+	terrain.resize(world.terrain.size())
+	var ti := 0
 	for h in world.terrain:
-		terrain.append(str(world.terrain[h]))
+		terrain[ti] = int(world.terrain[h])
+		ti += 1
 	var buildings := []
 	for b in world.buildings:
 		var row := {"type": b["type"], "tiles": b["tiles"].map(func(h): return [h.x, h.y])}
@@ -61,7 +64,7 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 				"title": s.title, "post": [s.post.x, s.post.y] if s.post != Vector2.INF else null, "aboard": own.find(s.aboard) if s.aboard else -1})
 	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows,
 		"version": VERSION, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
-		"terrain": "".join(terrain), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached,
+		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
 		"gods_awake": economy.gods_awake, "favour": economy.favour}
 
@@ -110,7 +113,7 @@ static func head(path: String) -> Dictionary:
 		for b in d.get("buildings", []):
 			people += b.get("residents", 0.0)
 		d = {"version": d.get("version"), "people": people, "gold": d.get("gold", 0.0), "tier": d.get("reached", 1)}
-	d["ok"] = d.get("version") == VERSION
+	d["ok"] = _readable(d.get("version"))
 	d["time"] = int(d.get("time", FileAccess.get_modified_time(path)))
 	return d
 
@@ -121,21 +124,25 @@ static func read(path := PATH) -> Dictionary:
 		return {}
 	var text := FileAccess.get_file_as_string(path)
 	var d = JSON.parse_string(text.substr(text.find("\n") + 1) if text.contains("\n") else text)
-	if not (d is Dictionary and d.get("version") == VERSION
+	if not (d is Dictionary and _readable(d.get("version"))
 			and d.has_all(["seed", "cols", "rows", "terrain", "gold", "upgrades_on", "isles", "buildings", "ships"])):
 		return {}
 	return d
+
+
+## Version 6 writes packed terrain; version 5 still loads, with the old character-string terrain.
+static func _readable(version) -> bool:
+	if version == null:
+		return false
+	var v := int(version)
+	return v == VERSION or v == 5
 
 
 ## Rebuild map, buildings and storage from saved data. Ships are rebuilt by the caller (they are scene nodes).
 static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 	if world.fields.is_empty() or world.map_seed != int(d["seed"]) or world.cols != int(d["cols"]) or world.rows != int(d["rows"]):
 		world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))  # the same map otherwise: only what was built on it changes
-	var t: String = d["terrain"]
-	var i := 0
-	for h in world.terrain:
-		world.terrain[h] = t.unicode_at(i) - 48
-		i += 1
+	_restore_terrain(d["terrain"], world)
 	var owners: Array = d.get("owners", [])
 	for k in mini(owners.size(), world.islands.size()):
 		world.islands[k]["owner"] = owners[k]
@@ -149,7 +156,7 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 		for k in BUILDING_FIELDS:
 			if row.has(k):
 				b[k] = row[k]
-		for k in ["tier", "rot"]:
+		for k in ["tier", "rot", "villa"]:
 			if b.has(k):
 				b[k] = int(b[k])
 	for k in d["buildings"].size():  # fields back to their farms, once all are standing
@@ -157,6 +164,8 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 		f.erase("owner")
 		if int(d["buildings"][k].get("owner", -1)) >= 0:
 			f["owner"] = world.buildings[int(d["buildings"][k]["owner"])]
+	for b in world.buildings.duplicate():
+		world.refit_harbour(b)
 	economy.gold = d["gold"]
 	economy.upgrades_on = d["upgrades_on"]
 	economy.sandbox = d.get("sandbox", false)  # older saves have none
@@ -174,3 +183,29 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 					s.supply[tier][g] = 1.0 if s.stock.get(g, 0.0) > 0.0 else 0.0
 				elif d["supply"].get(k, {}).get(str(tier), {}).has(g):
 					s.supply[tier][g] = d["supply"][k][str(tier)][g]
+	world.gen += 1
+	world._drop_walk_grids()  # same map: generate is skipped, and the walk grids still hold the last game's terrain
+
+
+## Packed ZSTD+base64, or the old one-character-per-tile string. Same tile order as pack: for h in world.terrain.
+static func _restore_terrain(t: String, world: World) -> void:
+	var n := world.terrain.size()
+	if t.length() == n and _digits(t):
+		var i := 0
+		for h in world.terrain:
+			world.terrain[h] = t.unicode_at(i) - 48
+			i += 1
+		return
+	var raw := Marshalls.base64_to_raw(t).decompress(n, FileAccess.COMPRESSION_ZSTD)
+	var i := 0
+	for h in world.terrain:
+		world.terrain[h] = raw[i]
+		i += 1
+
+
+static func _digits(t: String) -> bool:
+	for i in t.length():
+		var c := t.unicode_at(i)
+		if c < 48 or c > 54:
+			return false
+	return true

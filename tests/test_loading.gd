@@ -140,7 +140,7 @@ func _run() -> void:
 		check(root.get_visible_rect().encloses(at) and not at.intersects(hud.panel.get_global_rect()) and not at.intersects(hud.bar.row.get_global_rect()),
 			"at %s it lies over nothing: %s, the ship's panel %s" % [size, at, hud.panel.get_global_rect()])
 	root.size = Vector2i(1280, 720)
-	var far: Vector2 = Tile.to_plane(g.sea.ids.keys().filter(func(h: Vector2i) -> bool: return Tile.to_plane(h).distance_to(ship.plane_pos()) > 30.0 and Tile.within(h, 3).all(func(n: Vector2i) -> bool: return g.sea.ids.has(n)))[0])
+	var far: Vector2 = Tile.to_plane(g.sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.to_plane(h).distance_to(ship.plane_pos()) > 30.0 and Tile.within(h, 3).all(func(n: Vector2i) -> bool: return g.sea.has(n)))[0])
 	var berth := ship.position
 	g.order_ship(ship, Vector3(far.x, 0, far.y))
 	hud.update_stats()

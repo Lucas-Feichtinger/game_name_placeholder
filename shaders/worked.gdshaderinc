@@ -69,24 +69,28 @@ vec3 cut_face(vec3 p, vec3 n) {
 	return c;
 }
 
-// Stones of no particular shape set close together: xy the middle of the stone a point lies in, z how far it is from
-// the joint around it (in stone widths), w the stone's number 0..1.
-vec4 stones_at(vec2 p, float size) {
-	vec2 g = p / size;
-	vec2 i = floor(g);
-	float d1 = 9.0;
-	float d2 = 9.0;
-	vec2 best = vec2(0.0);
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			vec2 c = i + vec2(float(x), float(y));
-			vec2 m = c + 0.5 + (vec2(h2(c + 301.0), h2(c + 613.0)) - 0.5) * 0.62;
-			float d = distance(g, m);
-			if (d < d1) { d2 = d1; d1 = d; best = m; }
-			else if (d < d2) { d2 = d; }
-		}
-	}
-	return vec4(best * size, d2 - d1, h2(best * 97.0));
+// The slabs of yards and stone roads, one pattern over the whole land so that a road runs into a yard unbroken (user,
+// 2026-12-22: "more subtle, blending in with stone paths"): xy the middle of the slab a point lies in, z how far it is
+// from the joint, w the slab's number 0..1.
+vec4 slab_at(vec2 p) {
+	float row = floor(p.y / 0.46);
+	float x = p.x / 0.66 + h2(vec2(row, 71.0)) * 5.0;
+	float i = floor(x);
+	float l = i + (h2(vec2(i, row) + 131.0) - 0.5) * 0.4;
+	float r = i + 1.0 + (h2(vec2(i + 1.0, row) + 131.0) - 0.5) * 0.4;
+	if (x < l) { r = l; i -= 1.0; l = i + (h2(vec2(i, row) + 131.0) - 0.5) * 0.4; }
+	else if (x >= r) { l = r; i += 1.0; r = i + 1.0 + (h2(vec2(i + 1.0, row) + 131.0) - 0.5) * 0.4; }
+	float dx = (x - l) * 0.66;
+	float dy = p.y - row * 0.46;
+	return vec4(p.x + ((l + r) * 0.5 - x) * 0.66, (row + 0.5) * 0.46, min(dx, dy), h2(vec2(i, row) + 17.0));
+}
+
+// A slab's colour: all close to the earth beside it, its joint only a little darker and here and there grown over.
+vec3 slab_tone(vec4 s, vec3 a, vec3 b, float n2, float n3, float fine) {
+	vec3 c = mix(a, b, floor(s.w * 4.0) / 3.0);
+	if (s.z < 0.065 * fine && n3 > 0.36) return n2 > 0.60 ? mix(b * 0.88, vec3(0.620, 0.612, 0.369), 0.45) : b * 0.88;
+	if (n3 > 0.70) c *= 0.97;
+	return c;
 }
 
 float seg(vec2 p, vec2 a, vec2 b) {
@@ -160,12 +164,10 @@ vec3 built(int id, float share, vec2 p, vec2 cell, float n2, float n3, float fin
 		return c;
 	}
 	if (kind == SETTS) {
-		vec4 s = stones_at(p, 0.36);
-		vec3 c = mix(a, b, floor(s.w * 4.0) / 3.0);
-		vec2 o = p - s.xy;
-		if (s.z < 0.16 * fine) c = b * 0.66;
-		else if (o.x + o.y < -0.14) c *= 1.06;
-		else if (o.x + o.y > 0.16) c *= 0.91;
+		vec4 s = slab_at(p);
+		vec3 earth = n2 + (n3 - 0.5) * 0.25 > 0.55 ? vec3(0.769, 0.635, 0.424) : vec3(0.827, 0.710, 0.506);
+		if (plot_at(s.xy).y < 0.62 + (s.w - 0.5) * 0.36) return speck < 0.02 ? earth * 0.85 : earth;  // toward its edge slabs are missing
+		vec3 c = slab_tone(s, a, b, n2, n3, fine);
 		return c;
 	}
 	if (kind == SLABS) {
@@ -199,9 +201,9 @@ vec3 built(int id, float share, vec2 p, vec2 cell, float n2, float n3, float fin
 		vec2 q = floor(p / vec2(1.15, 0.8) + vec2(0.0, 0.0));
 		vec3 c = mix(a, b, floor(h2(q + 17.0) * 3.0) / 2.0);
 		vec2 e = fract(p / vec2(1.15, 0.8)) * vec2(1.15, 0.8);
-		if (min(e.x, e.y) < 0.07 * fine) c = b * 0.72;                     // saw and wedge cuts
+		if (min(e.x, e.y) < 0.065 * fine && n3 > 0.42) c = b * 0.89;       // saw and wedge cuts, worn away here and there
 		if (n2 > 0.62) c = mix(c, vec3(0.871, 0.812, 0.682), 0.6);        // stone dust
-		if (speck > 0.95) c *= speck > 0.975 ? 1.08 : 0.8;
+		if (speck > 0.95) c *= speck > 0.975 ? 1.05 : 0.9;
 		return c;
 	}
 	vec3 c = n2 + (n3 - 0.5) * 0.25 > 0.55 ? b : a;                       // trodden earth
@@ -227,19 +229,15 @@ bool road(vec2 p, vec2 cell, float n2, float n3, float fine, inout vec3 c) {
 		else if (speck > 0.975) c = vec3(0.816, 0.776, 0.694);
 		return true;
 	}
-	vec4 s = stones_at(p, 0.33);
-	vec2 mid = road_at(s.xy);  // a stone is laid whole or not at all, so the kerb is as uneven as the stones
-	if (mid.x < 0.50 + (s.w - 0.5) * 0.14 && mid.y > 1.5) {
-		vec2 o = p - s.xy;
-		float t = fract(s.w * 7.0);
-		vec3 stone = t < 0.22 ? vec3(0.745, 0.690, 0.584) : t < 0.5 ? vec3(0.812, 0.761, 0.647) : t < 0.8 ? vec3(0.863, 0.816, 0.706) : vec3(0.902, 0.863, 0.765);
-		if (mid.x > 0.40) stone *= 0.92;                                  // the kerb: greyer, rougher
-		if (s.z < 0.17 * fine) c = s.w > 0.72 ? vec3(0.573, 0.573, 0.345) : vec3(0.545, 0.478, 0.365);  // joints: earth, some grass
-		else c = stone * (o.x + o.y < -0.13 ? 1.06 : o.x + o.y > 0.15 ? 0.90 : 1.0);
+	vec4 s = slab_at(p);
+	vec2 mid = road_at(s.xy);  // a slab is laid whole or not at all, so the edge is as uneven as the slabs
+	if (mid.x < 0.50 + (s.w - 0.5) * 0.24 && mid.y > 1.5) {
+		c = slab_tone(s, vec3(0.843, 0.757, 0.588), vec3(0.796, 0.702, 0.533), n2, n3, fine);
+		if (at.x < 0.24) c *= 1.03;                                       // worn pale where people walk
 		return true;
 	}
-	if (edge < 0.66) {  // earth at the verge
-		c = n3 > 0.5 ? vec3(0.698, 0.584, 0.392) : mix(c, vec3(0.620, 0.514, 0.341), 0.7);
+	if (edge < 0.60) {  // earth at the verge, thinning out into the grass
+		c = mix(c, vec3(0.776, 0.659, 0.459), n3 > 0.48 ? 0.8 : 0.4);
 		return true;
 	}
 	return false;

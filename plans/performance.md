@@ -230,7 +230,9 @@ Archipelago Step 1 (sea routes and save packing) fits between P2 and P3.
   - `_dispatch` keeps a count of carriers per depot and looks only at workshops with goods waiting.
   - **Carrier paths: `AStarGrid2D` plus a path cache** (user, 2026-12-22: "set it once for a workplace with a road connected and only redraw it when needed", "add astargrid2d to the plan").
     - **The grid.** One `AStarGrid2D` per island covers the island's bounding rectangle.
-      - It uses `DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES`, so no squeezing between two blocked tiles, as today, and `HEURISTIC_OCTILE` for straight-line distances with diagonals.
+      - It uses `DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE`: today's `_route` refuses a diagonal only when **both** side tiles are blocked. `ONLY_IF_NO_OBSTACLES` would refuse it when either one is, which would change paths along every coast. It also uses `HEURISTIC_OCTILE`; it is admissible, because the cheapest tile (a road) has weight 1.
+      - The default step cost (distance × the target's `weight_scale`) matches today's: the tile's walking time, ×1.4142 on a diagonal.
+      - Today's `walk_path` gives up after 6,000 searched tiles. The native grid has no such limit, so a few far pairs that find no path today will find one. This matters only for the reference check.
       - Water and other islands' tiles are solid.
       - Each tile's `weight_scale` is `walk_time(tile) / ROAD_TIME`.
       - It is built once per island, on starting or loading a game. A changed tile updates only that one point; the grid is never rebuilt. It uses the same native-grid approach as archipelago Step 1 (sea routes), so the two steps share their helper.
@@ -248,10 +250,13 @@ Archipelago Step 1 (sea routes and save packing) fits between P2 and P3.
       - At most one new path is worked out per frame, nearest pending first.
       - A carrier with no path yet waits a frame or two.
     - If P6 still sees a dispatch frame over 33 ms, which is unlikely with the native grid, paths move to a worker thread.
-- **Balance:** no change. The prototype gave the same gold, residents, progress, status and stock after 60 ticks. This held for both the user's town and the 1,946-building town [M].
-  - Carriers' trip times stay the same: same path, same costs.
+- **Balance:** the economy part (indexes and caches) changes nothing. The prototype gave the same gold, residents, progress, status and stock after 60 ticks, in both the user's town and the 1,946-building town [M].
+  - Carrier trips change a little: once because the climbing cost goes (the user's decision), and again because `AStarGrid2D` breaks ties between equally cheap paths differently from `_route`. A diagonal step's walk time ignores the √2 (see the note under P1), so two equally cheap paths can take different times. So:
+    - the economy part is checked for **identical** numbers against today's code, with carriers off or with their paths fixed;
+    - the carrier part is checked for trip times **within 3%** of the no-climb `_route` over 200 sampled pairs, and for gold and stock within 1% after 60 ticks.
 - **Risk:** a cache that misses a change.
-  - The only places that change buildings or terrain are `World.add`, `move`, `remove_at` and `SaveGame.restore`, besides the debug code in main.gd (checked by grep). All of them bump `gen`.
+  - The places that change buildings or terrain are `World.add`, `move`, `remove_at`, `refit_harbour` (new, 2026-12-22: it moves old saves' harbours, called from `SaveGame.restore`), `SaveGame.restore` itself, and the debug code at main.gd ~2260, which writes terrain without `changed`. All of them must bump `gen`, and the walking grid must take the tiles from `changed`. Simplest: bump `gen` and update the grid in one handler on `World.changed`, and make the debug code emit `changed` too.
+  - `check_move` takes tiles out of `occupant` and puts them back without `changed`. That is fine as long as nothing reads the cache in between; keep it that way.
   - The test compares against numbers recorded before the change.
 
 ### F2. Model builder: each primitive shape once (P2)
@@ -335,7 +340,7 @@ Archipelago Step 1 (sea routes and save packing) fits between P2 and P3.
 | Frames over 33 ms in 10 s of play | 11 | 0 | 0 |
 | Frame after a build, demolition or road tile | 25–90 | ≤ 25 | ~18–22 |
 | First building of a new look or tier | 128–141 | ≤ 33 | ~25 |
-| Carrier dispatch, no change since the last one / first after a change | 11–20 / up to 114 | ≤ 2 / ≤ 33 | ~1 / ~25–35 (faster `_route`; a thread if more) |
+| Carrier dispatch, no change since the last one / first after a change | 11–20 / up to 114 | ≤ 2 / ≤ 33 | ~1 / ≤ 3 (`AStarGrid2D` [E]; a thread if more) |
 | Autosave (main thread) | 120–139 | ≤ 40, in two frames | ~20 + ~20 |
 | Selecting anything | 7–78 | ≤ 16 | ~10 |
 | Opening a screen or menu page (worst frame) | 41–138 | ≤ 50 | ~30 |
@@ -374,18 +379,23 @@ The graphics card budget is 14 ms, not 16.7: render CPU is 1.4–3.8 ms and the 
 - **Owns:**
   - economy.gd
   - world.gd: `gen`, the index, `depot_near`, `claim` with its one-pass cache and the owner index, the per-island `AStarGrid2D` walking grids kept up to date in `changed`, and `walk_path` on them
-  - logistics.gd
+  - logistics.gd (also the diagonal walking speed)
   - save_game.gd: one line, bumping `gen` at the end of `restore`, because it sets the fields' owners after the last `World.add`. Do it before archipelago Step 1 takes the file, or hand the line to that step.
   - tests: test_logistics, and test_balance gets a new check: load a fixed town and tick it 60 times. Compare gold, residents, progress, status and stock with numbers recorded from today's code. Check a tick stays under 30 ms (3–4× the expected time, so a slower machine passes).
 - **Doesn't touch:** main.gd, the HUD files, data/gamerules.cfg.
 - **Done when:**
-  - the same 60-tick numbers as today's code with the climbing cost taken out (make that reference first, by changing only that one line), on the user's town and on a 1,946-building town
+  - the economy part: the same 60-tick numbers as today's code, with carriers off or their paths fixed, on the user's town and on a 1,946-building town
+  - the carrier part: within 3% of the no-climb `_route` (make that reference first, by changing only the climbing line), as set out under Balance in F1
   - an economy tick ≤ 8 ms (user's town) and ≤ 20 ms (1,946), measured headless
   - the first tick after a build ≤ 16 ms in the user's town
   - a dispatch ≤ 2 ms when nothing changed
   - a new carrier path ≤ 3 ms, even across a whole island [E]
   - placing a building or a road tile drops only the paths it touches (tested: one road tile laid next to one of two routes drops that one and keeps the other)
   - all suites pass
+- **Diagonal walking speed** (user, 2026-12-22: "yes fix the diagonal speed in step 1"): `Logistics._walk` takes `walk_time` × 1.4142 for a diagonal step. Today it takes plain `walk_time`, so carriers cross diagonals about 41% too fast. Path cost and trip time then agree.
+  - The carrier reference check (F1, Balance) is recorded **with** this fix and the climbing cost taken out, both one-line changes made before the rest of P1. The 3% and 1% checks are then against that reference.
+  - test_balance is run before and after these two lines; the change in gold a minute for the user's town goes into the report. The rules sheet is not touched.
+  - The walking figures (`main._place_carriers`) follow `at` along the path, so they slow down with it; nothing else changes.
 - **Tests:** test_balance, test_logistics, test_production, test_m1, m2, m3, m6, m7, m8, test_town, test_rules, test_sandbox, test_army, test_ships, test_shipyard, test_loading.
 
 ### P2: the model builder (builder or artist, medium; at the same time as P1)

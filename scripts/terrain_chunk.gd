@@ -8,7 +8,7 @@ const STEP := 0.55  # height of one level
 const SPAN := 32    # tiles to a side (main.gd's CHUNK)
 const COLORS := {
 	"deep": Color("1f5e8a"), "shallow": Color("54b4bd"), "sand": Color("e4cf9b"), "grass": Color("aca763"),
-	"forest": Color("8b8f55"), "rock": Color("cfc8b6"), "river": Color("5fb6b8"), "road": Color("c5a47a"), "paving": Color("d9ccb1"),
+	"forest": Color("8b8f55"), "rock": Color("cfc8b6"), "river": Color("5fb6b8"), "road": Color("c5a47a"), "paving": Color("d3bd93"),
 	"marble": Color("e6e1d6"), "field": Color("86603e"), "vines": Color("a3a05a"), "grove": Color("94704c"),
 	"flax": Color("93a874"), "pasture": Color("b3b068"), "goatpasture": Color("b8a96a"), "planks": Color("a87a4c"),
 	"quarry": Color("ddd5c3"), "clay": Color("b07a4c"), "yard": Color("cdb68c"), "garden": Color("c4ae78"),
@@ -29,8 +29,8 @@ const SURF := {
 enum Work { GRASS, EARTH, FURROWS, SETTS, SLABS, BOARDS, FLOODED, BEDROCK }
 const WORKED := {
 	"": [Work.GRASS, Color.BLACK, Color.BLACK],
-	"paving": [Work.SETTS, Color("ddd0b2"), Color("bda98a")], "marble": [Work.SLABS, Color("efe9db"), Color("d8cfbc")],
-	"planks": [Work.BOARDS, Color("b99468"), Color("9c7850")], "quarry": [Work.BEDROCK, Color("ded5c2"), Color("c3b8a4")],
+	"paving": [Work.SETTS, Color("dac49a"), Color("cdb68b")], "marble": [Work.SETTS, Color("e2d2ad"), Color("d6c39b")],
+	"planks": [Work.BOARDS, Color("b99468"), Color("9c7850")], "quarry": [Work.BEDROCK, Color("dfcda6"), Color("cfbb92")],
 	"field": [Work.FURROWS, Color("8f6642"), Color("a67a50"), Color("d2a548")], "grove": [Work.FURROWS, Color("9c7249"), Color("b48a5a")],
 	"vines": [Work.FURROWS, Color("a98552"), Color("b79a5c")], "flax": [Work.FURROWS, Color("8a7a48"), Color("93904f"), Color("8f9a68")],
 	"pasture": [Work.GRASS, Color(0.02, 0, 0), Color.BLACK], "goatpasture": [Work.GRASS, Color(0.22, 0, 0), Color.BLACK],
@@ -197,12 +197,14 @@ func _ready() -> void:
 
 var wild := {}           # what nature put here (see Wild), before buildings cleared some of it
 var _things := {}        # mesh name -> its MultiMeshInstance3Ds (near, and far for trees)
+var _sown := {}          # tile -> that tile's last Crops.sow batches
 
 
-func rebuild() -> void:
+## Rebuild the plants of this chunk. `changed` is the tiles that moved since the last rebuild; empty means sow all.
+func rebuild(changed: Array = []) -> void:
 	if wild.is_empty():
 		wild = Wild.grow(world, tiles)
-	var all := Crops.sow(world, tiles)
+	var all := Crops.sow(world, tiles, changed, _sown)
 	_keep_low(all)
 	for name: String in wild:
 		var batch: Wild.Batch = wild[name]

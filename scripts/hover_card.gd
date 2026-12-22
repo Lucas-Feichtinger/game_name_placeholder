@@ -398,7 +398,7 @@ func building(id: String) -> Dictionary:
 func ground(id: String, i: int) -> Array:
 	var d: Dictionary = game.world.types[id]
 	var out := []
-	if d.has("water"):
+	if d.has("water") or d.has("quay"):
 		out.append(["Half on the shore, half on the water", 0])
 	elif d.has("requires"):
 		out.append([{"coast": "At a low shore", "rock": "Against a mountain or a cliff", "forest": "Near forest"}.get(d["requires"], ""), 0])

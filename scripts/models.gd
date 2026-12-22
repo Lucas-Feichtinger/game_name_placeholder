@@ -7,14 +7,12 @@ extends "res://scripts/models/kit.gd"
 ## The parts live in scripts/models/: base.gd (palette, material, Builder), kit.gd (shared parts) and one script per
 ## group of buildings; building() dispatches into them.
 
-const Houses := preload("res://scripts/models/houses.gd")
 const Civic := preload("res://scripts/models/civic.gd")
 const War := preload("res://scripts/models/war.gd")
 const Rustic := preload("res://scripts/models/rustic.gd")
 const Town := preload("res://scripts/models/town.gd")
 const Country := preload("res://scripts/models/country.gd")
 const East := preload("res://scripts/models/east.gd")
-const Grown := preload("res://scripts/grown.gd")
 
 
 # --- buildings ---------------------------------------------------------------
@@ -71,21 +69,28 @@ static func _mirrored_skin(m: ShaderMaterial) -> ShaderMaterial:
 	return _cache[m]
 
 
-## Adds a sculpted model (assets/models, see tools/houses) to a mesh, as a surface of its own, with its simpler
-## versions for far away.
-static func _add_sculpted(mesh: ArrayMesh, sculpted: String, at: Vector3) -> void:
-	var src: ArrayMesh = load("res://assets/models/%s.res" % sculpted)
-	var arrays := src.surface_get_arrays(0)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for i in verts.size():
-		verts[i] += at
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	var k := mesh.get_surface_count()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], src.get_meta("lods", {}))
-	mesh.surface_set_material(k, src.surface_get_material(0))
-	var kept: Dictionary = mesh.get_meta("lods", {}) if mesh.has_meta("lods") else {}
-	kept[k] = src.get_meta("lods", {})
-	mesh.set_meta("lods", kept)
+## A villa of tier 3 houses joined together, standing round the middle of its houses. shape: which of its 2x2 places are
+## taken (World.villa_shape); look: 0 or 1, its mirror image. "spots": where the people of each place are.
+static func villa(shape: int, look: int) -> Dictionary:
+	var key := "villa%d_%d" % [shape, look]
+	if not _cache.has(key):
+		var file: GDScript = load("res://scripts/models/grown/house3.gd")
+		var wide := shape & 10 != 0
+		var plan := shape
+		if look == 1 and wide:
+			plan = (shape & 5) << 1 | (shape & 10) >> 1
+		var b := Builder.new()
+		var spots: Array = file.villa(b, plan)
+		var mesh := b.commit()
+		if look == 1:
+			mesh = _mirror(mesh)
+			var turned := []
+			for i in 4:
+				var s: Vector3 = spots[i ^ 1 if wide else i]
+				turned.append(s * Vector3(-1, 1, 1))
+			spots = turned
+		_cache[key] = {"mesh": mesh, "spots": spots}
+	return _cache[key]
 
 
 ## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3}.
@@ -102,111 +107,81 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 	var key := "%s%d_%d%s" % [model, tier, variant, plot]
 	if not _cache.has(key):
 		var b := Builder.new()
-		match model:
-			"house": Houses._house(b, tier, variant)
-			"warehouse": Civic._warehouse(b)
-			"harbour": Grown.harbour(b)
-			"storehouse": Grown.warehouse(b)
-			"temple": Grown.temple(b)
-			"agora": Civic._agora(b)
-			"bathhouse": Civic._bathhouse(b)
-			"gymnasium": Civic._gymnasium(b)
-			"shipwright": Civic._shipwright(b)
-			"fishery": Grown.fishery(b)
-			"murexhut": Country._murexhut(b)
-			"barn": Rustic._grainfarm(b)
-			"vinehut": Rustic._vinefarm(b)
-			"olivehut": Grown.olive(b)
-			"flaxhut": Country._flaxfarm(b)
-			"sheepfold": Country._sheepfarm(b)
-			"goathut": Country._goatfarm(b)
-			"clayshed": Country._claypit(b)
-			"lumberjack": Grown.lumberjack(b)
-			"kiln": Country._charcoal(b)
-			"coppermine": Country._coppermine(b)
-			"tinmine": Country._tinmine(b)
-			"quarry": Country._marblequarry(b, MARBLE)
-			"limequarry": Country._limequarry(b, Color("d9cfae"))
-			"smelter": Civic._furnace(b, Color("7a3a2a"))
-			"foundry": Civic._furnace(b, Color("5a4a3a"))
-			"architects": Civic._architects(b)
-			"jadehouse": East._jadehouse(b, tier)
-			"shrine": East._shrine(b)
-			"paddyhut": East._paddyfarm(b)
-			"bamboohut": East._bamboocamp(b)
-			"incensehut": East._herbgarden(b)
-			"lacquerhut": East._lacquergrove(b)
-			"mulberryhut": East._mulberryfarm(b)
-			"saltpans": East._saltworks(b)
-			"jademine": Country._jademine(b)
-			"weaver": Rustic._weaver(b)
-			"potter": Rustic._potter(b)
-			"mill": Rustic._mill(b)
-			"bakery": Rustic._bakery(b)
-			"barracks": War._barracks(b)
-			"armoury": War._armoury(b)
-			"bowyer": War._bowyer(b)
-			"watchtower": War._watchtower(b)
-			"stockade": War._stockade(b)
-			"porcelainkiln": East._porcelainworks(b)
-			"incensemaker": East._incenseworks(b)
-			"lacquerworks": East._lacquerworks(b)
-			"silkworms": East._silkworms(b)
-			"silkweaver": East._silkweaver(b)
-			"jadecarver": East._jadecarver(b)
-			"winepress": Town._winepress(b)
-			"olivepress": Town._oilpress(b)
-			"sailmaker": Town._sailloft(b)
-			"tailor": Town._tailor(b)
-			"dyeworks": Town._dyeworks(b)
-			"parchmenter": Town._parchment(b)
-			"stonemason": Town._masonyard(b, Color("d9cfae"))
-			"sculptor": Town._studio(b)
-			"toolsmith": Town._smithy(b)
-			_: push_error("no model for %s" % model)
-		var hut := model == "house" and tier == 1
-		if plot != Vector2.ZERO and not hut:
+		var grown := "res://scripts/models/grown/%s.gd" % ("house%d" % mini(tier, 3) if model == "house" else model)  # the new models, one file each (tasks/modelling)
+		var new := ResourceLoader.exists(grown)
+		if new:
+			load(grown).build(b, tier, variant, 0)
+		else:
+			match model:
+				"warehouse": Civic._warehouse(b)
+				"bathhouse": Civic._bathhouse(b)
+				"gymnasium": Civic._gymnasium(b)
+				"murexhut": Country._murexhut(b)
+				"vinehut": Rustic._vinefarm(b)
+				"sheepfold": Country._sheepfarm(b)
+				"goathut": Country._goatfarm(b)
+				"kiln": Country._charcoal(b)
+				"coppermine": Country._coppermine(b)
+				"tinmine": Country._tinmine(b)
+				"quarry": Country._marblequarry(b, MARBLE)
+				"smelter": Civic._furnace(b, Color("7a3a2a"))
+				"foundry": Civic._furnace(b, Color("5a4a3a"))
+				"architects": Civic._architects(b)
+				"jadehouse": East._jadehouse(b, tier)
+				"shrine": East._shrine(b)
+				"paddyhut": East._paddyfarm(b)
+				"bamboohut": East._bamboocamp(b)
+				"incensehut": East._herbgarden(b)
+				"lacquerhut": East._lacquergrove(b)
+				"mulberryhut": East._mulberryfarm(b)
+				"saltpans": East._saltworks(b)
+				"jademine": Country._jademine(b)
+				"barracks": War._barracks(b)
+				"armoury": War._armoury(b)
+				"bowyer": War._bowyer(b)
+				"watchtower": War._watchtower(b)
+				"stockade": War._stockade(b)
+				"porcelainkiln": East._porcelainworks(b)
+				"incensemaker": East._incenseworks(b)
+				"lacquerworks": East._lacquerworks(b)
+				"silkworms": East._silkworms(b)
+				"silkweaver": East._silkweaver(b)
+				"jadecarver": East._jadecarver(b)
+				"winepress": Town._winepress(b)
+				"olivepress": Town._oilpress(b)
+				"dyeworks": Town._dyeworks(b)
+				"parchmenter": Town._parchment(b)
+				"sculptor": Town._studio(b)
+				"toolsmith": Town._smithy(b)
+				_: push_error("no model for %s" % model)
+		if plot != Vector2.ZERO and not new:  # new models fit their plot by themselves
 			b.fit(plot - Vector2(0.1, 0.1))
 		var mesh := b.commit()
-		if hut:
-			_add_sculpted(mesh, "house1_%d" % variant, Houses.HUT_AT[variant])
 		_cache[key] = {"mesh": mesh, "spot": b.spot}
 	return _cache[key]
 
 
-## The stone pier from a harbour out to where ships tie up: a mole of rough blocks with a flagstone top,
-## from the quay (z = 0) out along +z, reaching down to the sea bed (top at y = 0, depth below).
-## A fishing rowboat, afloat at y 0: a planked hull, thwarts, oars shipped and a heap of net.
-static func rowboat() -> ArrayMesh:
-	if not _cache.has("rowboat"):
-		var b := Builder.new()
-		b.slab(Vector3(0.38, 0.16, 0.95), Transform3D(Basis(), Vector3(0, 0.02, 0)), Color("6e4a2e"), S.PLAIN)
-		b.slab(Vector3(0.24, 0.16, 0.24), Transform3D(Basis(Vector3.UP, PI / 4), Vector3(0, 0.02, 0.47)), Color("6e4a2e"), S.PLAIN)  # the bow
-		b.slab(Vector3(0.3, 0.03, 0.85), Transform3D(Basis(), Vector3(0, 0.08, 0)), Color("4f7a8a"), S.PLAIN)  # painted inside
-		b.slab(Vector3(0.4, 0.03, 0.97), Transform3D(Basis(), Vector3(0, 0.11, 0)), Color("8a6040"), S.PLAIN)  # gunwale
-		for z in [-0.2, 0.15]:
-			b.slab(Vector3(0.36, 0.03, 0.07), Transform3D(Basis(), Vector3(0, 0.12, z)), WOOD, S.PLAIN)
-		for x in [-0.08, 0.08]:
-			b.slab(Vector3(0.025, 0.02, 0.9), Transform3D(Basis(Vector3.UP, x), Vector3(x, 0.15, -0.05)), WOOD, S.PLAIN)  # oars
-		b.ball(0.12, Vector3(0, 0.12, -0.33), Color("8a8a78"), 0.5, 6, S.PLAIN)  # the net
-		_cache["rowboat"] = b.commit()
-	return _cache["rowboat"]
+## How far the middle of a plot's whole rectangle is from the middle of its tiles, on which its building stands: zero
+## but for the harbour, whose pier is narrower than its quay.
+static func off_middle(footprint: Array) -> Vector2:
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	var sum := Vector2.ZERO
+	for f: Variant in footprint:
+		var p := Vector2(f[0], f[1])
+		lo = lo.min(p)
+		hi = hi.max(p)
+		sum += p
+	return ((lo + hi) * 0.5 - sum / footprint.size()) * Tile.SIZE
 
 
-static func pier(depth: float, length := 2.0) -> ArrayMesh:
-	var key := "pier%d_%d" % [roundi(depth * 10.0), roundi(length * 4.0)]
-	if not _cache.has(key):
+## The rowing boat of harbours and fisheries, afloat at y 0, its bow toward +z.
+static func harbour_boat() -> ArrayMesh:
+	if not _cache.has("harbour_boat"):
 		var b := Builder.new()
-		var d := snappedf(depth, 0.1) + 0.2
-		var l := snappedf(length, 0.25)
-		b.box(Vector3(0.75, d, l), Vector3(0, -d + 0.06, l * 0.5), RUBBLE, 0.0, S.STONE)
-		b.box(Vector3(0.7, 0.03, l), Vector3(0, 0.06, l * 0.5), Color("e6dcc4"), 0.0, S.FLAGS)
-		for k in maxi(2, roundi(l / 0.8)):
-			b.cyl(0.06, 0.2, Vector3(-0.28, 0.09, l - 0.12 - k * 0.8), STONE, 0.05, 6)
-		b.box(Vector3(0.05, 0.6, 0.05), Vector3(0.25, 0.09, l - 0.1), WOOD_DARK, 0.0, S.PLANKS)  # a lamp at the end
-		b.cyl(0.08, 0.1, Vector3(0.25, 0.69, l - 0.1), Color("caa24a"), 0.1, 6, S.PLAIN)
-		_cache[key] = b.commit()
-	return _cache[key]
+		load("res://scripts/models/grown/harbour.gd").boat(b)
+		_cache["harbour_boat"] = b.commit()
+	return _cache["harbour_boat"]
 
 
 

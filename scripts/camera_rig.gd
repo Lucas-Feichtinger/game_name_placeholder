@@ -12,6 +12,10 @@ const PAN_SPEED := 1.1  # screen heights per second
 const PITCH := 40.0     # degrees below the horizon
 const TARGET_ROWS := 340.0
 const SHARPEN_FROM := 42.0  # up to this distance the pixels keep their size
+## With `rows` < 0 (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed"): nearer than this a picture
+## pixel keeps its size in the world, so zooming in makes it bigger on the screen and a model always looks the same.
+const GROW_FROM := 32.0
+const GROW_MOST := 8    # at most this many times bigger than the normal pixels
 const MOST_ROWS := 1440.0   # a picture finer than this is not worth drawing (4K: pixels of 2 x 2 at the least)
 const SIZE_PER_DIST := 0.69  # ortho height per unit of "dist" (matches the old perspective framing)
 
@@ -106,7 +110,9 @@ func show_outlines(on: bool) -> void:
 
 ## Screen pixels per picture pixel at a distance: a whole number, about `rows` rows up close, finer the further out.
 func pixel_at(d: float) -> int:
-	var most := maxi(1, int(_window.y / rows))
+	var most := maxi(1, int(_window.y / (TARGET_ROWS if rows < 0 else rows)))
+	if rows < 0 and d < GROW_FROM:
+		return clampi(roundi(most * GROW_FROM / d), most, most * GROW_MOST)
 	var least := mini(most, [most, ceili(most / 2.0), 1][far_detail])
 	least = clampi(ceili(_window.y / MOST_ROWS), least, most)
 	return clampi(int(most * SHARPEN_FROM / d), least, most)

@@ -198,6 +198,13 @@ func _run() -> void:
 
 	# zooming out: the same pixels up close, finer further out, never coarser than before
 	var rig: CameraRig = g.rig
+	check(rig.rows < 0, "pixels grow when zooming in, as they start")
+	for win: Vector2 in [Vector2(1280, 720), Vector2(1920, 1080)]:  # their size in the world stays about the same nearer than 32
+		rig._window = win
+		var w32 := 32.0 * rig.pixel_at(32.0)
+		for d in [9.0, 12.0, 16.0, 20.0, 25.0]:
+			check(absf(d * rig.pixel_at(d) - w32) <= w32 * 0.2, "%s at %d: pixels %d, as big in the world as at 32" % [win, d, rig.pixel_at(d)])
+	rig.rows = 340.0
 	for win: Array in [[Vector2(1280, 720), 2, 1], [Vector2(1920, 1080), 3, 1], [Vector2(2560, 1440), 4, 1], [Vector2(3840, 2160), 6, 2]]:
 		rig._window = win[0]
 		var last := 99

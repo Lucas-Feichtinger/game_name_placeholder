@@ -43,6 +43,24 @@ var islands: Array = []
 var occupant := {}  # Vector2i -> building Dictionary
 var buildings: Array[Dictionary] = []
 var types := {}     # building id -> definition from data/buildings.json
+var gen := 0        # bumped whenever buildings, their tiles or field owners change
+var road_touch := {}  # tiles of the last change that are or were a road or path
+
+var _igen := -1
+var _next_pid := 1
+var _by := {}          # island -> type -> Array of buildings
+var _depots := {}      # island -> depots, in buildings order
+var _depot_list: Array[Dictionary] = []
+var _shops := {}       # island -> producers, in buildings order
+var _warehouses := {}  # island -> harbour count
+var _fields_of := {}   # producer pid -> field buildings placed for it
+var _claims := {}      # producer pid -> claimed tiles
+var _claim_taken := {} # area module -> unowned tiles already claimed
+var _cover := {}       # island -> tile -> {service type: true}
+var _on_isle := {}     # island -> buildings in buildings order
+var _walk_ready := false
+var _walk_grids := {}  # island -> AStarGrid2D
+var _walk_box := {}    # island -> Rect2i
 
 
 func load_types(path := "res://data/buildings.json") -> void:
@@ -124,6 +142,7 @@ func fill(c_: int, r_: int, t: T, region := "west") -> void:
 			var h := Vector2i(c, r)
 			terrain[h] = t
 			island[h] = 0
+	_drop_walk_grids()
 
 
 func plane_size() -> Vector2:
@@ -138,6 +157,7 @@ func generate(seed_: int, c_: int, r_: int) -> void:
 	island.clear()
 	islands = ISLANDS.duplicate(true)
 	IslandMaker.make(self, seed_)
+	_drop_walk_grids()
 
 
 ## A field's value at any point, smoothly between the tiles.
@@ -231,21 +251,81 @@ func snap(id: String, h: Vector2i, mirrored: bool) -> Array:
 	return out
 
 
-## Where a harbour would go near h: with as much of its quay on the water as the shore allows, at least two tiles.
-## [origin, rot], or [] if there is no such place within two tiles.
+## How many tiles of the front row of a harbour's quay stand in the water.
+func quay_wet(id: String, tiles: Array) -> int:
+	var edge: Array = types[id]["quay"]["edge"]
+	return edge.slice(edge.size() / 2).filter(func(i) -> bool: return terrain.get(tiles[int(i)], T.DEEP) in WATER).size()
+
+
+## The water tiles beside a harbour's pier where a ship can lie and get away again, the best first: left of it before
+## right, where the harbour's own boat is, and the outer end before the inner.
+func berths(tiles: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var side: Vector2i = tiles[0] - tiles[1]
+	for s: Vector2i in [side, -side]:
+		for i: int in [13, 12]:
+			var t: Vector2i = tiles[i] + s
+			if terrain.get(t, T.GRASS) in WATER and t not in tiles and not occupant.has(t) and _open_water(t, tiles):
+				out.append(t)
+	return out
+
+
+## Whether the water round a tile goes on beyond a small pool, with `shut` built up.
+func _open_water(from: Vector2i, shut: Array) -> bool:
+	var seen := {from: true}
+	var todo: Array[Vector2i] = [from]
+	while todo:
+		var h: Vector2i = todo.pop_front()
+		if Tile.distance(h, from) > 9:
+			return true
+		for d in Tile.EDGES:
+			var n := h + d
+			if not seen.has(n) and terrain.get(n, T.GRASS) in WATER and n not in shut and not occupant.has(n):
+				seen[n] = true
+				todo.append(n)
+	return false
+
+
+## A harbour from a save of before 2026-12-22 (3x2 tiles, all on land): moved to the nearest place on its island where
+## the new one fits, half in the water. If nothing near is free it keeps its old tiles, and works as before.
+func refit_harbour(b: Dictionary) -> void:
+	var old: Array[Vector2i] = b["tiles"]
+	if not types[b["type"]].has("quay") or old.size() == types[b["type"]]["footprint"].size():
+		return
+	for t in old:
+		occupant.erase(t)
+	var s := snap_quay(b["type"], Tile.from_plane(Tile.center(old)), int(b.get("rot", 0)) >= Tile.TURNS)
+	if s and island.get(s[0], -1) == b["island"]:
+		b["tiles"] = footprint(b["type"], s[0], s[1])
+		b["rot"] = s[1]
+	for t: Vector2i in b["tiles"]:
+		occupant[t] = b
+		if terrain[t] == T.FOREST:
+			terrain[t] = T.GRASS
+	if b["tiles"] != old:
+		gen += 1
+		_note_change(old, false)
+		_note_change(b["tiles"], false)
+		changed.emit(old)
+		changed.emit(b["tiles"])
+
+
+## Where a harbour would go near h: with its front row in the water and its house on land as far as the shore allows.
+## [origin, rot], or [] if there is no such place within a few tiles.
 func snap_quay(id: String, h: Vector2i, mirrored: bool) -> Array:
 	var best := 1.0
 	var out := []
-	for o in Tile.within(h, 2):
+	var edge: Array = types[id]["quay"]["edge"]
+	for o in Tile.within(h, 5):
 		for k in Tile.TURNS:
 			var r := k + (Tile.TURNS if mirrored else 0)
 			if not check(id, o, r).is_empty():
 				continue
-			var front := Tile.rotate(Vector2i(0, 1), k)
 			var tiles := footprint(id, o, r)
-			var wet := tiles.filter(func(t: Vector2i) -> bool: return t + front not in tiles and terrain.get(t + front, T.DEEP) in WATER).size()
-			var score := wet - 0.3 * Tile.distance(o, h)
-			if wet >= 2 and score > best:
+			var mid := (Vector2(tiles[1]) + Vector2(tiles[6])) * 0.5  # the hand holds it by its house
+			var dry := edge.slice(0, edge.size() / 2).filter(func(i) -> bool: return terrain.get(tiles[int(i)], T.DEEP) not in WATER).size()
+			var score := 4.0 + quay_wet(id, tiles) + dry * 0.5 - 0.9 * mid.distance_to(Vector2(h))
+			if score > best:
 				best = score
 				out = [o, r]
 	return out
@@ -258,6 +338,18 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 	for i in fp.size():
 		if not wet.is_empty() and terrain.has(fp[i]) and (i in wet) != (terrain[fp[i]] in WATER):
 			return "Must stand half on the shore, half on the water"
+	var quay: Dictionary = types[id].get("quay", {})  # a harbour: its back on land, its pier in the sea, the quay between covers what the shore is there
+	if not quay.is_empty():
+		wet.assign((quay["edge"] + quay["sea"]).map(func(i): return int(i)))
+		for i in fp.size():
+			if terrain.has(fp[i]) and terrain[fp[i]] in WATER and i not in wet:
+				return "Its back must stand on land"
+			if terrain.has(fp[i]) and terrain[fp[i]] not in WATER and float(i) in quay["sea"]:
+				return "Its pier must stand in the water"
+		if quay_wet(id, fp) < 2:
+			return "Its quay must reach the water"
+		if berths(fp).is_empty():
+			return "Ships can't get in here: too little open water by the pier"
 	for h in fp:
 		if terrain.get(h) == T.RIVER and id in ROADS:
 			continue  # on a bridge
@@ -329,12 +421,25 @@ func road_path(a: Vector2i, b: Vector2i, limit := 6000) -> Array[Vector2i]:
 
 ## The way a carrier walks from a to b over its island: quick on roads, slow through mountains,
 ## rivers and other buildings' yards. [] only if the sea is in the way.
-func walk_path(a: Vector2i, b: Vector2i, limit := 6000) -> Array[Vector2i]:
+func walk_path(a: Vector2i, b: Vector2i, _limit := 6000) -> Array[Vector2i]:
+	# Height does not change the cost: a step is the tile's walking time only.
 	var isle: int = island.get(a, -1)
-	return _route(a, b, limit, func(from: Vector2i, to: Vector2i) -> float:
-		if island.get(to, -1) != isle or terrain.get(to, T.DEEP) in WATER:
-			return -1.0
-		return walk_time(to) / ROAD_TIME + absi(level.get(to, 0) - level.get(from, 0)) * (4.0 if cliff(from, to) else 0.5))  # scrambling up a cliff
+	if isle < 0 or island.get(b, -1) != isle:
+		return [] as Array[Vector2i]
+	if a == b:
+		return [a] as Array[Vector2i]
+	_ensure_walk_grids()
+	if not _walk_grids.has(isle):
+		return [] as Array[Vector2i]
+	var grid: AStarGrid2D = _walk_grids[isle]
+	if not grid.is_in_boundsv(a) or not grid.is_in_boundsv(b):
+		return [] as Array[Vector2i]
+	if grid.is_point_solid(a) or grid.is_point_solid(b):
+		return [] as Array[Vector2i]
+	var ids: Array = grid.get_id_path(a, b)
+	var path: Array[Vector2i] = []
+	path.assign(ids)
+	return path
 
 
 const WALK_TIME := 0.7  # seconds a carrier takes per tile over open ground
@@ -358,10 +463,11 @@ func walk_time(h: Vector2i) -> float:
 
 ## Whether a depot (harbour or warehouse) on the same island has this building in its carriers' reach.
 func depot_near(b: Dictionary) -> bool:
+	ensure_index()
 	var h := hub(b)
-	for d in buildings:
+	for d in _depots.get(b["island"], []):
 		var reach: int = types[d["type"]].get("reach", 0)
-		if types[d["type"]].has("carriers") and d["island"] == b["island"] and Tile.distance(h, hub(d)) <= reach:
+		if Tile.distance(h, hub(d)) <= reach:
 			return true
 	return false
 
@@ -503,7 +609,20 @@ func region(island_index: int) -> String:
 ## The tile at the middle of a building, used for reach and area distances.
 func hub(b: Dictionary) -> Vector2i:
 	var h := Tile.from_plane(Tile.center(b["tiles"]))
-	return b["tiles"][0] if terrain.get(h, T.DEEP) in WATER else h  # a fishery's middle may be on the water: its shore tile
+	if terrain.get(h, T.DEEP) not in WATER:
+		return h
+	var mid := Tile.center(b["tiles"])  # the middle of a fishery or harbour may be on the water: its dry tile nearest to it
+	var best: Vector2i = b["tiles"][0]
+	for t: Vector2i in b["tiles"]:
+		if terrain.get(t, T.DEEP) not in WATER and Tile.to_plane(t).distance_to(mid) < Tile.to_plane(best).distance_to(mid) - 0.01:
+			best = t
+	return best
+
+
+## Where one gets to a building on foot: its middle, or for one that stands in the water its dry part.
+func gate(b: Dictionary) -> Vector2:
+	var mid := Tile.center(b["tiles"])
+	return mid if terrain.get(Tile.from_plane(mid), T.DEEP) not in WATER else Tile.to_plane(hub(b))
 
 
 ## How many area tiles (fields, pasture, trees...) a producer works, and how many it wants.
@@ -521,34 +640,19 @@ func claim(b: Dictionary) -> Array[Vector2i]:
 	var area: Dictionary = types[b["type"]].get("area", {})
 	if area.is_empty():
 		return []
-	var own: Array[Vector2i] = []
-	var c := hub(b)
-	for f in buildings:
-		if is_same(f.get("owner"), b) and Tile.distance(f["tiles"][0], c) <= area["radius"]:
-			for h in f["tiles"]:
-				own.append(h)
-	own.resize(mini(own.size(), area["tiles"]))
-	if own.size() >= area["tiles"]:
-		return own
-	var taken := {}
-	for h in own:
-		taken[h] = true
-	for o in buildings:  # older producers choose first among the unowned
-		if is_same(o, b):
-			break
-		var oa: Dictionary = types[o["type"]].get("area", {})
-		if oa.get("module") == area["module"]:
-			for h in _nearest_area(o, oa, taken, maxi(0, oa["tiles"] - owned(o))):
-				taken[h] = true
-	own.append_array(_nearest_area(b, area, taken, area["tiles"] - own.size()))
-	return own
+	ensure_index()
+	if b.get("_igen", -1) == gen and _claims.has(b.get("_pid", -1)):
+		return _claims[b["_pid"]]
+	# a preview while placing: every producer already standing chooses first
+	return _claim_now(b, area, _claim_taken.get(area["module"], {}))
 
 
 ## How many field tiles were placed for this producer.
 func owned(p: Dictionary) -> int:
+	ensure_index()
 	var n := 0
-	for f in buildings:
-		n += f["tiles"].size() if is_same(f.get("owner"), p) else 0
+	for f in _fields_of.get(p.get("_pid", -1), []):
+		n += f["tiles"].size()
 	return n
 
 
@@ -597,6 +701,8 @@ func add(id: String, tiles: Array[Vector2i]) -> Dictionary:
 		if terrain[h] == T.FOREST:
 			terrain[h] = T.GRASS  # building clears the trees
 	buildings.append(b)
+	gen += 1
+	_note_change(tiles, false)
 	changed.emit(tiles)
 	return b
 
@@ -624,8 +730,122 @@ func move(b: Dictionary, origin: Vector2i, rot: int) -> void:
 		occupant[t] = b
 		if terrain[t] == T.FOREST:
 			terrain[t] = T.GRASS
+	gen += 1
+	_note_change(old, b["type"] in ROADS)
 	changed.emit(old)
+	_note_change(b["tiles"], false)
 	changed.emit(b["tiles"])
+
+
+# --- villas: tier 3 houses side by side grow into one (user, 2026-12-22) ------------------
+
+const VILLA := 3  # from this tier on
+
+## The corner tile of a building nearest the map's origin, however it is turned.
+func corner(b: Dictionary) -> Vector2i:
+	return b["tiles"].reduce(func(m: Vector2i, t: Vector2i) -> Vector2i: return m.min(t))
+
+
+func _in_villa(b: Dictionary) -> bool:
+	return b.get("type") == "house" and int(b.get("tier", 1)) >= VILLA and b["tiles"].size() == 4
+
+
+## The houses that make up the villa a house belongs to, from the back left to the front right. Only itself if it
+## stands alone.
+func villa(b: Dictionary) -> Array:
+	var out := []
+	if not b.has("villa"):
+		return [b]
+	var c := corner(b)
+	for dy: int in [-2, 0, 2]:
+		for dx: int in [-2, 0, 2]:
+			var o: Dictionary = occupant.get(c + Vector2i(dx, dy), {})
+			if o.get("villa", -1) == b["villa"] and corner(o) == c + Vector2i(dx, dy):
+				out.append(o)
+	return out
+
+
+func villa_corner(houses: Array) -> Vector2i:
+	return houses.map(corner).reduce(func(a: Vector2i, b: Vector2i) -> Vector2i: return a.min(b))
+
+
+## Which places of the villa's 2x2 are taken: 1 back left, 2 back right, 4 front left, 8 front right.
+func villa_shape(houses: Array) -> int:
+	var lo := villa_corner(houses)
+	var shape := 0
+	for b: Dictionary in houses:
+		var at := (corner(b) - lo) / 2
+		shape |= 1 << (at.x + at.y * 2)
+	return shape
+
+
+## Whether these corners fit one villa: all within 2x2 houses, edge to edge, on ground of about one height.
+func _fits_villa(corners: Array) -> bool:
+	var lo: Vector2i = corners.reduce(func(a: Vector2i, b: Vector2i) -> Vector2i: return a.min(b))
+	for c: Vector2i in corners:
+		var d := c - lo
+		if d.x > 2 or d.y > 2 or d.x % 2 or d.y % 2 or absi(level.get(c, 0) - level.get(corners[0], 0)) > 1:
+			return false
+		if corners.size() > 1 and not corners.any(func(o: Vector2i) -> bool: return absi(o.x - c.x) + absi(o.y - c.y) == 2):
+			return false  # touching only at a corner
+	return true
+
+
+## Joins the tier 3 houses into villas of up to four, 2x2: villas that stand stay as they are, a new house goes to the
+## biggest one beside it with room for it. Returns the houses whose villa is another than before.
+func join_villas() -> Array:
+	var all := buildings.filter(_in_villa)
+	for b: Dictionary in buildings:
+		if b.has("villa") and not _in_villa(b):
+			b.erase("villa")
+			b.erase("villa_was")
+	var groups := {}  # id -> corners
+	var at := {}
+	for b: Dictionary in all:
+		at[corner(b)] = b
+		if b.has("villa"):
+			b["villa"] = int(b["villa"])
+			groups[b["villa"]] = groups.get(b["villa"], []) + [corner(b)]
+	for id: int in groups.keys():
+		if not _fits_villa(groups[id]):  # something was pulled down in the middle of it
+			for c: Vector2i in groups[id]:
+				at[c].erase("villa")
+			groups.erase(id)
+	var loose := at.keys().filter(func(c: Vector2i) -> bool: return not at[c].has("villa"))
+	loose.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y * cols + a.x < b.y * cols + b.x)
+	for c: Vector2i in loose:  # whole blocks first
+		var block := [c, c + Vector2i(2, 0), c + Vector2i(0, 2), c + Vector2i(2, 2)]
+		if block.all(func(q: Vector2i) -> bool: return at.has(q) and not at[q].has("villa") and at[q]["island"] == at[c]["island"]) and _fits_villa(block):
+			var id := c.y * cols + c.x
+			for q: Vector2i in block:
+				at[q]["villa"] = id
+			groups[id] = block
+	for c: Vector2i in loose:
+		if at[c].has("villa"):
+			continue
+		var mine := [c]
+		var beside := []
+		for d in Tile.EDGES:
+			var o: Dictionary = at.get(c + d * 2, {})
+			if o.has("villa") and o["island"] == at[c]["island"] and o["villa"] not in beside:
+				beside.append(o["villa"])
+		beside.sort_custom(func(a: int, b: int) -> bool: return groups[a].size() > groups[b].size() or (groups[a].size() == groups[b].size() and a < b))
+		var id := c.y * cols + c.x
+		for g: int in beside:
+			if _fits_villa(mine + groups[g]):
+				mine += groups[g]
+				groups.erase(g)
+		for q: Vector2i in mine:
+			at[q]["villa"] = id
+		groups[id] = mine
+	var out := []
+	for b: Dictionary in all:
+		var of := villa(b)
+		var now := [corner(of[0]), villa_shape(of)]
+		if b.get("villa_was") != now:
+			b["villa_was"] = now
+			out.append(b)
+	return out
 
 
 func remove_at(h: Vector2i) -> Dictionary:
@@ -638,5 +858,241 @@ func remove_at(h: Vector2i) -> Dictionary:
 	for f in buildings:  # its fields are free for a neighbour again
 		if is_same(f.get("owner"), b):
 			f.erase("owner")
+	gen += 1
+	_note_change(b["tiles"], b["type"] in ROADS)
 	changed.emit(b["tiles"])
 	return b
+
+
+## Rebuild the building index, field claims and service coverage when gen has moved.
+func ensure_index() -> void:
+	if _igen == gen:
+		return
+	_by.clear()
+	_depots.clear()
+	_depot_list.clear()
+	_shops.clear()
+	_warehouses.clear()
+	_fields_of.clear()
+	_claims.clear()
+	_claim_taken.clear()
+	_cover.clear()
+	_on_isle.clear()
+	var producers := {}  # area module -> producers in buildings order
+	for b in buildings:
+		if not b.has("_pid"):
+			b["_pid"] = _next_pid
+			_next_pid += 1
+		b["_igen"] = gen
+	for b in buildings:
+		var isle: int = b["island"]
+		var id: String = b["type"]
+		if not _on_isle.has(isle):
+			_on_isle[isle] = []
+		_on_isle[isle].append(b)
+		if not _by.has(isle):
+			_by[isle] = {}
+		if not _by[isle].has(id):
+			_by[isle][id] = []
+		_by[isle][id].append(b)
+		var def: Dictionary = types[id]
+		if def.has("carriers"):
+			if not _depots.has(isle):
+				_depots[isle] = []
+			_depots[isle].append(b)
+			_depot_list.append(b)
+		if def.has("produce"):
+			if not _shops.has(isle):
+				_shops[isle] = []
+			_shops[isle].append(b)
+		if id == "warehouse":
+			_warehouses[isle] = int(_warehouses.get(isle, 0)) + 1
+		if b.has("owner"):
+			var op: int = b["owner"].get("_pid", -1)
+			if op >= 0:
+				if not _fields_of.has(op):
+					_fields_of[op] = []
+				_fields_of[op].append(b)
+		var area: Dictionary = def.get("area", {})
+		if not area.is_empty():
+			var mod: String = area["module"]
+			if not producers.has(mod):
+				producers[mod] = []
+			producers[mod].append(b)
+		if def.has("reach") and not def.has("carriers"):
+			_mark_cover(b)
+	for mod in producers:
+		var reserved := {}  # extras older producers reserved, as the old claim walk did
+		for b in producers[mod]:
+			var area: Dictionary = types[b["type"]]["area"]
+			var got := _claim_now(b, area, reserved)
+			_claims[b["_pid"]] = got
+			# Later producers see tiles - owned, counting fields even after the farm has moved away.
+			# While every owned field is still in radius, the claim itself is that reserved set.
+			if _owned_in_radius(b, area) == _owned_total(b):
+				for h in got:
+					reserved[h] = true
+			else:
+				var want: int = maxi(0, int(area["tiles"]) - _owned_total(b))
+				for h in _nearest_area(b, area, reserved, want):
+					reserved[h] = true
+		_claim_taken[mod] = reserved
+	_igen = gen
+
+
+func _owned_total(b: Dictionary) -> int:
+	var n := 0
+	for f in _fields_of.get(b.get("_pid", -1), []):
+		n += f["tiles"].size()
+	return n
+
+
+func _owned_in_radius(b: Dictionary, area: Dictionary) -> int:
+	var n := 0
+	var c := hub(b)
+	for f in _fields_of.get(b.get("_pid", -1), []):
+		if Tile.distance(f["tiles"][0], c) <= area["radius"]:
+			n += f["tiles"].size()
+	return n
+
+
+func of_type(isle: int, id: String) -> Array:
+	ensure_index()
+	return _by.get(isle, {}).get(id, [])
+
+
+func warehouse_count(isle: int) -> int:
+	ensure_index()
+	return int(_warehouses.get(isle, 0))
+
+
+func depots() -> Array[Dictionary]:
+	ensure_index()
+	return _depot_list
+
+
+func shops_on(isle: int) -> Array:
+	ensure_index()
+	return _shops.get(isle, [])
+
+
+func buildings_on(isle: int) -> Array:
+	ensure_index()
+	return _on_isle.get(isle, [])
+
+
+## True when a building of this type on the same island reaches the tile.
+func covered(isle: int, h: Vector2i, type: String) -> bool:
+	ensure_index()
+	return _cover.get(isle, {}).get(h, {}).has(type)
+
+
+func _mark_cover(b: Dictionary) -> void:
+	var reach: int = types[b["type"]].get("reach", 0)
+	var c := hub(b)
+	var isle: int = b["island"]
+	if not _cover.has(isle):
+		_cover[isle] = {}
+	var tiles: Dictionary = _cover[isle]
+	var id: String = b["type"]
+	for dy in range(-reach - 1, reach + 2):
+		for dx in range(-reach - 1, reach + 2):
+			var h := c + Vector2i(dx, dy)
+			if Tile.distance(h, c) <= reach:
+				if not tiles.has(h):
+					tiles[h] = {}
+				tiles[h][id] = true
+
+
+func _claim_now(b: Dictionary, area: Dictionary, older: Dictionary) -> Array[Vector2i]:
+	var own: Array[Vector2i] = []
+	var c := hub(b)
+	for f in _fields_of.get(b.get("_pid", -1), []):
+		if Tile.distance(f["tiles"][0], c) <= area["radius"]:
+			for h in f["tiles"]:
+				own.append(h)
+	own.resize(mini(own.size(), area["tiles"]))
+	if own.size() >= area["tiles"]:
+		return own
+	var taken := older.duplicate()
+	for h in own:
+		taken[h] = true
+	own.append_array(_nearest_area(b, area, taken, area["tiles"] - own.size()))
+	return own
+
+
+func _drop_walk_grids() -> void:
+	_walk_ready = false
+	_walk_grids.clear()
+	_walk_box.clear()
+
+
+## Builds the carriers' walking grids now, while the game loads, instead of at the first dispatch (73 ms on the start map).
+func prepare_walking() -> void:
+	_ensure_walk_grids()
+
+
+func _ensure_walk_grids() -> void:
+	if _walk_ready:
+		return
+	for i in islands.size():
+		_build_walk_grid(i)
+	_walk_ready = true
+
+
+func _build_walk_grid(isle: int) -> void:
+	var minx := 2147483647
+	var miny := 2147483647
+	var maxx := -2147483648
+	var maxy := -2147483648
+	var any := false
+	for h in island:
+		if island[h] != isle:
+			continue
+		any = true
+		minx = mini(minx, h.x)
+		miny = mini(miny, h.y)
+		maxx = maxi(maxx, h.x)
+		maxy = maxi(maxy, h.y)
+	if not any:
+		return
+	var box := Rect2i(minx, miny, maxx - minx + 1, maxy - miny + 1)
+	_walk_box[isle] = box
+	var grid := AStarGrid2D.new()
+	grid.region = box
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	_walk_grids[isle] = grid
+	for y in range(box.position.y, box.position.y + box.size.y):
+		for x in range(box.position.x, box.position.x + box.size.x):
+			_store_walk_cell(isle, Vector2i(x, y))
+
+
+func _store_walk_cell(isle: int, h: Vector2i) -> void:
+	if not _walk_grids.has(isle):
+		return
+	var grid: AStarGrid2D = _walk_grids[isle]
+	if not grid.is_in_boundsv(h):
+		return
+	var blocked: bool = island.get(h, -1) != isle or terrain.get(h, T.DEEP) in WATER
+	grid.set_point_solid(h, blocked)
+	if not blocked:
+		grid.set_point_weight_scale(h, walk_time(h) / ROAD_TIME)
+
+
+func _note_change(tiles: Array, was_road: bool) -> void:
+	road_touch.clear()
+	for t in tiles:
+		if was_road or is_road(t):
+			road_touch[t] = true
+		_refresh_walk_point(t)
+
+
+func _refresh_walk_point(h: Vector2i) -> void:
+	if not _walk_ready:
+		return
+	for isle in _walk_box:
+		if (_walk_box[isle] as Rect2i).has_point(h):
+			_store_walk_cell(isle, h)

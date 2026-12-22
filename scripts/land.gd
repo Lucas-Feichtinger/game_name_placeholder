@@ -42,9 +42,9 @@ func _init(w: World) -> void:
 	_raise()
 	_cut_rivers()
 	heights = natural.duplicate()
-	var highest := PackedFloat32Array(natural)
-	highest.sort()
-	top = highest[highest.size() - 1]
+	top = natural[0]
+	for v in natural:
+		top = maxf(top, v)
 	for b in w.buildings:
 		settle(b)
 	_draw_maps()
@@ -200,10 +200,25 @@ func rise_at(p: Vector2, step := 0.5) -> Vector2:
 
 # --- building on it --------------------------------------------------------------------
 
+const QUAY := 0.42  # a harbour's quay over the sea: always the same, so its pier, boat and wall meet the water
+
 ## The plane a building stands on: fitted through the natural ground of its plot, leaning with the hill by half the
 ## slope and at most 10 degrees; level at the water. Returns Vector3(height at the plot's middle, rise along x, rise
 ## along y).
 func plot_plane(id: String, tiles: Array) -> Vector3:
+	var b: Dictionary = world.occupant.get(tiles[0], {})
+	if b.has("villa") and is_same(b["tiles"], tiles):  # the houses of a villa stand on one plane
+		var all := []
+		for o: Dictionary in world.villa(b):
+			all.append_array(o["tiles"])
+		if all.size() > tiles.size():
+			var plane := _fitted(id, all)
+			var off := Tile.center(tiles) - Tile.center(all)
+			return Vector3(plane.x + off.x * plane.y + off.y * plane.z, plane.y, plane.z)
+	return _fitted(id, tiles)
+
+
+func _fitted(id: String, tiles: Array) -> Vector3:
 	var c := Tile.center(tiles)
 	var at := PackedVector3Array()  # offset from the middle, height
 	var mean := Vector3.ZERO
@@ -219,7 +234,9 @@ func plot_plane(id: String, tiles: Array) -> Vector3:
 		return Vector3(0.2, 0, 0)
 	mean /= at.size()
 	var def: Dictionary = world.types[id]
-	if id == "warehouse" or def.has("water"):
+	if def.has("quay"):
+		return Vector3(QUAY, 0, 0)
+	if def.has("water"):
 		return Vector3(minf(mean.z, 0.45), 0, 0)
 	var sxx := 0.01
 	var syy := 0.01
@@ -272,7 +289,10 @@ func settle(b: Dictionary, clip := Rect2i()) -> void:
 			if natural[k] < 0.02 and out > 0.0:
 				continue  # the water beside a quay stays water
 			var want := plane.x + (p.x - c.x) * plane.y + (p.y - c.y) * plane.z - 0.02
-			heights[k] = lerpf(want, heights[k], smoothstep(0.15, SETTLE, out))
+			var ease := smoothstep(0.15, SETTLE, out)
+			if world.types[b["type"]].has("quay") and out > 0.0:  # the beach beside a quay keeps its slope: no foam up the wall
+				ease = maxf(ease, 1.0 - smoothstep(0.02, 0.3, natural[k]))
+			heights[k] = lerpf(want, heights[k], ease)
 
 
 ## Works the ground out again round tiles where something was built, moved or pulled down, and shows it.

@@ -38,6 +38,8 @@ const C := PixelArt.Card
 
 static var _cache := {}
 static var _mat: ShaderMaterial
+static var _shapes := {}  # primitive mesh arrays, keyed by shape
+static var _box_mesh: BoxMesh  # one unit box; every box and slab scales its vertices
 
 
 ## One material for every model, the terrain and the plants.
@@ -65,6 +67,66 @@ static func surface(c: Color) -> int:
 	return S.PLAIN
 
 
+## Mesh arrays for one primitive shape. The mesh is built only the first time that shape is asked for.
+static func _shape_arrays(key: Array, make: Callable) -> Array:
+	if not _shapes.has(key):
+		var mesh: PrimitiveMesh = make.call()
+		_shapes[key] = mesh.get_mesh_arrays()
+	return _shapes[key]
+
+
+## Arrays of a mesh the model scripts still build themselves. Same geometry shares one cached copy.
+static func _arrays_for(mesh: PrimitiveMesh) -> Array:
+	var key := _mesh_key(mesh)
+	if key.is_empty():
+		return mesh.get_mesh_arrays()
+	if not _shapes.has(key):
+		_shapes[key] = mesh.get_mesh_arrays()
+	return _shapes[key]
+
+
+static func _mesh_key(mesh: PrimitiveMesh) -> Array:
+	if mesh is BoxMesh:
+		var b := mesh as BoxMesh
+		return ["box", b.size, b.subdivide_width, b.subdivide_height, b.subdivide_depth]
+	if mesh is CylinderMesh:
+		var c := mesh as CylinderMesh
+		return ["cyl", c.top_radius, c.bottom_radius, c.height, c.radial_segments, c.rings, c.cap_top, c.cap_bottom]
+	if mesh is SphereMesh:
+		var s := mesh as SphereMesh
+		return ["ball", s.radius, s.height, s.radial_segments, s.rings, s.is_hemisphere]
+	if mesh is PrismMesh:
+		var p := mesh as PrismMesh
+		return ["prism", p.size, p.left_to_right, p.subdivide_width, p.subdivide_height, p.subdivide_depth]
+	return []
+
+
+## Copy of cached arrays with vertices scaled. Normals stay as the source mesh made them: Godot's
+## box and prism normals are not perfectly axis-aligned, and a scaled basis would move those normals and the UVs.
+static func _scaled_arrays(src: Array, s: Vector3) -> Array:
+	var out := src.duplicate()
+	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var vs := PackedVector3Array()
+	vs.resize(v.size())
+	if s.x == s.y and s.y == s.z:
+		var k := s.x
+		for i in v.size():
+			vs[i] = v[i] * k
+	else:
+		for i in v.size():
+			vs[i] = v[i] * s
+	out[Mesh.ARRAY_VERTEX] = vs
+	return out
+
+
+static func _unit_box_arrays() -> Array:
+	if _box_mesh == null:
+		_box_mesh = BoxMesh.new()
+		_box_mesh.size = Vector3.ONE
+		_shapes["box-unit"] = _box_mesh.get_mesh_arrays()
+	return _shapes["box-unit"]
+
+
 ## Collects primitives and sprite cards into one mesh. Solid faces get texture coordinates in world units
 ## laid along the face: rows run level, columns run up the wall or up the roof slope.
 class Builder:
@@ -77,8 +139,10 @@ class Builder:
 	var green: Builder  # the trees in the yard (Trees.into): they have their own material
 
 	func add(mesh: PrimitiveMesh, xf: Transform3D, c: Color, surf := -1) -> void:
+		_add_arrays(Models._arrays_for(mesh), xf, c, surf)
+
+	func _add_arrays(a: Array, xf: Transform3D, c: Color, surf := -1) -> void:
 		c.a = PixelArt.code(surf if surf >= 0 else Models.surface(c))
-		var a := mesh.get_mesh_arrays()
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
@@ -111,40 +175,50 @@ class Builder:
 			sizes.append(Vector2.ZERO)
 
 	func box(size: Vector3, pos: Vector3, c: Color, yaw := 0.0, surf := -1) -> void:
-		var m := BoxMesh.new()
-		m.size = size
-		add(m, Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, size.y * 0.5, 0)), c, surf)
+		_add_arrays(Models._scaled_arrays(Models._unit_box_arrays(), size), Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, size.y * 0.5, 0)), c, surf)
 
 	## A box placed by a full transform (its centre at xf.origin), e.g. a tilted roof slab.
 	func slab(size: Vector3, xf: Transform3D, c: Color, surf := -1) -> void:
-		var m := BoxMesh.new()
-		m.size = size
-		add(m, xf, c, surf)
+		_add_arrays(Models._scaled_arrays(Models._unit_box_arrays(), size), xf, c, surf)
 
 	## Gable-shaped prism, ridge along x (simple roofs of the smaller buildings).
 	func roof(size: Vector3, pos: Vector3, c: Color, yaw := 0.0, surf := -1) -> void:
-		var m := PrismMesh.new()
-		m.size = Vector3(size.z, size.y, size.x)
+		var ps := Vector3(size.z, size.y, size.x)
+		# A prism scaled from its proportions is not always bit-identical, so the cache keeps the sized arrays.
+		var arrays: Array = Models._shape_arrays(["prism", ps, 0.5, 0, 0, 0], func() -> PrimitiveMesh:
+			var m := PrismMesh.new()
+			m.size = ps
+			return m
+		)
 		if surf < 0:
 			surf = S.THATCH if (c.h > 0.08 and c.h < 0.16 and c.s > 0.3 and c.v > 0.65) else S.TILES
-		add(m, Transform3D(Basis(Vector3.UP, yaw + PI / 2), pos + Vector3(0, size.y * 0.5, 0)), c, surf)
+		_add_arrays(arrays, Transform3D(Basis(Vector3.UP, yaw + PI / 2), pos + Vector3(0, size.y * 0.5, 0)), c, surf)
 
 	func cyl(r: float, h: float, pos: Vector3, c: Color, top := -1.0, segs := 8, surf := -1) -> void:
-		var m := CylinderMesh.new()
-		m.top_radius = r if top < 0.0 else top
-		m.bottom_radius = r
-		m.height = h
-		m.radial_segments = segs
-		m.rings = 1
-		add(m, Transform3D(Basis(), pos + Vector3(0, h * 0.5, 0)), c, surf)
+		var top_r := r if top < 0.0 else top
+		# Cylinder vertices are not a bit-exact scale of a unit cylinder, so the cache keeps the sized arrays.
+		var arrays: Array = Models._shape_arrays(["cyl", top_r, r, h, segs, 1, true, true], func() -> PrimitiveMesh:
+			var m := CylinderMesh.new()
+			m.top_radius = top_r
+			m.bottom_radius = r
+			m.height = h
+			m.radial_segments = segs
+			m.rings = 1
+			return m
+		)
+		_add_arrays(arrays, Transform3D(Basis(), pos + Vector3(0, h * 0.5, 0)), c, surf)
 
 	func ball(r: float, pos: Vector3, c: Color, squash := 1.0, segs := 7, surf := -1) -> void:
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = r * 2.0
-		m.radial_segments = segs
-		m.rings = maxi(3, segs / 2)
-		add(m, Transform3D(Basis().scaled(Vector3(1, squash, 1)), pos), c, surf)
+		var rings := maxi(3, segs / 2)
+		var unit: Array = Models._shape_arrays(["ball-unit", segs, rings], func() -> PrimitiveMesh:
+			var m := SphereMesh.new()
+			m.radius = 1.0
+			m.height = 2.0
+			m.radial_segments = segs
+			m.rings = rings
+			return m
+		)
+		_add_arrays(Models._scaled_arrays(unit, Vector3(r, r, r)), Transform3D(Basis().scaled(Vector3(1, squash, 1)), pos), c, surf)
 
 	## A camera-facing sprite (PixelArt.Card), centred at pos; the normal sets how it is lit.
 	func card(pos: Vector3, size: Vector2, c: Color, kind: int, normal := Vector3.UP) -> void:

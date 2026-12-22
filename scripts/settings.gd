@@ -9,9 +9,9 @@ const ROWS := {
 	"far_detail": {"page": "Graphics", "name": "Picture when zoomed out", "first": 2,
 		"about": "How fine the pixels get when you zoom far out. Sharp looks best and is the most work for the graphics card.",
 		"choices": [[0, "Pixelated"], [1, "Finer"], [2, "Sharp"]]},
-	"pixels": {"page": "Graphics", "name": "Pixels up close", "first": 340,
-		"about": "How big the pixels are when you are near.",
-		"choices": [[540, "Small"], [340, "Normal"], [240, "Big"]]},
+	"pixel_look": {"page": "Graphics", "name": "Pixels up close", "first": -1,  # a new name: "pixels" was saved by the older game
+		"about": "Grow: zooming in makes the pixels bigger, so everything keeps its look. The others keep them one size on the screen.",
+		"choices": [[-1, "Grow"], [540, "Small"], [340, "Normal"], [240, "Big"]]},
 	"shadows": {"page": "Graphics", "name": "Shadows", "first": 8192,
 		"about": "Crisp shadows need more work than simple ones.",
 		"choices": [[0, "Off"], [2048, "Simple"], [4096, "Good"], [8192, "Crisp"]]},
@@ -109,7 +109,7 @@ static func apply(game: Node) -> void:
 		game.repaint_hud()
 	var rig: CameraRig = game.rig
 	rig.far_detail = of("far_detail")
-	rig.rows = of("pixels")
+	rig.rows = of("pixel_look")
 	rig.ui_scale = of("ui_scale")
 	rig.pan_speed = of("pan_speed")
 	rig.zoom_step = of("zoom_speed")

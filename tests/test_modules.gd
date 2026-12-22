@@ -56,6 +56,7 @@ func _init() -> void:
 	for h in Tile.within(w.hub(lj), 4):
 		if not w.occupant.has(h):
 			w.terrain[h] = World.T.FOREST
+	w.gen += 1  # terrain painted by hand: claims stay cached until gen moves
 	check(w.area_tiles(lj).x >= 12, "natural forest counts: %s" % w.area_tiles(lj))
 	w.place("trees", Tile.within(w.hub(lj), 6).filter(func(h): return not w.occupant.has(h) and w.terrain[h] == World.T.GRASS)[0], 0)
 	check(w.area_tiles(lj).x >= 13, "planted trees count too")
@@ -89,6 +90,31 @@ func _init() -> void:
 	check(fw.claim(nu).all(func(h): return ours.has(h)), "the new farm's fields stay with it although the old farm is nearer")
 	fw.remove_at(nu["tiles"][0])
 	check(fw.claim(old).size() == 6, "fields of a torn-down farm are free again, the old one stays at 6")
+
+	# a farm moved off its fields still owns them, so a younger neighbour keeps the unowned tiles
+	var mw := World.new()
+	mw.load_types()
+	small_farms(mw)
+	mw.fill(40, 40, World.T.GRASS)
+	var older := mw.place("farm", Vector2i(10, 10), 0)
+	for h in Tile.within(mw.hub(older), 3):
+		if mw.owned(older) < 6 and mw.check("wheatfield", h, 0) == "":
+			mw.place("wheatfield", h, 0)
+	var younger := mw.place("farm", Vector2i(16, 10), 0)
+	var loose: Array[Vector2i] = []
+	for h in Tile.within(mw.hub(younger), 3):
+		if loose.size() < 4 and mw.check("wheatfield", h, 0) == "":
+			var f := mw.place("wheatfield", h, 0)
+			f.erase("owner")
+			loose.append(h)
+	mw.gen += 1
+	var younger_before := mw.claim(younger).size()
+	check(younger_before > 0, "the younger farm works the unowned fields: %d" % younger_before)
+	var far := Vector2i(30, 30)
+	check(mw.check_move(older, far, 0) == "", "the older farm can move away")
+	mw.move(older, far, 0)
+	check(mw.owned(older) == 6, "moved farm still owns its fields")
+	check(mw.claim(younger).size() == younger_before, "younger farm keeps the unowned fields after the older one moves: %d" % mw.claim(younger).size())
 
 	# plateaus: a cliff blocks buildings and roads across it, and quarries fit at its foot
 	var g := World.new()

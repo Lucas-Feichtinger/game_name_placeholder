@@ -18,7 +18,7 @@ func _init() -> void:
 	var sea := Sea.new(w)
 
 	# open water far from land: a route across it is one straight run to the exact spot, not hex to hex
-	var open: Array = sea.ids.keys().filter(func(h): return Tile.within(h, 6).all(func(n): return sea.ids.has(n)))
+	var open: Array = sea.tiles.filter(func(h): return Tile.within(h, 6).all(func(n): return sea.has(n)))
 	check(open.size() > 50, "there is open sea to test on")
 	var a: Vector2 = Tile.to_plane(open[0]) + Vector2(0.31, -0.17)
 	var far: Vector2i = open.filter(func(h): return Tile.distance(h, open[0]) == 4)[0]

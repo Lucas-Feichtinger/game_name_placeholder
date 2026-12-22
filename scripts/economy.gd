@@ -43,6 +43,7 @@ var gods_awake := false
 var favour := {}  # god id -> 0..100
 var drafted := {}  # island -> {tier: people serving as soldiers}; they hold no other job (set by the Army)
 var army_upkeep := 0.0  # gold/min the squads cost
+var _tick_id := 0
 
 
 func _init(w: World) -> void:
@@ -77,11 +78,7 @@ func isle(id: int) -> Isle:
 
 
 func capacity(island: int) -> int:
-	var cap := BASE_CAP
-	for b in world.buildings:
-		if b["island"] == island:
-			cap += WAREHOUSE_CAP if b["type"] == "warehouse" else 0  # the harbour; an inland warehouse only sends carriers
-	return cap
+	return BASE_CAP + WAREHOUSE_CAP * world.warehouse_count(island)  # the harbour; an inland warehouse only sends carriers
 
 
 ## Most residents a house of this tier can hold; without optional needs it is the level that triggers the upgrade.
@@ -96,10 +93,12 @@ func max_residents(tier: int, optional := true) -> float:
 
 ## True when a building of this type on the same island is within its reach of the house.
 func in_reach(house: Dictionary, type: String) -> bool:
-	var reach: int = world.types[type].get("reach", 0)
+	world.ensure_index()
+	if world.types[type].has("reach"):
+		return world.covered(house["island"], world.hub(house), type)
 	var h := world.hub(house)
-	for b in world.buildings:
-		if b["type"] == type and b["island"] == house["island"] and Tile.distance(h, world.hub(b)) <= reach:
+	for b in world.of_type(house["island"], type):
+		if Tile.distance(h, world.hub(b)) <= 0:
 			return true
 	return false
 
@@ -117,9 +116,16 @@ func house_tax(b: Dictionary, city := -1.0) -> float:
 ## 0..1: how well one need of this house is met (goods: share of demand on its island; services: in reach or not).
 func need_met(house: Dictionary, g: String) -> float:
 	var t: int = house.get("tier", 1)
-	if tiers[t]["needs"].get(g, {}).get("service", false):
-		return 1.0 if in_reach(house, g) else 0.0
-	return isle(house["island"]).supply.get(t, {}).get(g, 0.0)
+	if not tiers[t]["needs"].get(g, {}).get("service", false):
+		return isle(house["island"]).supply.get(t, {}).get(g, 0.0)
+	if house.get("_ng", -1) == world.gen and house.get("_nm", {}).has(g):
+		return house["_nm"][g]
+	var v := 1.0 if in_reach(house, g) else 0.0
+	if house.get("_ng", -1) != world.gen:
+		house["_nm"] = {}
+		house["_ng"] = world.gen
+	house["_nm"][g] = v
+	return v
 
 
 ## Buildings name a worker level (1, 2, 3); on the Jade isles those are the eastern tiers 11, 12, 13.
@@ -251,6 +257,8 @@ func _tick_gods(dt: float) -> void:
 
 
 func tick(dt: float) -> void:
+	_tick_id += 1
+	world.ensure_index()
 	var by_isle := {}
 	for b in world.buildings:
 		if world.is_house(b["type"]):
@@ -301,8 +309,7 @@ func _tick_isle(i: int, list: Array, dt: float) -> float:
 	var money := 0.0
 	var tax_mult := mult("city")
 	for b in houses:
-		_grow(b, s, dt)
-		money += house_tax(b, tax_mult) / 60.0 * dt
+		money += _house_tick(b, dt, tax_mult)
 	var tax := money
 	for b in list:
 		if not sandbox:
@@ -391,14 +398,23 @@ func _consume(s: Isle, houses: Array[Dictionary], dt: float) -> void:
 
 
 func _grow(b: Dictionary, s: Isle, dt: float) -> void:
+	_house_tick(b, dt, 0.0)
+
+
+## One pass over a house's needs: growth and tax used to ask need_met separately.
+func _house_tick(b: Dictionary, dt: float, tax_mult: float) -> float:
 	var t: int = b.get("tier", 1)
 	var def: Dictionary = tiers[t]
 	var target: float = def["base"]
+	var need_gold := 0.0
 	for g in def["needs"]:
-		target += def["needs"][g]["bonus"] * need_met(b, g)
+		var met := need_met(b, g)
+		target += def["needs"][g]["bonus"] * met
+		need_gold += def["needs"][g].get("tax", 0.0) * met
 	var r := move_toward(b.get("residents", 0.0), target, GROWTH * dt)
 	b["residents"] = r
 	b["ready"] = def.has("upgrade") and r >= max_residents(t, false) - 0.01  # the player upgrades it (U)
+	return (r * def["tax"] + need_gold) * tax_mult / 60.0 * dt
 
 
 ## Why a house can't move up a tier now ("" if it can).

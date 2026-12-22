@@ -75,7 +75,7 @@ func _random_spot() -> Vector2i:
 	var r := world.deep_rect()
 	for i in 40:
 		var h := Tile.from_plane(r.position + Vector2(rng.randf(), rng.randf()) * r.size)
-		if sea.ids.has(h) and world.terrain[h] == World.T.DEEP:
+		if sea.has(h) and world.terrain[h] == World.T.DEEP:
 			return h
 	return Vector2i.MAX
 

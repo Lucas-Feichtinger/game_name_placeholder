@@ -38,8 +38,8 @@ func _init() -> void:
 	var lake := Vector2i(4, 4)
 	lw.terrain[lake] = World.T.SHALLOW
 	var lsea := Sea.new(lw)
-	check(not lsea.ids.has(lake), "inland lake is not sea")
-	check(lsea.ids.has(Vector2i.ZERO), "open water is sea")
+	check(not lsea.has(lake), "inland lake is not sea")
+	check(lsea.has(Vector2i.ZERO), "open water is sea")
 
 	# --- trade between two islands ---
 	var t := World.new()
@@ -115,6 +115,24 @@ func _init() -> void:
 	SaveGame.restore(d, w2, e2)
 	check(e2.need_met(home, "fish") == 1.0 and e2.need_met(home, "olives") == 0.0, "an older save: what is in storage counts as met")
 	check(w2.terrain == w.terrain, "terrain restored")
+	check(str(d["terrain"]).length() < w.terrain.size(), "terrain is packed")
+	var old := d.duplicate(true)
+	old["version"] = 5
+	var chars := PackedStringArray()
+	for h in w.terrain:
+		chars.append(str(w.terrain[h]))
+	old["terrain"] = "".join(chars)
+	var old_path := "user://test_save_v5.json"
+	var of := FileAccess.open(old_path, FileAccess.WRITE)
+	of.store_string(JSON.stringify(old))
+	of.close()
+	var d5 := SaveGame.read(old_path)
+	check(not d5.is_empty(), "a version-5 save still loads")
+	var w5 := World.new()
+	w5.load_types()
+	SaveGame.restore(d5, w5, Economy.new(w5))
+	check(w5.terrain == w.terrain, "a version-5 string save restores terrain")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(old_path))
 	check(SaveGame.read("user://does_not_exist.json").is_empty(), "missing save is reported as empty")
 
 	ship.free()

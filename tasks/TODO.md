@@ -14,6 +14,7 @@ The user's own list, noted on 2026-12-20. **Start an item only when the user say
 7. **Trading** (user, 2026-12-21).
    - DONE **Loading ships in the storage panel,** and a ship panel with only what is needed.
    - PLANNED **The trading screen** for routes between islands: `tasks/trading/TASK.md`, picture beside it. Waits for the user's go.
+8. **New models for everything,** in the style of the trees (user, 2026-12-21). SPECS WRITTEN: `tasks/modelling/TASK.md`. Replaces item 1. Waits for the user's go, then the kit and three models to judge by.
 
 ## Small things Claude found, part of item 1
 

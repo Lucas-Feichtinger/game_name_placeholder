@@ -62,6 +62,8 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Keep small things small.** A well or a coop must not be huge or ugly. Size props against the people.
 
 ## Art, terrain and nature
+- **Pixels grow when zooming in** (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed but just a tiny bit"): a model always shows about the pixels it has at the starting zoom. Judge new models in that mode ("Pixels up close: Grow"), at zoom 40, 14 and 7.
+- **Workplaces are not cramped** (user, 2026-12-22: "too cramped with things"): a few clear work places with open ground between them, not every corner filled with props.
 - **Pixel style:** mild 3D pixel art. Everything is clearly readable; it feels cozy, old and real, but not rough or blocky. Pixels are fine enough for plants and roof tiles to read. Use plain shading on small pieces.
 - **Terrain:**
   - Natural plateaus, cliffs, hills, rivers, forests, plain grass and rocky fields.
@@ -81,6 +83,7 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 ## People
 - People read as people, with proportions, clothes and tools that suit their trade. Low-detail figures are a rejection.
 - Workers must never get stuck. Check long runs for walkers that freeze or wander off.
+- **Carriers ignore height** (user, 2026-12-22: "remove the climbing", then "i dont want this in the game i said before so switch to the astar pathfinding"). A walk costs only the tile's walking time. Hills and cliffs do not add a climbing extra. Roads still cannot cross a cliff. Carrier paths use `AStarGrid2D`.
 
 ## UI
 - **Style** (user, 2026-12-20: "it should look clean modern and not so pixelated", "I like the parchment version with a little bit of charcoal decoration added"): smooth flat parchment panels with round corners and thin charcoal frames, charcoal for whatever is picked, Cinzel headings, little text, pictures and bars instead of lists. No blue, no pixel frames, no friezes. Every colour comes from `UiTheme` (never written into a panel), because the player can change the palette.

@@ -41,45 +41,6 @@ static func _bark_hut(b: Builder, f: Transform3D, w: float, d: float, h: float, 
 	_fb(b, f, Vector3(w * 0.35, h * 0.55, 0.02), Vector3(0, h * 0.25, d * 0.5 - 0.05), INTERIOR)
 
 
-## Flax: pulled flax stands in stooks to dry at the back, bundles are retted (rotted soft) under stones in a pond on
-## the left, then broken on a wooden brake and combed out on a heckle; the fibre is twisted into hanks by the hut.
-static func _flaxfarm(b: Builder) -> void:
-	var f := Transform3D(Basis(), Vector3(0.85, 0, -0.95))
-	_cottage(b, f, 1.25, 0.95, 0.78, 0.4, 101, MUD, Color("5f7fa8"), true, -0.25, [0.3])
-	for row in 2:  # the stooks: bundles leaned together in cones
-		for i in 3:
-			var p := Vector3(-1.25 + i * 0.4 + row * 0.2, 0, -1.25 + row * 0.42)
-			for k in 4:
-				var a := k * TAU / 4 + row
-				b.slab(Vector3(0.07, 0.48, 0.07), Transform3D(Basis(Vector3(cos(a), 0, sin(a)).cross(Vector3.UP).normalized(), 0.3), p + Vector3(cos(a), 0, sin(a)) * 0.07 + Vector3(0, 0.23, 0)), Color("c4b070").darkened(k * 0.04), S.PLAIN)
-			b.card(p + Vector3(0, 0.5, 0), Vector2(0.24, 0.2), Color("b9ab6c"), C.STALKS, Vector3.UP)
-	var pond := Vector3(-0.7, 0, 0.75)  # the retting pond, stones holding the bundles under
-	_fb(b, Transform3D(), Vector3(1.2, 0.02, 0.85), pond + Vector3(0, 0.01, 0), Color("5a7a6a"))
-	for i in 12:
-		var a := i * TAU / 12
-		_rock(b, Transform3D(), pond + Vector3(cos(a) * 0.66, 0.05, sin(a) * 0.47), Vector3(0.2, 0.1, 0.16), _rock_tone(i), 250 + i)
-	for i in 4:
-		b.add(_log_short(), Transform3D(Basis(Vector3.BACK, PI / 2).scaled(Vector3(1.0, 1.6, 1.0)), pond + Vector3(-0.2 + (i % 2) * 0.35, 0.03, -0.2 + (i / 2) * 0.35)), Color("9a8a50"), S.PLAIN)
-		_rock(b, Transform3D(), pond + Vector3(-0.2 + (i % 2) * 0.35, 0.09, -0.2 + (i / 2) * 0.35), Vector3(0.14, 0.09, 0.12), Color("a89f8c"), 262 + i)
-	var brake := Vector3(0.65, 0, 0.35)  # the brake: a trough on legs, a hinged beater, broken stems under it
-	for x in [-0.28, 0.28]:
-		_fb(b, Transform3D(), Vector3(0.05, 0.3, 0.2), brake + Vector3(x, 0.15, 0), WOOD_DARK)
-	_fb(b, Transform3D(), Vector3(0.7, 0.08, 0.14), brake + Vector3(0, 0.34, 0), WOOD)
-	b.slab(Vector3(0.75, 0.05, 0.06), Transform3D(Basis(Vector3.BACK, 0.35), brake + Vector3(0.0, 0.5, 0.03)), WOOD.lightened(0.08), S.PLAIN)
-	for i in 6:
-		b.slab(Vector3(0.35, 0.012, 0.012), Transform3D(Basis(Vector3.UP, _r(i, 245) * 2.0), brake + Vector3((_r(i, 246) - 0.5) * 0.5, 0.01, 0.25 + _r(i, 247) * 0.15)), Color("c4b070"), S.PLAIN)
-	_fb(b, Transform3D(), Vector3(0.4, 0.05, 0.14), Vector3(1.15, 0.32, 1.05), WOOD)  # the heckle: a board of iron teeth
-	for x in [1.0, 1.3]:
-		_fb(b, Transform3D(), Vector3(0.04, 0.32, 0.12), Vector3(x, 0.16, 1.05), WOOD_DARK)
-	for i in 6:
-		_fb(b, Transform3D(), Vector3(0.012, 0.07, 0.012), Vector3(1.03 + i * 0.05, 0.38, 1.05), Color("6a6a68"))
-	for i in 4:  # hanks of fibre on a peg rail by the hut
-		_fb(b, f, Vector3(0.08, 0.22, 0.05), Vector3(-0.45 + i * 0.13, 0.5, 0.52), Color("d8cfa8"))
-	_fb(b, f, Vector3(0.6, 0.025, 0.025), Vector3(-0.25, 0.62, 0.52), WOOD)
-	_tufts(b, [Vector3(1.45, 0, 1.45), Vector3(-1.45, 0, 1.45), Vector3(0.05, 0, -0.2)])
-	b.spot = brake + Vector3(-0.15, 0, 0.3)  # at the brake
-
-
 ## Sheep: a round fold of dry-stone wall with the flock inside fills the left and front, a gate to the yard; a
 ## thatched shepherd's hut on the back right, a shearing bench with fleeces, a washing tub, bales of wool.
 static func _sheepfarm(b: Builder) -> void:
@@ -148,39 +109,6 @@ static func _goatfarm(b: Builder) -> void:
 		_tub(b, Vector3(0.95 + i * 0.25, 0, 1.3), 0.09, Color("f6f2e6"))
 	_tufts(b, [Vector3(1.45, 0, -0.2), Vector3(-1.45, 0, 1.45), Vector3(0.2, 0, -0.35)])
 	b.spot = Vector3(0.6, 0, 1.0)  # milking
-
-
-## The clay pit: a pit cut into the ground on the left with stepped walls of red clay and a ladder, spoil heaps on
-## its rim; clay is trodden soft with water in a puddling trough, cut into blocks and dried in rows; a small
-## thatched store holds the dry clay.
-static func _claypit(b: Builder) -> void:
-	var c := Vector3(-0.55, 0, -0.35)
-	var clay := Color("a8643e")
-	for i in 3:  # the pit: each step down a little smaller and darker, the rim heaped round it
-		_fb(b, Transform3D(), Vector3(1.6 - i * 0.35, 0.02, 1.4 - i * 0.3), c + Vector3(0.0, 0.012 + i * 0.002, 0.0), clay.darkened(0.08 + i * 0.1))
-	for i in 10:
-		var a := i * TAU / 10
-		_rock(b, Transform3D(), c + Vector3(cos(a) * 0.85, 0.08, sin(a) * 0.76), Vector3(0.34, 0.2, 0.28), Color("b8754a").darkened(_r(i, 291) * 0.15), 290 + i)
-	_fb(b, Transform3D(), Vector3(0.5, 0.06, 0.4), c + Vector3(0.1, 0.03, 0.05), Color("5a7a8a"))  # seep water in the bottom
-	for x in [-0.08, 0.08]:  # a ladder out of the pit
-		b.slab(Vector3(0.03, 0.7, 0.03), Transform3D(Basis(Vector3.RIGHT, -0.9), c + Vector3(-0.3 + x, 0.2, 0.45)), WOOD, S.PLAIN)
-	for i in 3:
-		_fb(b, Transform3D(), Vector3(0.18, 0.02, 0.025), c + Vector3(-0.3, 0.08 + i * 0.12, 0.3 + i * 0.15), WOOD)
-	_tool(b, c + Vector3(0.45, 0, 0.1), 0.3, Color("6a6a68"), Vector3(0.1, 0.12, 0.03))
-	var f := Transform3D(Basis(), Vector3(1.0, 0, -1.05))
-	_cottage(b, f, 1.0, 0.8, 0.72, 0.36, 293, Color("d0a479"), Color("8a6a3a"), true, 0.15, [])
-	var t := Vector3(0.95, 0, -0.05)  # the puddling trough, the clay in it trodden smooth
-	_fb(b, Transform3D(), Vector3(0.8, 0.2, 0.55), t + Vector3(0, 0.1, 0), WOOD)
-	_fb(b, Transform3D(), Vector3(0.68, 0.02, 0.43), t + Vector3(0, 0.2, 0), Color("9a5a38"))
-	_tub(b, t + Vector3(-0.55, 0, 0.1), 0.13, Color("5a7a8a"))
-	for i in 12:  # the drying rows
-		_fb(b, Transform3D(), Vector3(0.2, 0.1, 0.13), Vector3(-1.2 + (i % 6) * 0.27, 0.05, 0.85 + (i / 6) * 0.25), Color("c08a5a").lightened((i / 6) * 0.08))
-	for i in 3:
-		_fb(b, Transform3D(), Vector3(0.2, 0.1, 0.13), Vector3(0.55 + (i % 2) * 0.24, 0.05 + (i / 2) * 0.1, 0.75), Color("d0a070"))
-	_basket(b, Vector3(1.2, 0, 1.25))
-	_cart(b, Vector3(0.6, 0, 1.2), 0.2, clay)
-	_tufts(b, [Vector3(1.45, 0, 0.55), Vector3(-1.45, 0, 1.45), Vector3(-1.45, 0, -1.4)])
-	b.spot = t + Vector3(0.0, 0.2, 0.0)  # treading the clay
 
 
 ## The charcoal burner's camp: a turf-covered mound smoking as it burns on the left, an opened one on the right with
@@ -411,35 +339,3 @@ static func _marblequarry(b: Builder, stone: Color) -> void:
 		b.ball(0.035, Vector3((_r(i, 405) - 0.5) * 2.6, 0.01, -0.2 + _r(i, 406) * 1.5), stone, 0.5, 4, S.PLAIN)
 	_tufts(b, [Vector3(-1.45, 0, 1.45), Vector3(0.1, 0, 1.45), Vector3(1.45, 0, 0.3)])
 	b.spot = Vector3(-0.6, 0, -0.2)  # driving the wedges
-
-
-## The limestone quarry and lime kiln: a cut face in the rock on the left with blocks taken out, a round stone kiln
-## on the right burning the stone to lime, fired through its arched mouth, smoke at the top; the burnt lime in white
-## heaps and baskets at the front, a woodpile for the kiln.
-static func _limequarry(b: Builder, stone: Color) -> void:
-	for step in 2:
-		var hh := 0.95 - step * 0.35
-		_fb(b, Transform3D(), Vector3(1.5 - step * 0.35, hh, 0.45), Vector3(-0.72 - step * 0.17, hh * 0.5, -1.2 + step * 0.42), stone.darkened(step * 0.05))
-		for i in 3:
-			_fb(b, Transform3D(), Vector3(0.012, hh, 0.46), Vector3(-1.3 + i * 0.45, hh * 0.5, -1.2 + step * 0.42), stone.darkened(0.22))
-	_karst(b, Vector3(-1.2, 0, -0.3), 0.32, 2, 411)
-	for i in 4:
-		_fb(b, Transform3D(Basis(Vector3.UP, i * 0.2), Vector3()), Vector3(0.32, 0.22, 0.24), Vector3(-1.1 + (i % 2) * 0.38, (i / 2) * 0.22, 0.25), stone.darkened((i % 3) * 0.03))
-	var k := Vector3(0.75, 0, -0.65)  # the kiln: a stone drum, wider at the foot, an arched mouth, smoke
-	b.cyl(0.62, 0.35, k, Color("b9ae98"), 0.56, 14, S.PLAIN)
-	b.cyl(0.56, 0.75, k + Vector3(0, 0.35, 0), Color("c8bca2"), 0.48, 14, S.PLAIN)
-	b.cyl(0.4, 0.02, k + Vector3(0, 1.1, 0), Color("3a3028"), -1.0, 12, S.PLAIN)
-	for i in 3:
-		b.ball(0.1 + i * 0.05, k + Vector3(0.05 * i, 1.2 + i * 0.22, -0.04 * i), Color(0.82, 0.81, 0.78).lightened(i * 0.04), 0.8, 6, S.PLAIN)
-	for i in 6:  # stones of the drum
-		_rock(b, Transform3D(), k + Vector3(cos(i * 1.05) * 0.6, 0.2 + (i % 3) * 0.25, sin(i * 1.05) * 0.58), Vector3(0.16, 0.1, 0.05), Color("a89f8c"), 415 + i)
-	_arch_door(b, Transform3D(Basis(), k + Vector3(0, 0, 0.58)), Vector3(), 0.32, 0.36, Color("2a1a14"))
-	_fb(b, Transform3D(), Vector3(0.22, 0.1, 0.05), k + Vector3(0, 0.08, 0.63), Color("e8742a"))
-	_woodpile(b, Vector3(1.2, 0, 0.3), 3, 4)
-	for i in 3:  # the burnt lime
-		b.ball(0.22 - i * 0.03, Vector3(-0.1 + i * 0.4, 0, 1.0 + (i % 2) * 0.2), Color("f2f0e8"), 0.55, 8, S.PLAIN)
-	for i in 2:
-		_heap_basket(b, Vector3(0.95 + i * 0.3, 0, 1.15), Color("f2f0e8"), 0.9)
-	_tool(b, Vector3(0.3, 0, 0.55), 0.3, Color("6a6a68"), Vector3(0.12, 0.03, 0.09))
-	_tufts(b, [Vector3(-1.45, 0, 1.45), Vector3(1.45, 0, -1.45), Vector3(0.35, 0, -1.45)])
-	b.spot = k + Vector3(-0.15, 0, 0.95)  # firing the kiln

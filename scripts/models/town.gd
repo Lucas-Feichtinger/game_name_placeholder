@@ -6,30 +6,6 @@ extends "res://scripts/models/kit.gd"
 # Laid out for 2×2 tiles: x and z from -1.5 to 1.5, the front (+z) toward the camera. Each trade's work steps get
 # their own place on the plot, and the buildings are put round them (see DESIGN.md, "Workshop forms").
 
-## A town house on two floors over frame f: a stone ground floor with corner blocks, a rendered upper floor, an
-## old tiled roof; an arched door and shuttered windows to the front (+z).
-static func _town_house(b: Builder, f: Transform3D, w: float, d: float, s: int, wall: Color, shutter: Color, door_x := 0.0) -> void:
-	var h0 := 0.7
-	var h1 := 0.62
-	_block(b, f, w, d, h0, s, Color("d6c6a4"))
-	_block(b, f, w, d, h1, s + 4, wall, h0)
-	_fb(b, f, Vector3(w + 0.06, 0.05, d + 0.06), Vector3(0, h0, 0), Color("c8bca2"))  # a string course between the floors
-	_old_roof(b, f, w, d, h0 + h1, 0.4)
-	for sx in [-1, 1]:
-		_quoins(b, f, sx * w * 0.5, d * 0.5, h0)
-	_arch_door(b, f, Vector3(door_x, 0, d * 0.5 + 0.02), 0.34, 0.55)
-	for x in [-w * 0.32, w * 0.32]:
-		if absf(x - door_x) > 0.32:
-			_win(b, f, Vector3(x, 0.4, d * 0.5 + 0.02), shutter, true)
-		_win(b, f, Vector3(x, h0 + 0.32, d * 0.5 + 0.02), shutter)
-
-
-## A rope coil lying on the ground.
-static func _coil(b: Builder, p: Vector3, r := 0.14) -> void:
-	b.cyl(r, 0.07, p, Color("b8a070"), -1.0, 10, S.PLAIN)
-	b.cyl(r * 0.45, 0.075, p, Color("6a5a40"), -1.0, 8, S.PLAIN)
-
-
 ## A standing figure in stone: a base, legs, a torso, arms and a head (s scales it).
 static func _statue(b: Builder, p: Vector3, s: float, c := MARBLE, yaw := 0.0) -> void:
 	var f := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), p)
@@ -131,86 +107,6 @@ static func _oilpress(b: Builder) -> void:
 	b.spot = g * Vector3(-0.2, 0.06, 0.45)  # at the press
 
 
-## The sail loft: a long rendered loft down the left side for the cloth; on the right a long table where a sail is
-## laid out and sewn, a mast frame at the back with a finished sail hanging from its yard, rope coils and bolts of
-## sailcloth at the front.
-static func _sailloft(b: Builder) -> void:
-	var f := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-1.05, 0, -0.15))
-	_cottage(b, f, 2.5, 0.85, 0.85, 0.42, 31, LIME, Color("6d7f8c"), false, 0.3, [-0.7, 0.85])
-	var t := Vector3(0.25, 0, -0.1)  # the long table, the sail spread on it with its seams, twine
-	for z in [-0.75, 0.0, 0.75]:
-		for x in [-0.25, 0.25]:
-			_fb(b, Transform3D(), Vector3(0.05, 0.34, 0.05), t + Vector3(x, 0.17, z), WOOD_DARK)
-	_fb(b, Transform3D(), Vector3(0.62, 0.04, 1.75), t + Vector3(0, 0.36, 0), WOOD)
-	_fb(b, Transform3D(), Vector3(0.72, 0.012, 1.5), t + Vector3(0, 0.385, 0), Color("ebe3cc"))
-	for i in 5:
-		_fb(b, Transform3D(), Vector3(0.72, 0.014, 0.015), t + Vector3(0, 0.39, -0.6 + i * 0.3), Color("cfc4a8"))
-	for sx in [-1, 1]:  # the cloth falling over the sides
-		_fb(b, Transform3D(), Vector3(0.012, 0.16, 1.5), t + Vector3(sx * 0.36, 0.31, 0), Color("e2d9c0"))
-	b.ball(0.05, t + Vector3(0.1, 0.42, 0.35), Color("b8a070"), 0.6, 5, S.PLAIN)
-	var m := Vector3(1.2, 0, -1.25)  # the mast frame: a pole, a yard, the finished sail, a stay rope
-	b.cyl(0.05, 2.0, m, WOOD, 0.04, 6, S.PLAIN)
-	_fb(b, Transform3D(), Vector3(1.2, 0.05, 0.05), m + Vector3(-0.35, 1.85, 0.08), WOOD_DARK)
-	for i in 3:
-		_fb(b, Transform3D(Basis(Vector3.RIGHT, 0.06 - i * 0.06), Vector3()), Vector3(1.1, 0.36, 0.015), m + Vector3(-0.35, 1.64 - i * 0.36, 0.1 + i * 0.02), Color("ebe3cc").darkened(i * 0.03))
-	_fb(b, Transform3D(), Vector3(1.1, 0.02, 0.02), m + Vector3(-0.35, 0.74, 0.16), Color("b8a070"))
-	_limb(b, m + Vector3(0, 1.9, 0), Vector3(1.45, 0.0, -0.35), 0.008, 0.008, Color("b8a070"))
-	_rock(b, Transform3D(), Vector3(1.42, 0.05, -0.35), Vector3(0.14, 0.1, 0.12), Color("b9ae98"), 33)
-	for i in 3:
-		_coil(b, Vector3(0.95 + (i % 2) * 0.28, 0.07 * (i / 2), 0.95 + (i % 2) * 0.1), 0.13)
-	for i in 4:
-		b.add(_log_short(), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-0.2 + (i % 2) * 0.12, 0.06 + (i / 2) * 0.1, 1.2)), Color("e0d8c0").darkened((i % 2) * 0.05), S.PLAIN)
-	_crate(b, Vector3(1.2, 0, 0.35), 0.3)
-	_pot(b, f * Vector3(1.0, 0, 0.55), FLOWERS[1])
-	_tufts(b, [Vector3(-0.55, 0, 1.45), Vector3(1.45, 0, 1.45), Vector3(0.5, 0, -1.4)])
-	b.spot = t + Vector3(0.45, 0, 0.2)  # sewing at the table
-
-
-## The tailor: a two-floor town house at the back with a timber balcony where cloth airs, a striped awning over the
-## cutting table, a dressed figure and a rail of chitons in front, a line of washing by a fig tree and a bench.
-static func _tailor(b: Builder) -> void:
-	var f := Transform3D(Basis(), Vector3(0.45, 0, -1.0))
-	_town_house(b, f, 1.95, 0.95, 41, Color("eadcc0"), Color("5f7fa8"), -0.5)
-	_fb(b, f, Vector3(1.4, 0.05, 0.32), Vector3(0.2, 0.72, 0.64), WOOD)  # the balcony, its posts, a rail with cloth
-	for x in [-0.45, 0.85]:
-		_fb(b, f, Vector3(0.06, 0.72, 0.06), Vector3(x, 0.36, 0.78), WOOD_DARK)
-	_fb(b, f, Vector3(1.4, 0.04, 0.04), Vector3(0.2, 0.98, 0.79), WOOD_DARK)
-	for i in 4:
-		_fb(b, f, Vector3(0.22, 0.26, 0.015), Vector3(-0.25 + i * 0.3, 0.87, 0.81), [Color("b5532f"), Color("ebe3cc"), Color("6a8fc0"), Color("d9bd62")][i])
-	var a := Vector3(0.45, 0, 0.35)  # the awning: four posts, a striped canvas sloping to the front
-	for x in [-0.75, 0.75]:
-		for z in [-0.35, 0.4]:
-			var hh := 0.85 if z < 0 else 0.72
-			_fb(b, Transform3D(), Vector3(0.05, hh, 0.05), a + Vector3(x, hh * 0.5, z), WOOD)
-	for i in 6:
-		_fb(b, Transform3D(Basis(Vector3.RIGHT, 0.17), Vector3()), Vector3(0.27, 0.02, 0.85), a + Vector3(-0.67 + i * 0.27, 0.8, 0.02), Color("c0503a") if i % 2 else Color("efe6d4"))
-	_fb(b, Transform3D(), Vector3(0.8, 0.04, 0.4), a + Vector3(0.1, 0.36, -0.05), WOOD)  # the cutting table
-	for x in [-0.33, 0.33]:
-		_fb(b, Transform3D(), Vector3(0.05, 0.36, 0.34), a + Vector3(0.1 + x, 0.18, -0.05), WOOD_DARK)
-	_fb(b, Transform3D(Basis(Vector3.UP, 0.2), Vector3()), Vector3(0.5, 0.012, 0.3), a + Vector3(0.05, 0.385, -0.05), Color("6a8fc0"))
-	_fb(b, Transform3D(Basis(Vector3.UP, -0.5), Vector3()), Vector3(0.12, 0.01, 0.02), a + Vector3(0.35, 0.4, 0.0), Color("6a6a68"))
-	for i in 5:
-		_fb(b, Transform3D(), Vector3(0.2, 0.05, 0.18), a + Vector3(0.65, 0.06 + i * 0.055, -0.2), [Color("ebe3cc"), Color("b5532f"), Color("6a8fc0"), Color("d9bd62"), Color("7e3561")][i])
-	var d := Vector3(-0.45, 0, 0.5)  # a dressed figure: a wooden stand in a draped chiton
-	_fb(b, Transform3D(), Vector3(0.04, 0.3, 0.04), d + Vector3(0, 0.15, 0), WOOD_DARK)
-	b.cyl(0.11, 0.45, d + Vector3(0, 0.22, 0), Color("d9bd62"), 0.07, 8, S.PLAIN)
-	b.ball(0.06, d + Vector3(0, 0.72, 0), WOOD, 1.0, 5, S.PLAIN)
-	_fb(b, Transform3D(Basis(Vector3.BACK, 0.4), Vector3()), Vector3(0.05, 0.3, 0.09), d + Vector3(0.08, 0.52, 0.0), Color("b5532f"))
-	for x in [-0.25, 0.65]:  # a rail of finished garments
-		_fb(b, Transform3D(), Vector3(0.04, 0.7, 0.04), Vector3(x, 0.35, 1.2), WOOD_DARK)
-	_fb(b, Transform3D(), Vector3(0.95, 0.03, 0.03), Vector3(0.2, 0.68, 1.2), WOOD)
-	for i in 4:
-		_fb(b, Transform3D(), Vector3(0.18, 0.45, 0.02), Vector3(-0.12 + i * 0.22, 0.43, 1.2), [Color("ebe3cc"), Color("6a8fc0"), Color("efe6d4"), Color("b5532f")][i])
-	_tree(b, Vector3(-1.15, 0, -0.85), 0.75, LEAF_DARK, C.LEAF, 7)  # the fig tree, a bench, the washing
-	_fb(b, Transform3D(), Vector3(0.6, 0.05, 0.2), Vector3(-1.1, 0.22, -0.3), WOOD)
-	for x in [-0.25, 0.25]:
-		_fb(b, Transform3D(), Vector3(0.05, 0.22, 0.16), Vector3(-1.1 + x, 0.11, -0.3), WOOD_DARK)
-	_laundry(b, Vector3(-1.4, 0, 0.3), Vector3(-1.0, 0, 1.4))
-	_basket(b, Vector3(-0.85, 0, 1.0))
-	_tufts(b, [Vector3(-1.45, 0, -1.45), Vector3(1.45, 0, 1.4), Vector3(-0.55, 0, 1.45)])
-	b.spot = a + Vector3(0.1, 0, -0.35)  # cutting at the table
-
-
 ## The dyeworks: a stone bench along the back with three copper vats over fires (purple, blue, yellow) and a tall
 ## chimney at its end, steam rising; a frame of poles across the middle where the dyed lengths hang in every
 ## colour; a rinsing trough, puddles and baskets of dyestuff at the front; a small dye-stained store on the right.
@@ -291,44 +187,6 @@ static func _parchment(b: Builder) -> void:
 	_tub(b, Vector3(1.3, 0, 1.3), 0.13, Color("d8d0b8"))
 	_tufts(b, [Vector3(1.45, 0, 0.3), Vector3(-1.45, 0, 1.45), Vector3(-0.2, 0, -0.3)])
 	b.spot = beam + Vector3(0.45, 0, 0.1)  # scraping
-
-
-## The stonemason's yard: rough blocks wait on the right where a shear-legs crane lifts them; they are squared on
-## stone bankers under a thatched open shelter at the back; finished blocks and column drums are stacked at the
-## front; a small hut holds the tools.
-static func _masonyard(b: Builder, stone: Color) -> void:
-	var sh := Transform3D(Basis(), Vector3(-0.55, 0, -0.9))
-	for x in [-0.85, 0.0, 0.85]:
-		for z in [-0.45, 0.45]:
-			_fb(b, sh, Vector3(0.08, 0.95, 0.08), Vector3(x, 0.475, z), WOOD)
-	_fb(b, sh, Vector3(1.85, 0.08, 0.08), Vector3(0, 0.95, 0.45), WOOD_DARK)
-	_fb(b, sh, Vector3(1.85, 0.08, 0.08), Vector3(0, 0.95, -0.45), WOOD_DARK)
-	_old_roof(b, sh, 1.75, 0.9, 0.95, 0.4, true)
-	for i in 2:  # the bankers: stone benches, a block on each being squared
-		var p := Vector3(-0.5 + i * 0.85, 0, 0.85 - i * 0.1)
-		_fb(b, sh, Vector3(0.5, 0.34, 0.38), p + Vector3(0, 0.17, 0), Color("b9ae98"))
-		_fb(b, sh, Vector3(0.38, 0.24, 0.28), p + Vector3(0, 0.46, 0), stone)
-		_fb(b, sh, Vector3(0.2, 0.25, 0.29), p + Vector3(0.1, 0.46, 0), stone.darkened(0.12))  # the rough half
-	for i in 12:
-		b.ball(0.03, sh * Vector3((_r(i, 221) - 0.5) * 1.6, 0.01, (_r(i, 222) - 0.5) * 0.9), stone, 0.5, 4, S.PLAIN)
-	_cottage(b, Transform3D(Basis(), Vector3(1.05, 0, -1.1)), 0.85, 0.7, 0.68, 0.32, 71, Color("d6c6a4"), Color("5a4a3a"), false, -0.15, [])
-	var top := Vector3(1.0, 1.5, 0.55)  # the crane: two legs, a stay, a pulley, a block on the rope, a windlass
-	_limb(b, Vector3(0.6, 0, 1.1), top, 0.05, 0.04, WOOD)
-	_limb(b, Vector3(1.4, 0, 1.1), top, 0.05, 0.04, WOOD)
-	_limb(b, top, Vector3(1.0, 0.0, -0.4), 0.01, 0.01, Color("b8a070"))
-	b.cyl(0.06, 0.04, top + Vector3(0, -0.08, 0), WOOD_DARK, -1.0, 8, S.PLAIN)
-	_fb(b, Transform3D(), Vector3(0.012, 0.85, 0.012), top + Vector3(0, -0.5, 0), Color("b8a070"))
-	_fb(b, Transform3D(), Vector3(0.35, 0.25, 0.3), top + Vector3(0, -1.05, 0), stone.darkened(0.08))
-	_fb(b, Transform3D(), Vector3(0.6, 0.06, 0.06), Vector3(1.0, 0.25, 1.1), WOOD_DARK)
-	for i in 5:  # squared blocks stacked under the shelter, column drums, rough blocks waiting
-		_fb(b, sh, Vector3(0.36, 0.2, 0.26), Vector3(-0.45 + (i % 3) * 0.38, 0.1 + (i / 3) * 0.2, -0.15), stone.darkened((i % 2) * 0.05))
-	for i in 3:
-		b.cyl(0.17, 0.18, Vector3(-1.25 + i * 0.36, 0, 1.35), stone.lightened(0.04), -1.0, 12, S.PLAIN)
-	for i in 3:
-		_rock(b, Transform3D(), Vector3(0.0 + i * 0.25, 0.14, 0.55 + (i % 2) * 0.25), Vector3(0.32, 0.27, 0.28), stone.darkened(0.1 + i * 0.04), 225 + i)
-	_tool(b, Vector3(-0.2, 0, 1.0), -0.3, Color("6a6a68"), Vector3(0.1, 0.04, 0.04))
-	_tufts(b, [Vector3(1.45, 0, 0.2), Vector3(-1.45, 0, 0.2), Vector3(0.25, 0, 1.45)])
-	b.spot = sh * Vector3(-0.5, 0, 1.2)  # at the banker
 
 
 ## The sculptor's studio: a portico of marble columns before a lime-rendered studio at the back, a finished statue

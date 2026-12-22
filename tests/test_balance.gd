@@ -84,6 +84,81 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 	return [net, upkeep, people]
 
 
+## A town sized from the rules sheet, so edits to the sheet don't break the test: `top_houses` houses of tier `top`,
+## enough producers (and their suppliers) for every good the houses need, its services, and enough lower-tier houses
+## to staff every workplace. Optional needs (pottery, agora, statues) are left out. Returns [houses, make].
+func sized(top: int, top_houses: int) -> Array:
+	var w := World.new()
+	w.load_types()
+	var e := Economy.new(w)
+	var maker := {}  # good -> the western building that makes it
+	for id in w.types:
+		var p: Dictionary = w.types[id].get("produce", {})
+		if w.types[id].get("region", "west") == "east":
+			continue
+		for g in p.get("out", {}):
+			if not maker.has(g):
+				maker[g] = id
+	var houses := {top: top_houses}
+	var make := {}
+	for round in 8:
+		var want := {}  # good -> units a minute
+		make = {}
+		for t in houses:
+			for g in e.tiers[t]["needs"]:
+				var n: Dictionary = e.tiers[t]["needs"][g]
+				if n.get("optional", false):
+					continue
+				if n.get("service", false):
+					if g != "temple":  # town() always builds the temple
+						make[g] = 1
+					continue
+				want[g] = want.get(g, 0.0) + houses[t] * n["per_min"] * 1.1  # 10% headroom: a well-supplied town, not one on the edge
+		var exact := {}  # building -> how many are needed, not yet rounded
+		var todo: Array = want.keys()
+		while todo:
+			var g: String = todo.pop_front()
+			if not maker.has(g) or want[g] <= 0.0:
+				continue
+			var id: String = maker[g]
+			var p: Dictionary = w.types[id]["produce"]
+			var n: float = want[g] / (60.0 / p["cycle"] * p["out"][g])
+			exact[id] = exact.get(id, 0.0) + n
+			want[g] = 0.0
+			for i in p.get("in", {}):
+				want[i] = want.get(i, 0.0) + n * 60.0 / p["cycle"] * p["in"][i]
+				todo.append(i)
+		for id in exact:
+			make[id] = ceili(exact[id] - 0.001)
+		var jobs := {}
+		var staffed: Array = make.keys() + ["lumberjack"]  # town() adds a lumberjack
+		for id in staffed:
+			var wk: Dictionary = w.types[id].get("workers", {})
+			if not wk.is_empty():
+				var wt := int(wk["tier"])
+				jobs[wt] = jobs.get(wt, 0) + int(wk["count"]) * (1 if id == "lumberjack" else make[id])
+		var changed := false
+		for wt in jobs:
+			var need := ceili(jobs[wt] / e.max_residents(wt, false) - 0.001)
+			if need > houses.get(wt, 0):
+				houses[wt] = need
+				changed = true
+		if not changed:
+			break
+	return [houses, make]
+
+
+## People a town of these houses holds when every need but the optional ones is met.
+func full_people(houses: Dictionary) -> float:
+	var w := World.new()
+	w.load_types()
+	var e := Economy.new(w)
+	var n := 0.0
+	for t in houses:
+		n += houses[t] * e.max_residents(t, false)
+	return n
+
+
 func _init() -> void:
 	var w := World.new()
 	w.load_types()
@@ -117,14 +192,16 @@ func _init() -> void:
 	print("tier 1 without its fishery: net %+.1f gold/min" % under[0])
 	check(under[0] < full[0], "too few producers leave gold on the table")
 
-	# tier 2: 24 villas and the 20 tier-1 houses whose people work the fisheries, groves, farms and flax fields.
-	# One bread chain is 2 farms, a mill and a bakery
-	var t2 := {1: 20, 2: 24}
-	var chains := {"fishery": 3, "olivegrove": 3, "farm": 2, "mill": 1, "bakery": 1, "flax": 1, "weaver": 1, "tailor": 1}
+	# tier 2: 24 villas, sized from the rules sheet (see `sized`): producers for every need, tier-1 houses to staff them
+	var plan2 := sized(2, 24)
+	var t2: Dictionary = plan2[0]
+	var chains: Dictionary = plan2[1]
+	print("tier 2 town: houses %s, buildings %s" % [t2, chains])
 	var full2 := town(t2, chains)
 	print("tier 2 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full2)
 	check(full2[0] > 0.0, "a well-supplied tier-2 town makes money")
-	check(absf(full2[2] - (20 * 5 + 24 * 10.0)) < 6.0, "20 full tier-1 houses and 24 full villas: %d people" % full2[2])
+	var want2 := full_people(t2)
+	check(absf(full2[2] - want2) < want2 * 0.02, "every house of the tier-2 town full: %d people of %d" % [full2[2], want2])
 	var less := chains.duplicate()
 	for id in ["farm", "mill", "bakery"]:
 		less.erase(id)
@@ -133,26 +210,115 @@ func _init() -> void:
 	check(under2[0] < full2[0], "too little bread leaves gold on the table")
 	var more := chains.duplicate()
 	for id in ["flax", "weaver", "tailor"]:
-		more[id] = 2
+		more[id] = more.get(id, 0) + 1
 	var over2 := town(t2, more)
 	print("tier 2 with a chiton chain too many: net %+.1f gold/min" % over2[0])
 	check(over2[0] < full2[0], "an extra chiton chain costs more than it brings")
 
-	# tier 3: 24 citizens' houses (13 people each) on top of 30 villas and 50 tier-1 houses who staff the workshops.
-	# Citizens: bread and chitons 1 chain per 8 houses, wine and oil 1 per 6; the villas share a chain more of each
-	var t3 := {1: 50, 2: 30, 3: 24}
-	var chains3 := {"fishery": 4, "olivegrove": 8, "farm": 8, "mill": 4, "bakery": 4, "flax": 4, "weaver": 4, "tailor": 4,
-		"vineyard": 4, "winepress": 4, "olivepress": 4, "bathhouse": 1, "gymnasium": 1}
+	# tier 3: 24 citizens' houses, sized the same way (villas and tier-1 houses staff the workshops)
+	var plan3 := sized(3, 24)
+	var t3: Dictionary = plan3[0]
+	var chains3: Dictionary = plan3[1]
+	print("tier 3 town: houses %s, buildings %s" % [t3, chains3])
 	var full3 := town(t3, chains3)
 	print("tier 3 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full3)
 	check(full3[0] > 0.0, "a well-supplied tier-3 town makes money")
-	check(absf(full3[2] - (50 * 5 + 30 * 10 + 24 * 13.0)) < 10.0, "every house full: %d people" % full3[2])
+	var want3 := full_people(t3)
+	check(absf(full3[2] - want3) < want3 * 0.02, "every house of the tier-3 town full: %d people of %d" % [full3[2], want3])
 	var dry := chains3.duplicate()
-	dry["winepress"] = 2
-	dry["vineyard"] = 2
+	for id in ["vineyard", "winepress"]:  # one wine chain fewer
+		dry[id] = dry.get(id, 0) - 1
+		if dry[id] <= 0:
+			dry.erase(id)
 	var under3 := town(t3, dry)
-	print("tier 3 with half the wine: net %+.1f gold/min" % under3[0])
+	print("tier 3 with a wine chain fewer: net %+.1f gold/min" % under3[0])
 	check(under3[0] < full3[0], "too little wine leaves gold on the table")
+
+	# References recorded with the rules sheet whose hash is RULES_HASH (2026-12-22, after the tier-2 upkeep cut).
+	# After an edit to the sheet gold and state are only printed: run once and record the new numbers here.
+	_golden("res://tests/fixtures/town_838.json", 627035.154756, 1135.0, 1504712340, 3779356356, 30.0)
+	_golden("res://tests/fixtures/town_stress.json", 618139.559756, 3096.0, 3300340100, 736320198, 0.0)
 
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
+
+
+## Sixty economy ticks of a fixed town, compared with the numbers recorded before the lookup caches.
+const RULES_HASH := 758148910
+
+
+func _golden(path: String, gold: float, residents: float, state_hash: int, building_hash: int, tick_limit_ms: float) -> void:
+	var same_rules := hash(FileAccess.get_file_as_string("res://data/gamerules.cfg")) == RULES_HASH
+	var d := SaveGame.read(path)
+	check(not d.is_empty(), "read " + path)
+	if d.is_empty():
+		return
+	var w := World.new()
+	w.load_types()
+	var e := Economy.new(w)
+	SaveGame.restore(d, w, e)
+	var times := PackedFloat32Array()
+	for k in 60:
+		var t := Time.get_ticks_usec()
+		e.tick(1.0)
+		times.append((Time.get_ticks_usec() - t) / 1000.0)
+	var sum := 0.0
+	var worst := 0.0
+	for x in times:
+		sum += x
+		worst = maxf(worst, x)
+	var mean := sum / times.size()
+	var people := 0.0
+	for b in w.buildings:
+		people += b.get("residents", 0.0)
+	var state := _state(w, e)
+	print("%s: %d buildings, tick mean %.2f ms, worst %.2f ms, gold %.6f, residents %.6f" % [path, w.buildings.size(), mean, worst, e.gold, people])
+	if same_rules:
+		check(is_equal_approx(e.gold, gold) and ("%.6f" % e.gold) == ("%.6f" % gold), "%s gold %.6f" % [path, e.gold])
+		check(("%.6f" % people) == ("%.6f" % residents), "%s residents %.6f" % [path, people])
+		check(hash(state) == state_hash, "%s state hash %s" % [path, hash(state)])
+		check(int(state.get_slice(" | ", 2)) == building_hash, "%s building hash" % path)
+	else:
+		print("%s: the rules sheet changed (hash %d), gold and state not compared. Record: gold %.6f, residents %.6f, state %d, buildings %d"
+			% [path, hash(FileAccess.get_file_as_string("res://data/gamerules.cfg")), e.gold, people, hash(state), int(state.get_slice(" | ", 2))])
+	if tick_limit_ms > 0.0:
+		check(worst <= tick_limit_ms, "%s tick stays under %.0f ms (worst %.2f)" % [path, tick_limit_ms, worst])
+		var spot := Vector2i.ZERO
+		var found := false
+		for h in w.terrain:
+			if w.island.get(h, -1) == 0 and w.terrain[h] == World.T.GRASS and not w.occupant.has(h) and w.check("house", h, 0) == "":
+				spot = h
+				found = true
+				break
+		check(found, "a free tile for the after-build tick")
+		if found:
+			w.place("house", spot, 0)
+			var t1 := Time.get_ticks_usec()
+			e.tick(1.0)
+			var after := (Time.get_ticks_usec() - t1) / 1000.0
+			print("%s: first tick after a build %.2f ms" % [path, after])
+
+
+func _state(w: World, e: Economy) -> String:
+	var parts := PackedStringArray()
+	for b in w.buildings:
+		parts.append("%s:%.6f:%.6f:%s" % [b["type"], b.get("residents", 0.0), b.get("progress", 0.0), b.get("status", "")])
+	var stocks := PackedStringArray()
+	var keys: Array = e.isles.keys()
+	keys.sort()
+	for i in keys:
+		var stock: Dictionary = e.isles[i].stock
+		var goods: Array = stock.keys()
+		goods.sort()
+		var bits := PackedStringArray()
+		for g in goods:
+			bits.append("%s:%.6f" % [g, stock[g]])
+		stocks.append("%s={%s}" % [str(i), ",".join(bits)])
+	return "gold %.6f residents %.6f | %s | %s" % [e.gold, _residents_of(w), " ".join(stocks), str(hash("".join(parts)))]
+
+
+func _residents_of(w: World) -> float:
+	var res := 0.0
+	for b in w.buildings:
+		res += b.get("residents", 0.0)
+	return res

@@ -141,7 +141,7 @@ func _initialize() -> void:
 		if s != hop:
 			army.squads.erase(s)
 	var water := Vector2i.MAX
-	for h: Vector2i in sea.ids:
+	for h: Vector2i in sea.tiles:
 		if water == Vector2i.MAX and Tile.within(h, 1).any(func(n): return w.island.get(n, -1) == 0 and w.terrain[n] == World.T.SAND):
 			water = h
 	var ship := Ship.new()
@@ -188,7 +188,7 @@ func _initialize() -> void:
 	run(40)
 	check(rd["phase"] != "sailing", "the raiders are ashore: %s" % rd["phase"])
 	for s: Squad in rd["squads"]:  # carry them to the harbour, whatever the walk
-		var hc := Tile.center(hb["tiles"])
+		var hc := w.gate(hb)
 		s.position = Vector3(hc.x, 0, hc.y)
 		s.path = PackedVector2Array()
 	run(4)

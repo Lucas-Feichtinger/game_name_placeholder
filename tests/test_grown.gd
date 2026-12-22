@@ -1,7 +1,6 @@
 extends SceneTree
 ## The new tier 1 models: they build, stay on their plot, and are made of many small pieces.
 
-const Grown := preload("res://scripts/grown.gd")
 var failures := 0
 
 
@@ -30,6 +29,7 @@ func _run() -> void:
 				n += mesh.surface_get_array_len(k) / 3
 			check(n > 400, "%s look %d has many pieces: %d" % [id, look, n])
 			var box := mesh.get_aabb()
+			box.position -= Vector3(Models.off_middle(w.types[id]["footprint"]).x, 0, Models.off_middle(w.types[id]["footprint"]).y)
 			var slack := 0.2 if id == "fishery" else 0.08
 			check(box.position.x > -plot.x * 0.5 - slack and box.end.x < plot.x * 0.5 + slack, "%s stays left-right: %s plot %s" % [id, box, plot])
 			check(box.position.z > -plot.y * 0.5 - slack and box.end.z < plot.y * 0.5 + slack, "%s stays front-back: %s" % [id, box])

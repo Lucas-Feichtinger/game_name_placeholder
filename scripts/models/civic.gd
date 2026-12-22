@@ -1,5 +1,5 @@
 extends "res://scripts/models/kit.gd"
-## Civic and harbour buildings: furnace, warehouse, harbour, temple, agora, bathhouse, gymnasium, shipwright, architects.
+## Civic buildings: furnace, warehouse, temple, agora, bathhouse, gymnasium, shipwright, architects.
 
 
 static func _furnace(b: Builder, roof: Color) -> void:
@@ -36,49 +36,6 @@ static func _warehouse(b: Builder) -> void:
 	b.spot = Vector3(0.2, 0, 1.1)
 
 
-## The harbour, after references/game-feel.jpg: a limestone stoa (storehall behind a row of columns, tiled
-## roof) on a flagstone quay, amphorae stacked in rows, sacks and crates, a wooden crane, mooring stones,
-## an olive tree and a cypress. Front (+z) is the quay; the stone pier to the ships is added by the game
-## (pier()), pointing at the water wherever it is.
-static func _harbour(b: Builder) -> void:
-	b.box(Vector3(5.6, 0.18, 2.9), Vector3(0, -0.06, 0), HONEY, 0.0, S.STONE)  # quay platform
-	b.box(Vector3(5.5, 0.03, 2.8), Vector3(0, 0.12, 0), Color("e6dcc4"), 0.0, S.FLAGS)
-	var y := 0.15
-	# the stoa: back wall, colonnade, entablature, roof
-	_walls(b, Vector3(4.2, 1.25, 0.8), Vector3(-0.4, y, -0.85), HONEY)
-	for x in [-1.6, -0.4, 0.8]:
-		b.box(Vector3(0.5, 0.75, 0.04), Vector3(x, y, -0.43), INTERIOR)  # dark doorways into the hall
-	b.box(Vector3(4.4, 0.08, 1.5), Vector3(-0.4, y, -0.55), Color("d9ccb1"), 0.0, S.STONE)  # steps
-	b.columns(Vector3(-2.35, y + 0.08, 0.05), Vector3(1.55, y + 0.08, 0.05), 7, 1.1, Color("eee6d4"), 0.08)
-	b.box(Vector3(4.4, 0.2, 1.45), Vector3(-0.4, y + 1.2, -0.55), Color("e8dcc4"), 0.0, S.STONE)  # architrave
-	b.box(Vector3(4.45, 0.05, 1.5), Vector3(-0.4, y + 1.33, -0.55), ROOF_DARK, 0.0, S.PLAIN)  # painted frieze
-	_gable(b, Vector3(4.3, 0.55, 1.45), Vector3(-0.4, y + 1.4, -0.55), ROOF, 0.12)
-	# a small office tower at the end, whitewashed
-	_walls(b, Vector3(0.9, 1.7, 0.9), Vector3(2.15, y, -0.75), WALL)
-	_gable(b, Vector3(0.9, 0.4, 0.9), Vector3(2.15, y + 1.7, -0.75), ROOF, 0.08)
-	_door(b, Vector3(2.15, y, -0.29), 0.0, SHUTTERS[0])
-	# goods on the quay
-	for i in 9:
-		_amphora(b, Vector3(-2.3 + (i % 5) * 0.24, y, 0.55 + (i / 5) * 0.26), 1.1)
-	for i in 4:
-		b.box(Vector3(0.34, 0.3, 0.34), Vector3(0.2 + (i % 2) * 0.38, y + (i / 2) * 0.3, 0.75), WOOD, 0.3 * (i % 2), S.BOARDS)
-	for i in 3:
-		b.ball(0.17, Vector3(-0.8 + i * 0.3, y + 0.12, 0.85), Color("d8c79a"), 0.75, 7, S.PLAIN)  # grain sacks
-	# the crane: a mast with a jib and a net of goods hanging from it
-	b.box(Vector3(0.12, 2.1, 0.12), Vector3(1.5, y, 0.95), WOOD, 0.0, S.PLANKS)
-	b.slab(Vector3(0.08, 0.08, 1.4), Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(1.5, y + 2.05, 1.45)), WOOD, S.PLANKS)
-	b.box(Vector3(0.015, 0.7, 0.015), Vector3(1.5, y + 1.55, 2.0), Color("d8c79a"))
-	b.ball(0.16, Vector3(1.5, y + 1.45, 2.0), Color("b5935a"), 0.9, 6, S.PLAIN)
-	for x in [-2.5, -0.9, 0.9, 2.5]:  # mooring stones at the quay edge
-		b.cyl(0.07, 0.22, Vector3(x, y, 1.32), STONE, 0.06, 6)
-	_low_wall(b, Vector3(-2.75, y, -1.3), Vector3(-2.75, y, 0.2))
-	_tree(b, Vector3(2.4, y, 0.55), 0.8, OLIVE_LEAF, C.OLIVE, 5)
-	b.cyl(0.3, 0.12, Vector3(2.4, y, 0.55), RUBBLE, -1, 8)
-	_cypress(b, Vector3(-2.55, y, -1.25), 1.9)
-	_pot(b, Vector3(1.75, y, -0.2), FLOWERS[0])
-	b.spot = Vector3(-0.3, y, 0.55)
-
-
 static func _temple(b: Builder) -> void:
 	b.box(Vector3(5.6, 0.25, 2.6), Vector3(0, 0, 0), Color("ddd7c9"), 0.0, S.STONE)  # stylobate
 	b.box(Vector3(5.4, 0.15, 2.4), Vector3(0, 0.25, 0), MARBLE)
@@ -105,43 +62,6 @@ static func _temple(b: Builder) -> void:
 	_cypress(b, Vector3(2.9, 0, -1.3), 1.6)
 	_tufts(b, [Vector3(-2.9, 0, 1.3), Vector3(2.9, 0, 1.4), Vector3(1.2, 0, 1.45)])
 	b.spot = Vector3(0.0, 0.4, 1.5)
-
-
-static func _agora(b: Builder) -> void:
-	var awnings := [ROOF, Color("5f7fa8"), Color("6d8a3a"), Color("c9a03a")]
-	for i in 4:
-		var x := -1.8 + i * 1.2
-		b.box(Vector3(0.05, 0.9, 0.05), Vector3(x - 0.4, 0, 0.2), WOOD, 0.0, S.PLAIN)
-		b.box(Vector3(0.05, 0.9, 0.05), Vector3(x + 0.4, 0, 0.2), WOOD, 0.0, S.PLAIN)
-		b.slab(Vector3(0.95, 0.04, 0.85), Transform3D(Basis(Vector3.RIGHT, 0.15), Vector3(x, 0.92, -0.05)), awnings[i], S.PLAIN)  # cloth awning
-		for k in 4:  # its scalloped edge
-			b.box(Vector3(0.2, 0.08, 0.02), Vector3(x - 0.33 + k * 0.22, 0.84, 0.37), awnings[i].darkened(0.1), 0.0, S.PLAIN)
-		b.box(Vector3(0.8, 0.4, 0.4), Vector3(x, 0, -0.1), Color("c9a77a"), 0.0, S.PLAIN)  # the counter
-		match i:  # the stall's wares
-			0:
-				for k in 3:
-					_amphora(b, Vector3(x - 0.25 + k * 0.25, 0.4, -0.1), 0.6)
-			1:
-				for k in 3:
-					b.add(_log_short(), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(x - 0.05, 0.46 + k * 0.05, -0.2 + k * 0.1)), [Color("5f7fa8"), Color("ebe3cc"), Color("8e3b6e")][k], S.PLAIN)
-			2:
-				for k in 3:
-					_basket(b, Vector3(x - 0.25 + k * 0.25, 0.4, -0.1))
-			3:
-				for k in 5:
-					b.ball(0.06, Vector3(x - 0.25 + k * 0.12, 0.45, -0.1), Color("c98a4a"), 0.6, 6, S.PLAIN)
-		_crate(b, Vector3(x + 0.25, 0, 0.45), i * 0.3)
-		_sack(b, Vector3(x - 0.3, 0, 0.5))
-	b.cyl(0.5, 0.25, Vector3(0, 0, 1.0), Color("ddd7c9"), -1, 12, S.PLAIN)  # fountain basin
-	b.cyl(0.42, 0.02, Vector3(0, 0.25, 1.0), Color("5aa0c8"), -1, 12, S.PLAIN)
-	b.cyl(0.08, 0.6, Vector3(0, 0, 1.0), MARBLE, 0.06, 8, S.PLAIN)
-	b.cyl(0.18, 0.08, Vector3(0, 0.6, 1.0), MARBLE, 0.12, 8, S.PLAIN)
-	for i in 6:
-		_rock(b, Transform3D(), Vector3(cos(i) * 0.5, 0.03, 1.0 + sin(i) * 0.5), Vector3(0.14, 0.05, 0.1), MOSS.darkened(0.05), 150 + i)
-	_olive_tree(b, Vector3(-2.3, 0, 1.0), 0.9)
-	_pot(b, Vector3(1.5, 0, 1.1), FLOWERS[0])
-	_pot(b, Vector3(1.75, 0, 1.0), FLOWERS[3])
-	b.spot = Vector3(0.6, 0, 0.8)
 
 
 static func _bathhouse(b: Builder) -> void:
@@ -183,36 +103,6 @@ static func _gymnasium(b: Builder) -> void:
 	_cypress(b, Vector3(-3.1, 0, 0.9), 1.7)
 	_tufts(b, [Vector3(-3.0, 0, 1.2), Vector3(3.0, 0, 1.1), Vector3(3.0, 0, -0.5)])
 	b.spot = Vector3(-0.5, 0.15, 0.4)
-
-
-static func _shipwright(b: Builder) -> void:
-	_walls(b, Vector3(1.6, 1.1, 1.4), Vector3(-1.5, 0, -0.3), MUD)
-	_gable(b, Vector3(1.6, 0.5, 1.4), Vector3(-1.5, 1.1, -0.3), ROOF, 0.12)
-	b.box(Vector3(0.36, 0.6, 0.05), Vector3(-1.5, 0, 0.42), WOOD_DARK, 0.0, S.PLAIN)
-	b.box(Vector3(0.55, 0.09, 0.12), Vector3(-1.5, 0.62, 0.44), WOOD_DARK, 0.0, S.PLAIN)
-	for x in [-0.4, 2.2]:
-		b.box(Vector3(0.1, 1.6, 0.1), Vector3(x, 0, -0.2), WOOD, 0.0, S.PLAIN)
-	b.box(Vector3(2.8, 0.1, 0.1), Vector3(0.9, 1.6, -0.2), WOOD, 0.0, S.PLAIN)
-	b.box(Vector3(0.015, 0.9, 0.015), Vector3(0.9, 0.7, -0.2), Color("d8c79a"), 0.0, S.PLAIN)  # a rope down to the hull
-	for i in 5:  # the slipway's sleepers
-		b.box(Vector3(0.12, 0.08, 0.9), Vector3(-0.2 + i * 0.55, 0, 0.3), WOOD_DARK, 0.0, S.PLAIN)
-	# the ship on the slip is not part of the model: it grows while it is built (scripts/slip.gd)
-	for i in 4:  # planks stacked to season
-		b.box(Vector3(1.0, 0.04, 0.12), Vector3(-1.3, i * 0.045, 0.9 + (i % 2) * 0.02), Color("a07850").lightened(i * 0.04), 0.0, S.PLAIN)
-	_woodpile(b, Vector3(2.4, 0, 0.9), 2, 4)
-	_tub(b, Vector3(-0.5, 0, 1.0), 0.15, Color("2a2420"))  # pitch
-	_tool(b, Vector3(1.9, 0, 1.1), -0.3, Color("6a6a68"), Vector3(0.1, 0.07, 0.03))
-	_tufts(b, [Vector3(-2.3, 0, 0.8), Vector3(2.6, 0, -0.6)])
-	b.spot = Vector3(0.6, 0, 1.0)
-
-
-static func _hull(b: Builder, pos: Vector3, length: float) -> void:
-	b.box(Vector3(length, 0.3, 0.6), pos, Color("6e4a2e"), 0.0, S.PLAIN)
-	b.box(Vector3(length * 0.9, 0.12, 0.66), pos + Vector3(0, 0.3, 0), Color("8a6040"), 0.0, S.PLAIN)
-	b.box(Vector3(length * 0.95, 0.04, 0.62), pos + Vector3(0, 0.12, 0), Color("c9b48a"), 0.0, S.PLAIN)  # a painted band
-	for i in 2:  # eyes on the bow
-		b.ball(0.05, pos + Vector3(length * 0.42, 0.18, (i - 0.5) * 0.62), MARBLE, 1.0, 5, S.PLAIN)
-	b.box(Vector3(0.4, 0.2, 0.3), pos + Vector3(length * 0.55, 0.05, 0), Color("8a7f6a"), 0.0, S.PLAIN)  # ram
 
 
 static func _architects(b: Builder) -> void:
