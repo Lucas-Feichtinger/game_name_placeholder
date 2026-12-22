@@ -81,7 +81,7 @@ static func _burner(b: Models.Builder, c: Vector3) -> void:
 	K.cyl(b, c + Vector3(0, 0.16, 0), c + Vector3(0, 0.4, 0), 0.19, 0.29, BRONZE, 181, null, 9, null, K.EARTH[2])
 	for i in 5:
 		K.beam(b, c + Vector3(-0.14 + i * 0.07, 0.38, 0.04 * (i % 2)), c + Vector3(-0.14 + i * 0.07, 0.56, 0.04 * (i % 2)), 0.045, E.LACQUER, 182 + i)
-	E.steam(b, c + Vector3(0, 0.62, 0), 2, 190)
+	b.vent(c + Vector3(0, 0.56, 0), "hearth")
 
 
 static func _lion(b: Models.Builder, at: Vector3, salt: int) -> void:

@@ -175,6 +175,7 @@ func run() -> void:
 			game._add_view(b)
 		game._update_workers()
 		game.set_speed(0.0)
+		_light_fires.call_deferred()
 		if "--gzoom" in args:  # a close look at the first two: --gzoom 9
 			rig.set_view(Tile.to_plane(open) + Vector2(-10.2, -3.8), float(args[args.find("--gzoom") + 1]))
 		else:
@@ -481,6 +482,7 @@ func _shoot_views(list: String, out: String, with_hud: bool) -> void:
 				print("built ", it[0], " ", spot)
 				if spot:
 					game._add_view(world.place(it[0], spot[0], spot[1]))
+	_light_fires()
 	var n := 0
 	for v in list.split(";", false):
 		var xy := v.split(",")
@@ -507,6 +509,15 @@ func _shoot_views(list: String, out: String, with_hud: bool) -> void:
 		n += 1
 	print("gen views ", n, "  prims ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	game.get_tree().quit()
+
+
+## --fires: every hearth and kiln smokes, whether anybody works there or not.
+func _light_fires() -> void:
+	if "--fires" in OS.get_cmdline_user_args():
+		for b in world.buildings:
+			if b.has("node"):
+				for smoke: Smoke in b["node"].get_meta("smokes", []):
+					smoke.lit = 1.0
 
 
 ## Debug: every kind of field, some yards and winding roads laid out round a tile, for --views: --sample x,z

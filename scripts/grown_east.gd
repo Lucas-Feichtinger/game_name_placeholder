@@ -261,13 +261,6 @@ static func tray(b: Models.Builder, at: Vector3, r: float, fill: Color, salt: in
 	K.face_round(b, at + Vector3(0, 0.066, 0), Vector3.UP, r * 0.8, fill, salt + 1, 7)
 
 
-## Smoke or steam: pale puffs drifting up.
-static func steam(b: Models.Builder, at: Vector3, n: int, salt: int) -> void:
-	var pale := [Color("b8b4b0"), Color("c6c2bc"), Color("d2cec8"), Color("dcd8d2"), Color("e4e0da")]
-	for i in n:
-		K.lump(b, at + Vector3(0.09 * i + 0.05 * sin(i * 2.0), i * 0.2, -0.03 * i), Vector3(0.12, 0.13, 0.11) * (1.0 + i * 0.15), pale, salt + i, null, 6, 2)
-
-
 ## A person who belongs to the model and doesn't move: a robe, a head, two arms as they are given (from the shoulder).
 ## Built round the origin, facing +z; 0.5 tall.
 static func person(b: Models.Builder, robe: Array, arms: Array, salt: int, sits := false, lean := 0.0) -> void:

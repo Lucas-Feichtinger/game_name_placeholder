@@ -182,6 +182,14 @@ void fragment() {
 		if (east) c = bank < 0.12 ? vec3(0.286, 0.357, 0.318) : n3 > 0.62 ? vec3(0.576, 0.600, 0.561) : n3 > 0.36 ? vec3(0.420, 0.459, 0.439) : vec3(0.392, 0.490, 0.286);
 	}
 
+	// --- gusts: the same fronts that bow the plants (world.gdshader) run through the grass and turn its blades to the light
+	if (coarse < 2.5 && wood < 0.5 && wp.y > 0.45 && bank > 0.8) {
+		float front = sin(dot(p, vec2(0.21, 0.09)) - TIME * 1.15 + sin(p.y * 0.13 + TIME * 0.1) * 1.4);
+		float gust = smoothstep(0.35, 1.0, front) * (0.55 + 0.45 * sin(p.x * 0.05 - p.y * 0.07 + TIME * 0.23));
+		float reed = h2(vec2(cell.x, floor((cell.y + floor(h2(vec2(cell.x, 5.0)) * 3.0)) / 3.0)) + 1700.0);
+		if (reed < gust * (0.10 + tall * 0.22) * (1.0 - dry * 0.5)) c = mix(c, meadow(clamp(dry + 0.10, 0.0, 0.6)) * 1.08, 0.75);
+	}
+
 	vec3 n = wn;
 	float solid = 0.0;
 	// --- rock
@@ -201,6 +209,7 @@ void fragment() {
 		if (east && wn.y > 0.56 && wn.y <= 0.86 && n2 > 0.52) {  // moss and low scrub clinging to the slopes
 			c = n3 > 0.55 ? vec3(0.420, 0.529, 0.286) : vec3(0.322, 0.435, 0.259);
 		} else if (wn.y > (east ? 0.86 : 0.70) && n2 > 0.5) { c = meadow(east ? clamp(dry, 0.05, 0.45) : clamp(dry, 0.45, 0.8)); solid = 0.0; n = wn; }  // grass on the ledges
+		if (wp.y < 0.5) c = wet_foot(c, wp.y, n2, n3);
 	} else if (bare > 0.47) {  // scree and trodden earth at the foot
 		c = n3 > 0.55 ? vec3(0.690, 0.553, 0.333) : vec3(0.596, 0.463, 0.294);
 		if (h2(cell + 12.0) > 0.9) c = vec3(0.757, 0.725, 0.675);
@@ -229,6 +238,24 @@ void fragment() {
 	if (road(p, cell, n2, n3, joints, c)) {
 		solid = 0.0;
 		n = wn;
+	}
+
+	// --- relief: ground under a cliff lies in its shade, whichever way it faces, and the edge above catches the light
+	if (solid < 0.5) {
+		float under = 0.0;
+		float over = 0.0;
+		for (int k = 0; k < 4; k++) {
+			vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+			float near_ = height(p + d * 0.8) - wp.y;
+			float far_ = height(p + d * 1.7) - wp.y;
+			under += clamp(near_ - 0.45, 0.0, 1.0) * 0.6 + clamp(far_ - 0.9, 0.0, 1.0) * 0.4;
+			over += clamp(-near_ - 0.55, 0.0, 1.0);
+		}
+		under += (n3 - 0.5) * 0.22 + (n2 - 0.5) * 0.12;
+		if (under > 0.75) c *= vec3(0.74, 0.76, 0.82);
+		else if (under > 0.38) c *= vec3(0.85, 0.87, 0.90);
+		else if (under > 0.18) c *= vec3(0.93, 0.94, 0.96);
+		if (over + (n3 - 0.5) * 0.3 > 0.5 && under < 0.3) c *= vec3(1.09, 1.08, 1.03);
 	}
 
 	ALBEDO = lin(c) / sun_gain;

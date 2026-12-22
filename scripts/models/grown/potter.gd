@@ -26,8 +26,7 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.drum(b, k - Vector3(0, 0.2, 0), 0.62, 0.58, 0.62, P.FIELD, 60, null, 13, m)
 	K.lump(b, k + Vector3(0, 0.38, 0), Vector3(0.58, 0.72, 0.58), K.CLAY, 62, m, 12, 4)
 	K.cyl(b, k + Vector3(0, 1.02, 0), k + Vector3(0, 1.32, 0), 0.19, 0.15, K.CLAY, 64, m, 9, null, K.HOLE)
-	for q: Array in [[-0.12, 1.36, 0.1], [0.02, 1.52, 0.13], [0.16, 1.72, 0.15]]:  # smoke
-		K.lump(b, k + Vector3(q[0], q[1], -0.05), Vector3(q[2], q[2], q[2]), [Color("a8a29a"), Color("b4aea6"), Color("c0bab2")], 66 + int(q[1] * 10), null, 6, 2)
+	b.vent(k + Vector3(0, 1.32, 0))
 	var f := Transform3D(Basis(), k + Vector3(-0.05, 0, 0.6))
 	K.block(b, Transform3D(Basis(), f.origin - Vector3(0, 0.1, 0.02)), Vector3(0.56, 0.52, 0.22), P.BRICK, 70, m, 0.2)
 	P.arch(b, f.translated_local(Vector3(0, 0, 0.1)), 0.0, 0.15, 0.17, 0.18, 0.4, m, 72)

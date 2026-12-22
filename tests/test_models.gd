@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_hashes()
 	_one_of_each()
 	_work_spots()
+	_vents()
 	var names: Array = OS.get_cmdline_user_args()
 	if names.is_empty():
 		for f in DirAccess.get_files_at(DIR):
@@ -239,6 +240,29 @@ func _hash_mesh(mesh: ArrayMesh) -> String:
 
 func _hash_arr(v) -> String:
 	return str(hash(var_to_bytes(v)))
+
+
+## Smoke rises out of something: right under each vent the model reaches up to it, mirrored or not.
+func _vents() -> void:
+	var w := World.new()
+	w.load_types()
+	var smoking := 0
+	for id: String in w.types:
+		if not w.types[id].has("model"):
+			continue
+		for turned in [false, true]:
+			for variant in (4 if w.is_house(id) else 1):
+				var m := Models.building(w.types[id]["model"], 11 if id == "jadehouse" else 1, variant, turned, w.plot_size(id))
+				for v: Array in m["vents"]:
+					smoking += 1
+					check(Smoke.KINDS.has(v[1]), "%s: smoke of a known kind" % id)
+					var top := -INF
+					for k in (m["mesh"] as ArrayMesh).get_surface_count():
+						for p: Vector3 in m["mesh"].surface_get_arrays(k)[Mesh.ARRAY_VERTEX]:
+							if Vector2(p.x - v[0].x, p.z - v[0].z).length() < 0.42 and p.y < v[0].y + 0.15:
+								top = maxf(top, p.y)
+					check(v[0].y - top < 0.25, "%s%s: smoke starts on a chimney or a fire, not %.2f over the nearest thing" % [id, " mirrored" if turned else "", v[0].y - top])
+	check(smoking >= 30, "fires smoke: %d" % smoking)
 
 
 ## Every cell whose middle lies under this triangle, where the triangle is higher than 0.12.

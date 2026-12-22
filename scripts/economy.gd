@@ -107,6 +107,25 @@ func in_reach(house: Dictionary, type: String) -> bool:
 	return false
 
 
+## The houses a building of this type would help from a spot (user, 2026-12-22: "when placing down a baker houses should
+## show that they are getting a buff"): [[house, what its tier gets from it]], without those that have one near already.
+## `but`: the building being moved, whose own help doesn't count.
+func would_help(type: String, isle_: int, at: Vector2i, but := {}) -> Array:
+	var out := []
+	var reach: int = world.types[type].get("reach", 0)
+	if reach == 0 or not tiers.values().any(func(t: Dictionary) -> bool: return t["needs"].get(type, {}).get("service", false)):
+		return out
+	var others: Array = world.of_type(isle_, type).filter(func(b: Dictionary) -> bool: return not is_same(b, but)).map(func(b: Dictionary) -> Vector2i: return world.hub(b))
+	for b in world.buildings:
+		if b["island"] != isle_ or not world.is_house(b["type"]):
+			continue
+		var n: Dictionary = tiers[b.get("tier", 1)]["needs"].get(type, {})
+		var h := world.hub(b)
+		if n and Tile.distance(h, at) <= reach and not others.any(func(o: Vector2i) -> bool: return Tile.distance(h, o) <= reach):
+			out.append([b, n])
+	return out
+
+
 ## Gold per minute a house pays: residents x its tier's tax, plus a flat amount of gold for each need met
 ## (a full tier-1 house: 5 x 0.4 = 2, +1 fish, +1 olives, +2 temple = 6).
 func house_tax(b: Dictionary, city := -1.0) -> float:

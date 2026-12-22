@@ -71,4 +71,4 @@ static func _kiln(b: Models.Builder) -> void:
 	var top := to + d * 0.3
 	K.block(b, Transform3D(Basis(Vector3.UP, yaw), top - Vector3(0, 0.2, 0)), Vector3(0.42, 2.26, 0.36), BRICKS, 100, K.mass(-0.2, 2.2))
 	K.block(b, Transform3D(Basis(Vector3.UP, yaw), top + Vector3(0, 2.04, 0)), Vector3(0.5, 0.1, 0.44), P.FIELD, 105, K.mass(1.5, 2.2))
-	E.steam(b, top + Vector3(0, 2.16, 0), 2, 110)
+	b.vent(top + Vector3(0, 2.14, 0), "coal")

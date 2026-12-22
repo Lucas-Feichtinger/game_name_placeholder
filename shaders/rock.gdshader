@@ -38,6 +38,7 @@ void fragment() {
 	} else if (COLOR.g < 0.16 + tuft * 0.16 && n.y < 0.8) {
 		c = mix(c, east ? vec3(0.306, 0.376, 0.263) : vec3(0.541, 0.427, 0.314), 0.42);  // earth at the foot
 	}
+	if (p.y < 0.4) c = wet_foot(c, p.y, vn(p.xz * 1.6 + 11.0), vn3(p * 5.0 + 3.0));
 	ALBEDO = lin(c) / sun_gain;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.5;

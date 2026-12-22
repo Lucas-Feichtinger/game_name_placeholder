@@ -1088,15 +1088,20 @@ func _model_of(b: Dictionary) -> Dictionary:
 		var m := Models.villa(shape, posmod(hash(b["villa"]), 2))
 		return {"mesh": m["mesh"] if is_same(b, all[0]) else null, "spot": m["spots"][place.x + place.y * 2], "middle": all}
 	var h: Vector2i = b["tiles"][0]
-	return Models.building(def["model"], b.get("tier", 1), _variant(h), b.get("rot", 0) >= Tile.TURNS, world.plot_size(b["type"]))
+	return Models.building(def["model"], b.get("tier", 1), _variant(h), mirrored(b["type"], h, b.get("rot", 0)), world.plot_size(b["type"]))
 
 
-## Which look a building gets, fixed by where it stands so neighbours differ (tier 1 houses have four).
+## Whether a building is shown turned over: as the player turned it (F), and of the houses every other one the other way.
+func mirrored(id: String, h: Vector2i, rot: int) -> bool:
+	return (rot >= Tile.TURNS) != (world.is_house(id) and Models.look_at(h)[1])
+
+
+## Which look a building gets, fixed by where it stands so neighbours differ (see Models.look_at).
 func _variant(h: Vector2i) -> int:
 	var args := OS.get_cmdline_user_args()
 	if "--variant" in args:  # debug: show one look
 		return int(args[args.find("--variant") + 1])
-	return posmod(hash(h), 4)  # random-looking but fixed, so a save loads the same looks
+	return Models.look_at(h)[0]
 
 
 ## The 3D node for a building: its model and a worker. Roads and fields are drawn by the terrain.
@@ -1127,6 +1132,13 @@ func _add_view(b: Dictionary) -> void:
 		w.position = m["spot"]
 		node.add_child(w)
 		b["worker"] = w
+	var smokes := []
+	for v: Array in m.get("vents", []):
+		var smoke := Smoke.over(v, hash(b["tiles"][0]) % 1000 + smokes.size())
+		node.add_child(smoke)
+		smokes.append(smoke)
+	if smokes:
+		node.set_meta("smokes", smokes)
 	if b["type"] == "warehouse":
 		_add_boat(b, node)
 	if b["type"] == "fishery":  # its boat rides on the sea, however high the shore
@@ -1253,7 +1265,20 @@ func _update_workers() -> void:
 			if b["type"] == "shipwright":
 				b["worker"].active = not Shipyard.orders(b).is_empty() and economy.speed(b) > 0.0
 				_show_slip(b)
+		if b.has("node") and b["node"].has_meta("smokes"):
+			for smoke: Smoke in b["node"].get_meta("smokes"):
+				smoke.burn(_fire_lit(b))
 	signs.update()
+
+
+## Whether something burns in a building: a workshop at work, even a slow one, a house somebody lives in, any other always.
+func _fire_lit(b: Dictionary) -> bool:
+	if world.is_house(b["type"]):
+		return b.get("residents", 0.0) > 0.0
+	if not world.types[b["type"]].has("produce"):
+		return true
+	var status: String = b.get("status", "")
+	return (status == "Working" or status.begins_with("Short of workers")) and economy.speed(b) > 0.0
 
 
 ## Brings a place into the middle of the picture, however high it lies.

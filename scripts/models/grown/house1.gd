@@ -9,6 +9,12 @@ extends RefCounted
 ## 3. the farmer's house: long and low, of field stone with whitewash round its door and windows, an open
 ##    stable at its end; hens in a woven pen, a hay stack. (It was a round straw hut for an hour: "looks
 ##    like a hut, not a greek farmers house", user, 2026-12-22.)
+## Four more, because a city of four "looks pretty boring" (user, 2026-12-22):
+## 4. the corner house: two wings round a yard with a well.
+## 5. the dove house: long and low, beside it a slim white tower full of pigeon holes.
+## 6. two little houses, one flat, one under straw, washing strung between them.
+## 7. the straw house: a broad gable to the street under a deep roof of straw, a wood store at its side.
+## `e` (0 to 2) changes what stands in the yard and which tree; Models.building dyes roofs, walls and doors on top.
 
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
@@ -18,14 +24,19 @@ const LEAF := [Color("3f5c34"), Color("50703c"), Color("668646"), Color("7e9c54"
 
 
 static func build(b: Models.Builder, _tier: int, variant: int, _far: int) -> void:
-	match variant % 4:
-		0: _yard_house(b)
-		1: _flat_house(b)
-		2: _tall_house(b)
-		3: _farm_house(b)
+	var e := variant / 8 % 3
+	match variant % 8:
+		0: _yard_house(b, e)
+		1: _flat_house(b, e)
+		2: _tall_house(b, e)
+		3: _farm_house(b, e)
+		4: _corner_house(b, e)
+		5: _dove_house(b, e)
+		6: _two_houses(b, e)
+		7: _straw_house(b, e)
 
 
-static func _yard_house(b: Models.Builder) -> void:
+static func _yard_house(b: Models.Builder, e: int) -> void:
 	var h := 0.98
 	var m := K.mass(-0.3, 1.3)
 	var x0 := -1.4
@@ -55,8 +66,11 @@ static func _yard_house(b: Models.Builder) -> void:
 	for x: float in [-0.28, 0.38]:
 		K.beam(b, Vector3(x, 0, 1.42), Vector3(x, 0.62, 1.42), 0.1, K.WOOD, 140, m)
 	# a domed oven, a tree in the corner
-	_oven(b, Vector3(1.0, 0, 0.78), 150)
-	Trees.into(b, "strawberry", 0, Vector3(-1.0, 0, 0.72), 1.15)
+	match e:
+		0: _oven(b, Vector3(1.0, 0, 0.78), 150)
+		1: _beds(b, Vector3(1.04, 0, 0.8), 0.5, 2, 150)
+		2: _wood_pile(b, Vector3(1.08, 0, 0.86), 150)
+	Trees.into(b, ["strawberry", "fig", "olive"][e], 0, Vector3(-1.0, 0, 0.72), [1.15, 0.98, 1.15][e])
 	b.spot = Vector3(0.05, 0, 0.75)
 
 
@@ -65,9 +79,10 @@ static func _oven(b: Models.Builder, at: Vector3, salt: int) -> void:
 	K.lump(b, at + Vector3(0, 0.12, 0), Vector3(0.27, 0.32, 0.25), K.CLAY, salt + 1, K.mass(-0.2, 0.5), 9, 3)
 	P.face(b, [at + Vector3(-0.1, 0.13, 0.265), at + Vector3(0.1, 0.13, 0.265), at + Vector3(0.08, 0.29, 0.25), at + Vector3(-0.08, 0.29, 0.25)], K.HOLE, Vector3.BACK)
 	P.face(b, [at + Vector3(-0.07, 0.135, 0.27), at + Vector3(0.07, 0.135, 0.27), at + Vector3(0.0, 0.21, 0.27)], K.GLOW[3], Vector3.BACK)
+	b.vent(at + Vector3(0, 0.44, 0), "hearth")
 
 
-static func _flat_house(b: Models.Builder) -> void:
+static func _flat_house(b: Models.Builder, e: int) -> void:
 	var m := K.mass(-0.3, 1.75)
 	var hi := 1.62
 	var lo := 0.96
@@ -94,10 +109,22 @@ static func _flat_house(b: Models.Builder) -> void:
 		P.face(b, [Vector3(xa, 0.64, 0.24), Vector3(xa + 0.152, 0.64, 0.24), Vector3(xa + 0.152, 0.84, -0.28), Vector3(xa, 0.84, -0.28)], K.RED[2] if i % 2 == 0 else P.WHITE[4], Vector3(0, 1, 0.4), PixelArt.Surf.PLASTER)
 	# on the terrace: washing on a line, a jar; the ladder up to it
 	var z := -0.82
-	for x: float in [0.12, 1.24]:
-		K.beam(b, Vector3(x, lo, z), Vector3(x, lo + 0.62, z), 0.05, K.WOOD, 95, K.mass(lo - 0.4, lo + 0.7))
-	P.rope(b, Vector3(0.12, lo + 0.58, z), Vector3(1.24, lo + 0.58, z), 0.05, 97)
-	for q: Array in [[0.22, 0.3, 0.36, P.BLUE], [0.56, 0.2, 0.28, P.WHITE], [0.82, 0.32, 0.38, P.OCHRE]]:
+	if e == 0:
+		for x: float in [0.12, 1.24]:
+			K.beam(b, Vector3(x, lo, z), Vector3(x, lo + 0.62, z), 0.05, K.WOOD, 95, K.mass(lo - 0.4, lo + 0.7))
+		P.rope(b, Vector3(0.12, lo + 0.58, z), Vector3(1.24, lo + 0.58, z), 0.05, 97)
+	elif e == 1:  # a roof of reeds on four sticks
+		for x: float in [0.08, 1.2]:
+			for zz: float in [-1.16, -0.46]:
+				K.beam(b, Vector3(x, lo, zz), Vector3(x, lo + 0.6, zz), 0.055, K.WOOD, 95, K.mass(lo - 0.4, lo + 0.7))
+		P.lean(b, -0.02, 1.32, -1.26, -0.36, lo + 0.72, lo + 0.56, 96, K.REED, 3)
+	else:  # figs drying on mats, jars
+		for x: float in [0.32, 0.86]:
+			K.block(b, Transform3D(Basis(), Vector3(x, lo + 0.02, -0.72)), Vector3(0.42, 0.04, 0.5), K.REED, 95, K.mass(lo - 0.3, lo + 0.1))
+			K.lump(b, Vector3(x, lo + 0.06, -0.72), Vector3(0.16, 0.06, 0.2), P.OCHRE, 96)
+		P.amphora(b, Vector3(1.2, lo + 0.02, -1.08), Vector3.UP, 97)
+		P.amphora(b, Vector3(0.98, lo + 0.02, -1.14), Vector3.UP, 98)
+	for q: Array in [] if e else [[0.22, 0.3, 0.36, P.BLUE], [0.56, 0.2, 0.28, P.WHITE], [0.82, 0.32, 0.38, P.OCHRE]]:
 		P.face(b, [Vector3(q[0], lo + 0.56, z + 0.03), Vector3(q[0] + q[1], lo + 0.55, z + 0.03), Vector3(q[0] + q[1], lo + 0.56 - q[2], z + 0.06), Vector3(q[0], lo + 0.56 - q[2], z + 0.06)], q[3][3], Vector3(0, 0.3, 1), PixelArt.Surf.PLASTER)
 		P.face(b, [Vector3(q[0], lo + 0.56, z + 0.02), Vector3(q[0] + q[1], lo + 0.55, z + 0.02), Vector3(q[0] + q[1], lo + 0.56 - q[2], z + 0.05), Vector3(q[0], lo + 0.56 - q[2], z + 0.05)], q[3][2], Vector3(0, 0.3, -1), PixelArt.Surf.PLASTER)
 	P.ladder(b, Vector3(1.12, 0, 0.22), Vector3(1.12, lo + 0.22, -0.26), 100, 5)
@@ -106,7 +133,7 @@ static func _flat_house(b: Models.Builder) -> void:
 	P.amphora(b, Vector3(-1.2, 0.2, 0.44), Vector3.UP, 113)
 	P.amphora(b, Vector3(-0.92, 0.2, 0.38), Vector3.UP, 118)
 	_beds(b, Vector3(1.0, 0, 1.1), 0.62, 2, 125)
-	Trees.into(b, "olive", 0, Vector3(-1.05, 0, 1.12), 1.05)
+	Trees.into(b, ["olive", "almond", "cypress"][e], 0, Vector3(-1.05, 0, 1.12), [1.05, 1.0, 1.6][e])
 	b.spot = Vector3(0.05, 0, 0.75)
 
 
@@ -129,7 +156,17 @@ static func _beds(b: Models.Builder, at: Vector3, w: float, rows: int, salt: int
 			K.lump(b, Vector3(at.x + (i - (n - 1) * 0.5) * 0.17, 0.05, z), Vector3(0.075, 0.11 + 0.04 * (r % 2), 0.075), LEAF, salt + 5 + i + r * 9, null, 5, 2)
 
 
-static func _tall_house(b: Models.Builder) -> void:
+## Split wood, stacked between two stakes.
+static func _wood_pile(b: Models.Builder, at: Vector3, salt: int) -> void:
+	for x: float in [-0.36, 0.36]:
+		K.beam(b, at + Vector3(x, 0, 0), at + Vector3(x, 0.5, 0), 0.06, K.WOOD, salt, K.mass(-0.2, 0.6))
+	for r in 3:
+		for i in 4 - r % 2:
+			var p := at + Vector3((i - (3 - r % 2) * 0.5) * 0.165, 0.07 + r * 0.13, 0)
+			K.trunk(b, p - Vector3(0, 0, 0.17), p + Vector3(0, 0, 0.17), 0.075, salt + r * 4 + i, K.mass(-0.2, 0.6), 1, 6)
+
+
+static func _tall_house(b: Models.Builder, e: int) -> void:
 	var m := K.mass(-0.3, 1.9)
 	var hi := 1.72
 	var lo := 0.92
@@ -163,16 +200,18 @@ static func _tall_house(b: Models.Builder) -> void:
 		K.beam(b, Vector3(0.22, 0.8, z), Vector3(1.42, 0.8, z), 0.07, K.WOOD, 102, m)
 	for i in 4:
 		K.beam(b, Vector3(0.38 + i * 0.29, 0.86, -0.22), Vector3(0.38 + i * 0.29, 0.86, 0.72), 0.05, K.WOOD, 104, m)
-	for q: Array in [[0.5, 0.02, 1.0], [0.9, 0.1, 0.9], [1.22, 0.42, 0.8]]:
-		K.bush(b, Vector3(q[0], 0.8, q[1]), q[2] * 0.75, "plane")
+	if e == 1:  # reeds instead of the vine
+		P.lean(b, 0.2, 1.46, -0.26, 0.76, 0.98, 0.9, 106, K.REED, 3)
+	for q: Array in [] if e == 1 else [[0.5, 0.02, 1.0], [0.9, 0.1, 0.9], [1.22, 0.42, 0.8]]:
+		K.bush(b, Vector3(q[0], 0.8, q[1]), q[2] * 0.75, ["plane", "plane", "judas"][e])
 	K.block(b, Transform3D(Basis(), Vector3(0.82, 0, 0.42)), Vector3(0.42, 0.26, 0.26), K.WOOD, 108, K.mass(-0.2, 0.4))
 	_beds(b, Vector3(0.78, 0, 1.22), 0.86, 1, 110)
 	P.pithos(b, Vector3(0.02, 0, -0.38), 0.5, 0.05, true, 125)
-	Trees.into(b, "almond", 0, Vector3(-1.12, 0, 1.12), 0.9)
+	Trees.into(b, ["almond", "strawberry", "olive"][e], 0, Vector3(-1.12, 0, 1.12), [0.9, 1.0, 1.0][e])
 	b.spot = Vector3(-0.45, 0, 0.45)
 
 
-static func _farm_house(b: Models.Builder) -> void:
+static func _farm_house(b: Models.Builder, e: int) -> void:
 	var h := 1.02
 	var m := K.mass(-0.3, 1.2)
 	var x0 := -1.4
@@ -208,6 +247,16 @@ static func _farm_house(b: Models.Builder) -> void:
 	K.beam(b, Vector3(-1.22, 0, 0.1), Vector3(-1.2, 0.86, -0.26), 0.05, K.WOOD, 76)
 	# the hay stack on its pole
 	var y := Vector3(-1.1, 0, 1.0)
+	if e:
+		Trees.into(b, ["", "fig", "poplar"][e], 0, y, [0.0, 0.84, 1.8][e])
+		if e == 1:
+			_beds(b, Vector3(0.88, 0, 0.66), 0.72, 3, 110)
+		else:
+			_wood_pile(b, Vector3(1.0, 0, 0.3), 110)
+			P.turned(b, Vector3(0.6, 0, 0.98), 1.75, func() -> void: P.cart(b, 130, true))
+		P.pithos(b, Vector3(0.28, 0, -0.06), 0.5, 0.06, false, 190)
+		b.spot = Vector3(-0.35, 0, 0.42)
+		return
 	K.cyl(b, y, y + Vector3(0, 0.42, 0), 0.36, 0.42, K.GRAIN, 110, K.mass(-0.3, 1.1), 9, null, null, 0.4)
 	K.cyl(b, y + Vector3(0, 0.42, 0), y + Vector3(0, 1.0, 0), 0.42, 0.05, K.GRAIN, 112, K.mass(-0.3, 1.1), 9, null, null, 0.4)
 	K.beam(b, y + Vector3(0, 0.9, 0), y + Vector3(0, 1.26, 0), 0.055, K.WOOD, 114)
@@ -234,3 +283,154 @@ static func _hen(b: Models.Builder, at: Vector3, yaw: float, tone: int, salt: in
 	K.lump(b, at + Vector3(0, 0.06, 0), Vector3(0.1, 0.13, 0.08), [white[tone], white[tone]], salt, null, 6, 2)
 	K.block(b, Transform3D(d, at + d * Vector3(0.08, 0.12, 0)), Vector3(0.06, 0.12, 0.05), [white[tone], white[tone]], salt + 1)
 	K.block(b, Transform3D(d, at + d * Vector3(0.09, 0.24, 0)), Vector3(0.06, 0.04, 0.03), K.RED, salt + 2)
+
+
+static func _corner_house(b: Models.Builder, e: int) -> void:
+	var m := K.mass(-0.3, 1.35)
+	var a: Array = P.room(b, -1.4, 1.35, -1.4, -0.55, 0.0, 1.0, m, 10)
+	P.gable(b, -1.4, 1.35, -1.4, -0.55, 1.0, 0.42, "x", 30)
+	var c: Array = P.room(b, -1.4, -0.5, -0.55, 1.05, 0.0, 0.94, m, 40)
+	P.gable(b, -1.4, -0.5, -0.6, 1.05, 0.94, 0.44, "z", 60)
+	P.window(b, c[0][0], 0.45, 0.44, 0.24, 0.3, true, 1)
+	P.window(b, c[2][0], 0.45, 0.46, 0.2, 0.26, true, 2)
+	P.window(b, c[2][0], 1.1, 0.46, 0.2, 0.26, true, 2)
+	P.door(b, c[3][0], 0.95, 0.34, 0.66, 70, K.WOOD)
+	P.door(b, a[0][0], 1.55, 0.36, 0.7, 75, P.BLUE)
+	P.window(b, a[0][0], 2.25, 0.46, 0.22, 0.28, true, 3)
+	for x: float in [0.6, 1.4, 2.2]:
+		P.window(b, a[1][0], x, 0.46, 0.2, 0.26, true, 3)
+	P.window(b, a[3][0], 0.42, 0.46, 0.2, 0.26, true, 4)
+	K.block(b, Transform3D(Basis(), Vector3(0.85, 1.12, -1.1)), Vector3(0.22, 0.46, 0.22), P.WHITE, 80, K.mass(0.5, 1.8))
+	# the well, or what they have instead
+	var w := Vector3(1.04, 0, 0.42)
+	if e == 1:
+		_oven(b, w, 90)
+	else:
+		K.drum(b, w, 0.29, 0.27, 0.3, P.FIELD, 90, K.HOLE, 9, K.mass(-0.2, 0.5))
+		for x: float in [-0.27, 0.27]:
+			K.beam(b, w + Vector3(x, 0, 0), w + Vector3(x, 0.78, 0), 0.06, K.WOOD, 95, m)
+		K.beam(b, w + Vector3(-0.34, 0.78, 0), w + Vector3(0.34, 0.78, 0), 0.07, K.WOOD, 96, m)
+		K.beam(b, w + Vector3(0, 0.44, 0), w + Vector3(0, 0.76, 0), 0.03, P.ROPE, 97)
+		K.drum(b, w + Vector3(0, 0.32, 0), 0.07, 0.09, 0.13, K.WOOD, 98, K.HOLE, 7)
+	P.pithos(b, Vector3(0.95, 0, -0.34), 0.5, 0.05, true, 100)
+	P.yard_wall(b, Vector3(0.35, 0, 1.42), Vector3(1.45, 0, 1.42), 0.28, 110)
+	Trees.into(b, ["fig", "strawberry", "almond"][e], 0, Vector3(1.04, 0, 1.02), [0.92, 0.95, 0.95][e])
+	b.spot = Vector3(0.18, 0, 0.62)
+
+
+static func _dove_house(b: Models.Builder, e: int) -> void:
+	var m := K.mass(-0.3, 1.25)
+	var a: Array = P.room(b, -1.4, 0.5, -1.36, -0.36, 0.0, 0.92, m, 10)
+	P.gable(b, -1.4, 0.5, -1.36, -0.36, 0.92, 0.44, "x", 30)
+	P.door(b, a[0][0], 0.95, 0.34, 0.66, 50, P.BLUE)
+	for x: float in [0.4, 1.5]:
+		P.window(b, a[0][0], x, 0.42, 0.22, 0.28, true, 1)
+		P.window(b, a[1][0], x, 0.42, 0.2, 0.28, true, 1)
+	P.window(b, a[2][0], 0.5, 0.42, 0.2, 0.28, true, 2)
+	# the tower: rows of holes with a ledge under each, tiles on top
+	var hi := 1.78
+	var t: Array = P.room(b, 0.54, 1.36, -1.3, -0.48, 0.0, hi, K.mass(-0.3, 1.9), 60)
+	P.gable(b, 0.54, 1.36, -1.3, -0.48, hi, 0.3, "x", 70, P.WHITE, K.TILE, 0.12, 3)
+	P.door(b, t[0][0], 0.41, 0.28, 0.54, 75, K.WOOD)
+	for f: Array in t:
+		for r in 3:
+			var y := 0.94 + r * 0.26
+			P.panel(b, f[0], 0.1, 0.72, y - 0.045, y, 0.05, P.BRICK[3], PixelArt.Surf.PLASTER)
+			for i in 3:
+				P.panel(b, f[0], 0.16 + i * 0.2, 0.26 + i * 0.2, y, y + 0.12, 0.015, K.HOLE)
+	for q: Array in [[Vector3(-0.9, 1.4, -0.86), 1.0], [Vector3(-0.62, 1.4, -0.86), -1.0], [Vector3(0.8, 2.12, -0.89), 1.0], [Vector3(-0.7, 0, 0.2), 1.0], [Vector3(-0.95, 0, 0.34), -1.0]]:
+		_dove(b, q[0], q[1])
+	match e:
+		0:
+			_beds(b, Vector3(0.95, 0, 0.72), 0.78, 3, 90)
+		1:  # beehives of straw on a bench
+			K.block(b, Transform3D(Basis(), Vector3(0.95, 0, 0.5)), Vector3(1.0, 0.16, 0.34), K.WOOD, 90, K.mass(-0.2, 0.3))
+			for x: float in [0.62, 0.95, 1.28]:
+				K.lump(b, Vector3(x, 0.16, 0.5), Vector3(0.15, 0.3, 0.15), K.GRAIN, 92 + int(x * 9), null, 8, 4)
+			K.bush(b, Vector3(0.7, 0, 1.12), 0.8, "judas")
+			K.bush(b, Vector3(1.2, 0, 1.08), 0.8, "judas")
+		2:
+			_wood_pile(b, Vector3(1.0, 0, 0.34), 90)
+			P.crate(b, Vector3(1.2, 0, 1.0), 0.32, 0.2, 110)
+			P.crate(b, Vector3(0.82, 0, 1.08), 0.28, -0.2, 114)
+	Trees.into(b, ["olive", "strawberry", "fig"][e], 0, Vector3(-1.05, 0, 1.0), [1.1, 1.05, 0.92][e])
+	b.spot = Vector3(-0.12, 0, 0.62)
+
+
+static func _dove(b: Models.Builder, at: Vector3, s: float) -> void:
+	K.lump(b, at + Vector3(0, 0.03, 0), Vector3(0.08, 0.08, 0.055), P.WHITE.slice(3) + P.WHITE.slice(3), 5, null, 6, 2)
+	K.block(b, Transform3D(Basis(), at + Vector3(0.07 * s, 0.08, 0)), Vector3(0.05, 0.06, 0.045), P.WHITE.slice(3) + P.WHITE.slice(3), 6)
+
+
+static func _two_houses(b: Models.Builder, e: int) -> void:
+	var m := K.mass(-0.3, 1.3)
+	var a: Array = P.room(b, -1.42, -0.2, -1.38, -0.36, 0.0, 1.04, m, 10)
+	_flat_roof(b, -1.42, -0.2, -1.38, -0.36, 1.04, 30)
+	P.door(b, a[0][0], 0.82, 0.34, 0.68, 40, P.BLUE)
+	P.window(b, a[0][0], 0.34, 0.46, 0.22, 0.28, true, 1)
+	P.window(b, a[2][0], 0.5, 0.46, 0.2, 0.28, true, 1)
+	for x: float in [0.32, 0.9]:
+		P.window(b, a[1][0], x, 0.46, 0.2, 0.28, false, 1)
+	for i in 3:
+		K.beam(b, Vector3(-1.2 + i * 0.4, 0.88, -0.44), Vector3(-1.2 + i * 0.4, 0.88, -0.24), 0.08, K.WOOD, 45 + i, m)
+	if e == 1:
+		P.pithos(b, Vector3(-1.1, 1.05, -1.0), 0.42, 0.0, true, 48)
+		P.pithos(b, Vector3(-0.74, 1.05, -1.06), 0.36, 0.0, true, 52)
+	else:
+		K.block(b, Transform3D(Basis(), Vector3(-1.1, 1.08, -1.1)), Vector3(0.24, 0.32, 0.24), P.WHITE, 48, K.mass(0.4, 1.5))
+	# the other, nearer the street, under straw
+	var c: Array = P.room(b, 0.2, 1.34, -1.0, 0.32, 0.0, 0.86, m, 60, P.OCHRE if e == 2 else P.WHITE)
+	P.gable(b, 0.2, 1.34, -1.0, 0.32, 0.86, 0.62, "z", 80, P.OCHRE if e == 2 else P.WHITE, K.THATCH, 0.17)
+	P.door(b, c[0][0], 0.57, 0.36, 0.62, 90, K.WOOD, e == 1)
+	P.panel(b, c[0][0], 0.47, 0.67, 0.98, 1.16, 0.015, K.HOLE)
+	for x: float in [0.4, 0.95]:
+		P.window(b, c[2][0], x, 0.4, 0.2, 0.26, true, 2)
+		P.window(b, c[3][0], x, 0.4, 0.2, 0.26, true, 2)
+	# washing from one to the other
+	P.rope(b, Vector3(-0.98, 0.86, -0.3), Vector3(0.2, 0.84, 0.24), 0.03, 100)
+	for q: Array in [[0.18, 0.2, 0.3, P.BLUE], [0.44, 0.16, 0.22, P.WHITE], [0.66, 0.2, 0.3, K.RED]]:
+		var p := Vector3(-0.98, 0.83, -0.27).lerp(Vector3(0.2, 0.81, 0.27), q[0])
+		var o := Vector3(-0.98, 0.83, -0.27).lerp(Vector3(0.2, 0.81, 0.27), q[0] + q[1])
+		var d := Vector3(0, -q[2], 0.02)
+		P.face(b, [p, o, o + d, p + d], q[3][3], Vector3(-0.4, 0.3, 1), PixelArt.Surf.PLASTER)
+		P.face(b, [p, o, o + d, p + d], q[3][2], Vector3(0.4, 0.3, -1), PixelArt.Surf.PLASTER)
+	if e == 2:
+		_hen(b, Vector3(-0.98, 0, 0.42), 0.6, 3, 110)
+		_hen(b, Vector3(0.9, 0, 0.9), 2.4, 1, 114)
+	else:
+		_beds(b, Vector3(0.95, 0, 1.0), 0.78, 2, 110)
+	Trees.into(b, ["strawberry", "cypress", "olive"][e], 0, Vector3(-1.1, 0, 1.06), [1.05, 1.7, 1.0][e])
+	b.spot = Vector3(-0.22, 0, 0.98)
+
+
+static func _straw_house(b: Models.Builder, e: int) -> void:
+	var m := K.mass(-0.3, 1.2)
+	var x0 := -1.12
+	var x1 := 0.62
+	var a: Array = P.room(b, x0, x1, -1.34, 0.12, 0.0, 0.8, m, 10)
+	P.gable(b, x0, x1, -1.34, 0.12, 0.8, 0.92, "z", 30, P.WHITE, K.THATCH, 0.2, 5)
+	P.door(b, a[0][0], 0.87, 0.4, 0.66, 50, P.BLUE)
+	for x: float in [0.36, 1.38]:
+		P.window(b, a[0][0], x, 0.36, 0.22, 0.26, true, 1)
+		P.window(b, a[1][0], x, 0.36, 0.2, 0.26, true, 1)
+	P.window(b, a[0][0], 0.87, 1.02, 0.2, 0.24, false, 2)
+	for x: float in [0.4, 1.05]:
+		P.window(b, a[2][0], x, 0.36, 0.2, 0.26, true, 2)
+	K.beam(b, a[0][0] * Vector3(0.0, 0.8, 0.02), a[0][0] * Vector3(1.74, 0.8, 0.02), 0.08, K.WOOD, 55, m)
+	# the store at its side
+	P.lean(b, x1 + 0.2, 1.52, -1.3, -0.2, 0.92, 0.7, 60, K.THATCH)
+	for z: float in [-1.2, -0.28]:
+		K.beam(b, Vector3(1.44, 0, z), Vector3(1.44, 0.74, z), 0.08, K.WOOD, 64, m)
+	_wood_pile(b, Vector3(1.08, 0, -0.56), 66)
+	K.block(b, Transform3D(Basis(), Vector3(-0.78, 0, 0.32)), Vector3(0.56, 0.18, 0.2), K.WOOD, 90, K.mass(-0.2, 0.4))  # a bench
+	match e:
+		0:
+			_beds(b, Vector3(0.98, 0, 0.72), 0.78, 3, 100)
+		1:
+			P.pithos(b, Vector3(0.8, 0, 0.34), 0.55, 0.05, true, 100)
+			P.pithos(b, Vector3(1.2, 0, 0.3), 0.62, 0.05, false, 106)
+			P.basket(b, Vector3(0.98, 0, 0.72), 0.15, K.GRAIN.slice(2), 112)
+		2:
+			_oven(b, Vector3(1.02, 0, 0.62), 100)
+	Trees.into(b, ["fig", "olive", "strawberry"][e], 0, Vector3(-1.06, 0, 1.04), [0.88, 1.0, 1.0][e])
+	b.spot = Vector3(-0.05, 0, 0.9)

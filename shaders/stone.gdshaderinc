@@ -163,6 +163,15 @@ vec3 vein(vec3 c, vec3 p, vec3 n, int ores, float rich, int lump) {
 	return o * mix(light, 1.0, 0.35);
 }
 
+// Stone that stands in the sea: dark and wet as far up as the swell reaches, green weed below, a pale crust of salt above.
+vec3 wet_foot(vec3 c, float y, float n1, float n2) {
+	float line = 0.22 + (n1 - 0.5) * 0.16 + 0.025 * sin(TIME * 0.9 + n1 * 5.0);
+	if (y < line - 0.10) return mix(c * vec3(0.50, 0.54, 0.56), vec3(0.212, 0.290, 0.180), n2 > 0.42 ? 0.65 : 0.15);
+	if (y < line) return c * vec3(0.62, 0.64, 0.68);
+	if (y < line + 0.07 && n2 > 0.45) return mix(c, vec3(0.86, 0.85, 0.80), 0.35);
+	return c;
+}
+
 vec3 stone_at(vec3 p, vec3 n, float tone, float big, int code, float rich, int lump) {
 	vec3 c = p.x > east_x ? karst(p, n, tone, big) : greek(p, n, tone, big, code % 4);
 	return code < 4 ? c : vein(c, p, n, code / 4, rich, lump);

@@ -15,6 +15,8 @@ const Country := preload("res://scripts/models/country.gd")
 const GrownCrops := preload("res://scripts/grown_crops.gd")
 const WildThings := preload("res://scripts/wild_things.gd")
 const East := preload("res://scripts/models/east.gd")
+const Parts := preload("res://scripts/grown_parts.gd")
+const EastParts := preload("res://scripts/grown_east.gd")
 
 
 # --- buildings ---------------------------------------------------------------
@@ -61,6 +63,85 @@ static func _turn_over(a: Variant, sizes := PackedVector2Array(), named := false
 	return a
 
 
+const SHAPES := 8
+const DRESSES := 6
+const LOOKS := SHAPES * DRESSES
+
+# What houses are painted with (user, 2026-12-22: "i still would like the randomness of the tier 1 and two houses
+# increased. a city full with them looks pretty boring"). Each list: the ramp the models use, then what it may become.
+const ROOFS := [Parts.K.TILE,
+	[Color("7a4a38"), Color("a0654a"), Color("bb7f5c"), Color("cd9670"), Color("dcac86")],   # bleached by the sun
+	[Color("4c2826"), Color("683630"), Color("80453a"), Color("965646"), Color("a96a54")],   # old and dark
+	[Color("6c4c34"), Color("8e6844"), Color("a88256"), Color("bc9868"), Color("ccac7e")],   # yellow clay
+	[Color("544238"), Color("70584a"), Color("8a6e5a"), Color("9f8468"), Color("b09a78")]]   # grey with lichen
+const WALLS := [Parts.WHITE,
+	[Color("93908c"), Color("b9b7b0"), Color("d6d5cd"), Color("e6e5dd"), Color("f0efe8")],   # fresh lime
+	[Color("9a7a4a"), Color("bf9a5e"), Color("d6b374"), Color("e2c388"), Color("ead09a")],   # yellow
+	[Color("946658"), Color("b88674"), Color("d0a08c"), Color("dcb2a0"), Color("e5c2b2")],   # rose
+	[Color("857660"), Color("a4937a"), Color("bba98d"), Color("c9b89c"), Color("d5c6ac")]]   # bare earth
+const PAINTS := [Parts.BLUE,
+	[Color("34523c"), Color("44694a"), Color("57805a"), Color("6f966c"), Color("8cac84")],   # green
+	[Color("5c2828"), Color("7a3430"), Color("96443a"), Color("aa5a4a"), Color("be7462")],   # ox blood
+	[Color("7a5626"), Color("9c7030"), Color("b88a3e"), Color("cba052"), Color("dab56c")],   # saffron
+	[Color("28545a"), Color("346c70"), Color("458484"), Color("5e9c98"), Color("7eb4ac")]]   # sea green
+const CLOTHS := [[Color("7c2a30"), Color("b23c34"), Color("d0604a")], [Color("2c4766"), Color("477098"), Color("7a9fbd")],
+	[Color("8a5a22"), Color("c08a34"), Color("dcae58")], [Color("34523c"), Color("57805a"), Color("8cac84")], [Color("4e3058"), Color("7a4c82"), Color("a478a6")]]
+const UPPERS := [Parts.OCHRE, [Color("8e9084"), Color("a9ab9a"), Color("bec0ac"), Color("cccdb9"), Color("d8d9c8")],
+	[Color("94584c"), Color("b27464"), Color("c68a78"), Color("d29c8a"), Color("dcb09f")], [Color("9a7a4a"), Color("bf9a5e"), Color("d6b374"), Color("e2c388"), Color("ead09a")]]
+const STRAWS := [Parts.K.THATCH, [Color("544a38"), Color("70644a"), Color("8a7c5c"), Color("a0926c"), Color("b2a680")], [Color("6e5630"), Color("907244"), Color("ae8e54"), Color("c6a868"), Color("d8be80")]]
+const EAST_ROOFS := [EastParts.JADE, [Color("2a3a48"), Color("3a5062"), Color("4e687c"), Color("658296"), Color("849eb0")],
+	[Color("6a4420"), Color("8e6028"), Color("ae7c34"), Color("c69646"), Color("d8b062")], [Color("3a3432"), Color("524a46"), Color("6a605a"), Color("80766e"), Color("988e84")]]
+const EAST_STRAWS := [EastParts.STRAW, [Color("6a5430"), Color("8a7040"), Color("a8884c"), Color("c4a45c"), Color("d8bc74")],
+	[Color("4a3e30"), Color("64543e"), Color("7c6a4e"), Color("927e60"), Color("a69274")], [Color("4e5638"), Color("687046"), Color("828a56"), Color("9ca26a"), Color("b2b684")]]
+
+
+## Which colours become which others, for one dress of a house. Dress 0 is what the model has by itself.
+static func _dyes(model: String, shape: int, dress: int) -> Dictionary:
+	var out := {}
+	var swap := func(from: Array, to: Array) -> void:
+		for i in from.size():
+			out[(from[i] as Color).to_rgba32() >> 8] = to[i]
+	if model == "jadehouse":
+		swap.call(EAST_ROOFS[0], EAST_ROOFS[[0, 1, 0, 2, 0, 3][(dress + shape) % 6]])
+		swap.call(EAST_STRAWS[0], EAST_STRAWS[(dress + shape) % EAST_STRAWS.size()])
+		swap.call(EastParts.LIME, WALLS[[1, 2, 0, 4, 3][(dress * 2 + shape) % 5]])
+		return out
+	swap.call(ROOFS[0], ROOFS[([0, 1, 2, 3, 4, 1][dress] + shape) % ROOFS.size()])
+	swap.call(WALLS[0], WALLS[([0, 2, 4, 1, 3, 3][dress] + shape) % WALLS.size()])
+	swap.call(PAINTS[0], PAINTS[([0, 3, 1, 4, 2, 2][dress] + shape) % PAINTS.size()])
+	swap.call(CLOTHS[0], CLOTHS[(dress * 4 + shape) % CLOTHS.size()])
+	swap.call(UPPERS[0], UPPERS[(dress + shape * 3) % UPPERS.size()])
+	swap.call(STRAWS[0], STRAWS[(dress + shape) % STRAWS.size()])
+	return out
+
+
+## The same mesh in other colours; the trees beside it stay as they are.
+static func _dyed(src: ArrayMesh, dyes: Dictionary) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for k in src.get_surface_count():
+		var arrays := src.surface_get_arrays(k)
+		if k == 0:
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for i in colors.size():
+				var to: Variant = dyes.get(colors[i].to_rgba32() >> 8)
+				if to != null:
+					colors[i] = Color(to, colors[i].a)
+			arrays[Mesh.ARRAY_COLOR] = colors
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], src.get_meta("lods", {}).get(k, {}))
+		mesh.surface_set_material(k, src.surface_get_material(k))
+	mesh.set_meta("lods", src.get_meta("lods", {}))
+	return mesh
+
+
+## Which look the house on a tile gets, [variant, whether it is turned over]: random-looking but always the same there, so
+## a save loads the same town. Not the shape its neighbour to the left or behind would have.
+static func look_at(h: Vector2i) -> Array:
+	var shape := posmod(hash(h), SHAPES)
+	if shape % 4 in [posmod(hash(h - Vector2i(2, 0)), 4), posmod(hash(h - Vector2i(0, 2)), 4)]:  # % 4: the Jade isles have four
+		shape = (shape + 1 + posmod(hash(h * 7 + Vector2i(3, 5)), 3)) % SHAPES
+	return [shape + SHAPES * posmod(hash(h * 3 + Vector2i(11, 2)), DRESSES), posmod(hash(h * 5 + Vector2i(1, 17)), 2) == 1]
+
+
 ## A villa of tier 3 houses joined together, standing round the middle of its houses. shape: which of its 2x2 places are
 ## taken (World.villa_shape); look: 0 or 1, its mirror image. "spots": where the people of each place are.
 static func villa(shape: int, look: int) -> Dictionary:
@@ -85,21 +166,37 @@ static func villa(shape: int, look: int) -> Dictionary:
 	return _cache[key]
 
 
-## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3}.
-## variant: which of its looks a house has (tiers 1, 2 and the Jade isles); every other model has one, and is made and kept once whatever is asked for.
+## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3,
+## "vents": where smoke rises (Smoke)}.
+## variant: which of its looks a house has (tiers 1, 2 and the Jade isles), 0 to LOOKS - 1: the shape is variant % SHAPES,
+## the rest says how it is dressed (yard, tree, colours; 0 plain). Every other model has one, and is made and kept once whatever is asked for.
 ## mirrored: left and right swapped (buildings placed with F).
 ## plot: the footprint's size on the ground (World.plot_size). Models laid out for the old hex plots are squeezed
 ## to fit it: each axis only as much as it needs, then shifted inside.
 static func building(model: String, tier := 1, variant := 0, mirrored := false, plot := Vector2.ZERO) -> Dictionary:
-	if model != "jadehouse" and (model != "house" or tier > 2):
+	if model == "jadehouse" and tier < 13:
+		variant = variant % 4 + variant / SHAPES * SHAPES  # four shapes there
+	elif model != "house" or tier > 2:
 		variant = 0
+	else:
+		variant = variant % LOOKS
 	if mirrored:
 		var mk := "%s%d_%d_m%s" % [model, tier, variant, plot]
 		if not _cache.has(mk):
 			var m: Dictionary = building(model, tier, variant, false, plot)
-			_cache[mk] = {"mesh": _mirror(m["mesh"]), "spot": m["spot"] * Vector3(-1, 1, 1)}
+			_cache[mk] = {"mesh": _mirror(m["mesh"]), "spot": m["spot"] * Vector3(-1, 1, 1),
+				"vents": m["vents"].map(func(v: Array) -> Array: return [v[0] * Vector3(-1, 1, 1), v[1]])}
 		return _cache[mk]
 	var key := "%s%d_%d%s" % [model, tier, variant, plot]
+	var dress := variant / SHAPES
+	if dress and not _cache.has(key):  # the plain one of the same yard, in other colours; Greek yards come in three kinds
+		var bare := variant % SHAPES + (dress % 3 * SHAPES if model == "house" else 0)
+		var from := "%s%d_%d%s_bare" % [model, tier, bare, plot]
+		if not _cache.has(from):
+			var made := Builder.new()
+			load("res://scripts/models/grown/%s.gd" % ("house%d" % tier if model == "house" else model)).build(made, tier, bare, 0)
+			_cache[from] = {"mesh": made.commit(), "spot": made.spot, "vents": made.vents}
+		_cache[key] = {"mesh": _dyed(_cache[from]["mesh"], _dyes(model, variant % SHAPES, dress)), "spot": _cache[from]["spot"], "vents": _cache[from]["vents"]}
 	if not _cache.has(key):
 		var b := Builder.new()
 		var grown := "res://scripts/models/grown/%s.gd" % ("house%d" % mini(tier, 3) if model == "house" else model)  # the new models, one file each (tasks/modelling)
@@ -140,7 +237,7 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 		if plot != Vector2.ZERO and not new:  # new models fit their plot by themselves
 			b.fit(plot - Vector2(0.1, 0.1))
 		var mesh := b.commit()
-		_cache[key] = {"mesh": mesh, "spot": b.spot}
+		_cache[key] = {"mesh": mesh, "spot": b.spot, "vents": b.vents}
 	return _cache[key]
 
 

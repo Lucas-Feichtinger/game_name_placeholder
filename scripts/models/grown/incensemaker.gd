@@ -24,7 +24,7 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.cane(b, at + Vector3(0, 1.26, 0), at + Vector3(0.34, 1.26, 0.06), 0.045, E.DRY, 163, 1)
 	for k in 3:
 		K.cyl(b, at + Vector3(0.3, 0.84 + k * 0.11, 0.06), at + Vector3(0.3, 0.9 + k * 0.11, 0.06), 0.21 - k * 0.06, 0.2 - k * 0.06, YELLOW, 165 + k, null, 9, YELLOW[1], YELLOW[3])
-	E.steam(b, at + Vector3(0.32, 1.38, 0.04), 2, 170)
+	b.vent(at + Vector3(0.32, 1.3, 0.04), "hearth")
 	b.spot = Vector3(-0.42, 0, 0.42)
 
 

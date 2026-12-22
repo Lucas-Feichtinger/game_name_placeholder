@@ -140,7 +140,11 @@ class Builder:
 	var uvs := PackedVector2Array()
 	var sizes := PackedVector2Array()  # UV2: card size, zero for solid faces
 	var spot := Vector3(1.2, 0, 1.2)  # where the worker stands
+	var vents := []  # where smoke or steam rises: [place, kind] (Smoke.KINDS)
 	var green: Builder  # the trees in the yard (Trees.into): they have their own material
+
+	func vent(at: Vector3, kind := "wood") -> void:
+		vents.append([at, kind])
 
 	func add(mesh: PrimitiveMesh, xf: Transform3D, c: Color, surf := -1) -> void:
 		_add_arrays(Models._arrays_for(mesh), xf, c, surf)
@@ -265,6 +269,8 @@ class Builder:
 				var n := b.normals[i]
 				b.normals[i] = Vector3(n.x / k.x, n.y, n.z / k.y).normalized()
 		spot = Vector3(spot.x * k.x + shift.x, spot.y, spot.z * k.y + shift.y)
+		for v: Array in vents:
+			v[0] = Vector3(v[0].x * k.x + shift.x, v[0].y, v[0].z * k.y + shift.y)
 
 	func commit(later := LATER) -> ArrayMesh:
 		if verts.is_empty() and green:  # nothing but trees

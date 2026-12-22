@@ -120,12 +120,11 @@ static func _dyeworks(b: Builder) -> void:
 		b.cyl(0.21, 0.01, p + Vector3(0, 0.07, 0), dyes[i], -1.0, 12, S.PLAIN)
 		_fb(b, Transform3D(), Vector3(0.22, 0.16, 0.04), p + Vector3(0, -0.32, 0.31), Color("2a1a14"))  # the stoke hole
 		_fb(b, Transform3D(), Vector3(0.14, 0.07, 0.02), p + Vector3(0, -0.37, 0.33), Color("e8742a"))
-		for k in 2:
-			b.ball(0.07 + k * 0.03, p + Vector3(0.03 * k, 0.2 + k * 0.17, -0.02 * k), Color(0.86, 0.85, 0.82).lightened(k * 0.04), 0.8, 6, S.PLAIN)
+		b.vent(p + Vector3(0, 0.12, 0), "steam")
 	var ch := bench + Vector3(-1.2, 0, -0.05)
 	_block(b, Transform3D(Basis(), ch), 0.32, 0.32, 1.65, 53, Color("cdb894"))
 	_fb(b, Transform3D(), Vector3(0.4, 0.06, 0.4), ch + Vector3(0, 1.66, 0), Color("b9ae98"))
-	b.ball(0.11, ch + Vector3(0.05, 1.85, 0), Color(0.78, 0.77, 0.74), 0.8, 6, S.PLAIN)
+	b.vent(ch + Vector3(0, 1.72, 0))
 	var s := Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(1.1, 0, -0.9))  # the dye store, its walls stained
 	_cottage(b, s, 1.15, 0.72, 0.78, 0.36, 55, MUD, Color("3a4a8a"), true, 0.25, [])
 	for i in 4:
@@ -239,7 +238,7 @@ static func _smithy(b: Builder) -> void:
 	var ch := f * Vector3(0.6, 0, -0.25)
 	_block(b, Transform3D(Basis(), ch), 0.34, 0.34, 1.85, 93, Color("c8b48c"))
 	_fb(b, Transform3D(), Vector3(0.42, 0.06, 0.42), ch + Vector3(0, 1.86, 0), Color("a89f8c"))
-	b.ball(0.12, ch + Vector3(0.05, 2.02, 0), Color(0.62, 0.6, 0.58), 0.8, 6, S.PLAIN)
+	b.vent(ch + Vector3(0, 1.92, 0), "coal")
 	var g := Transform3D(Basis(), Vector3(0.75, 0, -1.0))
 	_lean_to(b, g, 1.35, 0.95, 0.85, 95, Color("d6c6a4"))
 	var hearth := g * Vector3(-0.15, 0, -0.1)

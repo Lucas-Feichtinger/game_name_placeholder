@@ -57,7 +57,7 @@ static func _kettle(b: Models.Builder) -> void:
 	K.cyl(b, c + Vector3(0, 0.3, 0), c + Vector3(0, 0.4, 0), 0.34, 0.42, K.METAL, 151, K.mass(0.0, 0.5), 9, null, SALT[2])
 	P.panel(b, Transform3D(Basis(), c + Vector3(-0.12, 0, 0.375)), 0.0, 0.24, 0.02, 0.2, 0.02, K.GLOW[2])
 	K.lump(b, c + Vector3(0, 0, 0.42), Vector3(0.14, 0.05, 0.08), K.GLOW, 152, null, 6, 1)
-	E.steam(b, c + Vector3(0, 0.44, 0), 2, 153)
+	b.vent(c + Vector3(0, 0.44, 0), "steam")
 	T.logs(b, Vector3(-1.28, 0, 1.12), 3, 2, 160)
 	P.panel(b, Transform3D(Basis(Vector3.UP, 0.25), c + Vector3(-0.5, 0, -0.48)), 0.0, 0.9, 0.0, 0.72, 0.0, K.REED[2])
 	P.panel(b, Transform3D(Basis(Vector3.UP, 0.25 + PI), c + Vector3(0.37, 0, -0.71)), 0.0, 0.9, 0.0, 0.72, 0.0, K.REED[1])

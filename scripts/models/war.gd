@@ -130,8 +130,7 @@ static func _armoury(b: Builder) -> void:
 	b.box(Vector3(0.42, 0.05, 0.3), hearth + Vector3(0, 0.35, 0), Color("e8702a"), 0.12, S.PLAIN)  # the coals
 	b.ball(0.08, hearth + Vector3(0.05, 0.42, 0.02), Color("f6b04a"), 0.7, 6, S.PLAIN)
 	b.box(Vector3(0.22, 1.4, 0.22), hearth + Vector3(-0.15, 0.3, -0.18), HONEY.darkened(0.05), 0.12, S.STONE)  # the chimney
-	for i in 3:
-		b.ball(0.07 + i * 0.04, hearth + Vector3(-0.12 + i * 0.05, 1.85 + i * 0.2, -0.2), Color(0.55, 0.53, 0.52).lightened(i * 0.12), 0.8, 6, S.PLAIN)
+	b.vent(hearth + Vector3(-0.15, 1.72, -0.18), "coal")
 	b.ball(0.13, f * Vector3(-0.85, 0.22, -0.1), Color("7a5232"), 0.6, 8, S.PLAIN)  # the bellows, leather bags
 	b.ball(0.13, f * Vector3(-0.85, 0.22, 0.15), Color("6a4628"), 0.6, 8, S.PLAIN)
 	var anvil := f * Vector3(0.35, 0, 0.35)

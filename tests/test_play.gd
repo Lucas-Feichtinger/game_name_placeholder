@@ -90,6 +90,7 @@ func _run() -> void:
 	_grove()
 	_ledger()
 	_paused()
+	_smoke()
 	await _panels()
 	await _ships()
 	_clocks()
@@ -605,6 +606,23 @@ func _under_way(ship: Ship, other: Ship, quays: Array) -> void:
 
 
 # --- saves -----------------------------------------------------------------------
+
+## Smoke rises while a fire has work: not from an empty house, nor from a kiln that waits for its clay.
+func _smoke() -> void:
+	var b := debug._place_near("potter", Tile.from_plane(w.islands[0]["center"])) as Dictionary
+	check(not b.is_empty() and b["node"].has_meta("smokes"), "the potter's kiln has smoke")
+	var smoke: Smoke = b["node"].get_meta("smokes")[0]
+	b["status"] = "Waiting for clay"
+	g._update_workers()
+	check(not smoke.burning, "none while it waits for clay")
+	b["status"] = "Working"
+	check(g._fire_lit(b) == (e.speed(b) > 0.0), "but at work it smokes")
+	var house := debug._place_near("house", Tile.from_plane(w.islands[0]["center"])) as Dictionary
+	house["residents"] = 0.0
+	check(not g._fire_lit(house), "an empty house has a cold hearth")
+	house["residents"] = 2.0
+	check(g._fire_lit(house), "one with people in it a warm one")
+
 
 func _clocks() -> void:
 	g.played = 4000.0

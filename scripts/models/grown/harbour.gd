@@ -30,6 +30,8 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	_pier(b)
 	for i in b.verts.size():
 		b.verts[i] += CORNER
+	for v: Array in b.vents:
+		v[0] += CORNER
 	Trees.into(b, "cypress", 0, Vector3(0.2, 0, 0.3) + CORNER, 2.1)
 	b.spot = Vector3(2.95, 0, 3.3) + CORNER  # beside the load coming down
 
@@ -155,6 +157,7 @@ static func _house(b: Models.Builder, x0: float, x1: float, z0: float, z1: float
 	for h: Array in [[a, r0], [g, r0], [c, r1], [e, r1]]:
 		K.beam(b, h[0], h[1], 0.08, K.TILE, 301, rm)
 	K.block(b, Transform3D(Basis(), Vector3(x0 + 0.75, ridge - 0.35, zm - 0.25)), Vector3(0.24, 0.6, 0.24), P.BRICK, 305)  # the chimney
+	b.vent(Vector3(x0 + 0.75, ridge + 0.26, zm - 0.25), "hearth")
 	_hoist(b, front, w * 0.5, floor1, eave)
 
 

@@ -41,6 +41,7 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	for i in 4:
 		var q := [Vector3(-0.25, 2.44, 0.25), Vector3(0.25, 2.44, 0.25), Vector3(0.25, 2.44, -0.25), Vector3(-0.25, 2.44, -0.25)]
 		P.slope(b, c + q[i], c + q[(i + 1) % 4], c + Vector3(0, 2.68, 0), c + Vector3(0, 2.68, 0), 2, K.mass(2.2, 2.8), 85 + i * 5)
+	b.vent(c + Vector3(0, 2.62, 0))
 	# the oven under its shingle roof
 	P.lean(b, -1.52, -0.34, -1.02, 0.12, 1.36, 1.02, 110, K.BARK, 5)
 	for x: float in [-1.44, -0.5]:

@@ -24,7 +24,7 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		E.post(b, c + Vector3(cos(a) * 0.82, 0.08, sin(a) * 0.76), 0.92, 9 + i, 0.09)
 	E.roof(b, c + Vector3(0, 1.02, 0), Vector2(1.08, 0.98), Vector2(0.2, 0.18), 0.6, 1.45, 0.18, 0.07, E.JADE, Surf.TILES, 20, 4, 3)
 	E._hips(b, c + Vector3(0, 1.02, 0), Vector2(1.08, 0.98), Vector2(0.2, 0.18), 0.6, 0.18, 24)
-	E.steam(b, c + Vector3(0, 2.04, 0), 2, 60)
+	b.vent(c + Vector3(0, 1.98, 0), "coal")
 	for i in 6:  # moulds laid out to cool, the metal still red in the last two
 		var a := 2.35 + i * 0.36
 		var r := 1.36 if i % 2 else 1.02

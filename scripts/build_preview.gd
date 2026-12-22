@@ -13,13 +13,18 @@ const FREE_LINE := Color(1.0, 1.0, 1.0, 0.22)       # open ground
 const TAKEN_LINE := Color(0.75, 0.25, 0.15, 0.75)   # a building stands here
 const ROAD_LINE := Color(0.95, 0.75, 0.35, 0.6)     # a road
 const BLOCKED_LINE := Color(0.15, 0.15, 0.2, 0.5)   # water, rock or river: never buildable
+const HELP_COLOR := Color(0.45, 1.0, 0.4, 0.5)     # the houses a bakery, temple or the like in hand would help
 const CLAIM_COLOR := Color(0.95, 0.8, 0.35, 0.28)  # shade over the forest or fields a producer works itself
+
+const HoverCard := preload("res://scripts/hover_card.gd")
 
 var game: Node  # main.gd
 var world: World
 var economy: Economy
 var sea: Sea
 var why_not := ""  # why what is in hand can't be put where the mouse is, or "" if it can
+var helps := []       # the houses that what is in hand would help from here, [house, need] (Economy.would_help); signs.gd puts what they get over them
+var help_said := ""   # ... in words
 var plan_sum := ""  # the block of houses being dragged out: how many will be built and for how much
 var overlay := MeshInstance3D.new()
 var reach := MeshInstance3D.new()  # under it: the ground of the farms round the mouse, or of the selected building
@@ -55,6 +60,8 @@ func refresh() -> void:
 	var tool: String = game.tool
 	game.origin = hover
 	why_not = ""
+	helps = []
+	help_said = ""
 	if (world.types.get(tool, {}).get("requires") == "rock" or world.types.get(tool, {}).has("water")) and world.terrain.has(hover):
 		var s := world.snap(tool, hover, game.rot >= Tile.TURNS)
 		if s:
@@ -149,6 +156,11 @@ func refresh() -> void:
 					_fill(im, h, AREA_COLOR)
 				for h in world.claim({"type": tool, "tiles": tiles}):  # what it would get, after older neighbours
 					_fill(im, h, CLAIM_COLOR)
+			helps = economy.would_help(tool, world.island.get(tiles[0], -1), world.hub({"tiles": tiles}), game.moving)
+			for p: Array in helps:
+				for h: Vector2i in p[0]["tiles"]:
+					_fill(im, h, HELP_COLOR)
+			help_said = _help_text(tool)
 			if game.moving:
 				for h: Vector2i in game.moving["tiles"]:  # where it stands now
 					_fill(im, h, SELECT_COLOR)
@@ -163,6 +175,18 @@ func refresh() -> void:
 	if not drew:
 		_fill(im, Vector2i.ZERO, Color(0, 0, 0, 0))  # a surface can't be empty
 	im.surface_end()
+
+
+## "5 houses get +1 person, +1 gold", or that none here would.
+func _help_text(tool: String) -> String:
+	if not economy.tiers.values().any(func(t: Dictionary) -> bool: return t["needs"].get(tool, {}).get("service", false)):
+		return ""
+	if helps.is_empty():
+		return "No house in reach gets anything new from it"
+	var gets := {}
+	for p: Array in helps:
+		gets[HoverCard.gives(p[1])] = true
+	return "%d house%s %s" % [helps.size(), " gets" if helps.size() == 1 else "s get", gets.keys()[0] if gets.size() == 1 and gets.keys()[0] else "a bonus from here"]
 
 
 ## ["6 houses, 12 wood", "2 don't fit  ·  Not enough wood for 3 more"]: what will be built, and what keeps the rest.
@@ -309,7 +333,7 @@ func _ghost(id: String, tiles: Array[Vector2i]) -> void:
 	if not def.has("model"):
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = Models.building(def["model"], def.get("tier", 1), game._variant(tiles[0]), game.rot >= Tile.TURNS, world.plot_size(game.tool))["mesh"]
+	mi.mesh = Models.building(def["model"], def.get("tier", 1), game._variant(tiles[0]), game.mirrored(id, tiles[0], game.rot), world.plot_size(game.tool))["mesh"]
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true

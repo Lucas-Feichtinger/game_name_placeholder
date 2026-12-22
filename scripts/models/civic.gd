@@ -7,8 +7,7 @@ static func _furnace(b: Builder, roof: Color) -> void:
 	_gable(b, Vector3(3.0, 0.6, 1.6), Vector3(-0.2, 1.2, -0.3), roof, 0.12)
 	_walls(b, Vector3(0.45, 2.2, 0.45), Vector3(1.0, 0, -0.6), HONEY)  # the chimney, soot-blackened at the top
 	b.box(Vector3(0.47, 0.35, 0.47), Vector3(1.0, 1.9, -0.6), Color("3a3430"), 0.0, S.PLAIN)
-	for i in 3:
-		b.ball(0.12 + i * 0.05, Vector3(1.05 + i * 0.1, 2.35 + i * 0.25, -0.6 - i * 0.05), Color(0.78, 0.77, 0.74).lightened(i * 0.05), 0.8, 6, S.PLAIN)
+	b.vent(Vector3(1.0, 2.26, -0.6), "coal")
 	b.box(Vector3(0.6, 0.7, 0.05), Vector3(-0.2, 0, 0.51), INTERIOR, 0.0, S.PLAIN)
 	b.box(Vector3(0.5, 0.35, 0.06), Vector3(-0.2, 0, 0.52), Color("d9682a"), 0.0, S.PLAIN)  # the glow of the furnace mouth
 	b.slab(Vector3(0.8, 0.1, 0.16), Transform3D(Basis(), Vector3(-0.2, 0.75, 0.52)), WOOD_DARK, S.PLAIN)  # lintel

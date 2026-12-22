@@ -125,8 +125,7 @@ static func _charcoal(b: Builder) -> void:
 		_rock(b, Transform3D(), m + Vector3(cos(a) * 0.5, 0.12 + _r(i, 305) * 0.16, sin(a) * 0.5), Vector3(0.16, 0.06, 0.13), Color("5a5a34").lightened(_r(i, 306) * 0.15), 305 + i)
 	for k in 2:
 		var v := m + Vector3(-0.1 + k * 0.3, 0.38 - k * 0.05, 0.1 - k * 0.15)
-		for i in 3:
-			b.ball(0.06 + i * 0.035, v + Vector3(0.04 * i, 0.06 + i * 0.2, -0.03 * i), Color(0.8, 0.79, 0.76).lightened(i * 0.04), 0.8, 6, S.PLAIN)
+		b.vent(v)
 	var o := Vector3(0.65, 0, 0.55)  # the opened mound: a black heap, the charcoal raked into rows
 	b.ball(0.38, o, Color("26221e"), 0.45, 10, S.PLAIN)
 	for i in 6:
@@ -159,7 +158,7 @@ static func _murexhut(b: Builder) -> void:
 	_fb(b, Transform3D(), Vector3(0.2, 0.12, 0.04), v + Vector3(0, 0.1, 0.31), Color("e8742a"))
 	b.cyl(0.25, 0.12, v + Vector3(0, 0.32, 0), Color("7a7e80"), 0.26, 12, S.PLAIN)
 	b.cyl(0.22, 0.01, v + Vector3(0, 0.43, 0), Color("5a1a48"), -1.0, 12, S.PLAIN)
-	b.ball(0.08, v + Vector3(0.05, 0.6, 0), Color(0.86, 0.85, 0.82), 0.8, 6, S.PLAIN)
+	b.vent(v + Vector3(0, 0.48, 0), "steam")
 	for x in [-0.45, 0.45]:
 		for z in [-0.4, 0.4]:
 			_fb(b, Transform3D(), Vector3(0.04, 0.95, 0.04), v + Vector3(x, 0.475, z), WOOD)

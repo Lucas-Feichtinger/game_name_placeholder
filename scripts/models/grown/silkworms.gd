@@ -46,7 +46,7 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.cyl(b, c, c + Vector3(0, 0.28, 0), 0.32, 0.28, E.PLINTH, 180, null, 8)
 	K.cyl(b, c + Vector3(0, 0.28, 0), c + Vector3(0, 0.44, 0), 0.24, 0.31, K.METAL, 181, null, 8, null, COCOON[2])
 	P.panel(b, Transform3D(Basis(), c + Vector3(-0.1, 0, 0.3)), 0.0, 0.2, 0.03, 0.18, 0.02, K.GLOW[3])
-	E.steam(b, c + Vector3(0, 0.5, 0), 2, 182)
+	b.vent(c + Vector3(0, 0.46, 0), "steam")
 	for z: float in [1.0, 1.36]:
 		K.beam(b, Vector3(0.92, 0, z), Vector3(0.92, 0.46, z), 0.07, E.LACQUER, 190)
 	K.cyl(b, Vector3(0.92, 0.44, 1.02), Vector3(0.92, 0.44, 1.34), 0.24, 0.24, COCOON, 191, null, 6, E.LACQUER[2], E.LACQUER[3])

@@ -213,6 +213,7 @@ func _apply() -> void:
 	cam.global_transform = Transform3D(basis, pos)
 	_rect.position = Vector2(-1.0 - fx, -1.0 + fy) * _px_logical
 	_outline.set_shader_parameter("px_world", ws)
+	Smoke.material().set_shader_parameter("px_world", ws)
 	for m: ShaderMaterial in [Models.Trees.material(), TerrainChunk._low_material(), TerrainChunk._low_material(true), Models.WildThings.low_material()]:
 		m.set_shader_parameter("px_world", ws)
 		if m != Models.Trees.material():

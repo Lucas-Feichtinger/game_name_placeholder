@@ -446,6 +446,8 @@ func update_info() -> void:
 	elif tool != "" and game.preview.why_not:
 		line = game.preview.why_not
 		bad = true
+	elif tool != "":
+		line = game.preview.help_said  # what a bakery or temple would do for the houses here
 	_hint_line.text = line
 	_hint_line.visible = line != ""
 	_hint_line.add_theme_color_override("font_color", UiTheme.BAD_INK if bad else UiTheme.SOFT)
