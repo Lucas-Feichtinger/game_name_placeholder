@@ -2,7 +2,7 @@ extends Node3D
 ## The game scene: a 3D view of the simulation (World, Economy, ships), input, and the HUD.
 ## Everything visual is rebuilt from the simulation data, so the view can be swapped without touching the rules.
 
-const MAP_COLS := 502  # Greek islands, the Deep, then the Jade isles (square tiles of 1.6: the same 803 x 216 sea)
+const MAP_COLS := 502  # the fixed map the game opens on: Greek islands, then the Jade isles (square tiles of 1.6)
 const MAP_ROWS := 135
 const GrownHarbour := preload("res://scripts/models/grown/harbour.gd")
 const GrownFishery := preload("res://scripts/models/grown/fishery.gd")
@@ -11,13 +11,13 @@ const CHUNK := 32
 const GOODS := ["wood", "poros", "tools", "diagrammata", "fish", "olives", "grain", "flour", "bread", "grapes", "wine", "oil",
 	"flax", "linen", "chitons", "sails", "hides", "parchment", "limestone", "charcoal", "copper_ore", "copper",
 	"marble", "statues", "clay", "pottery", "wool", "murex", "purple", "tin", "bronze", "armour", "bows",
-	"bamboo", "rice", "salt", "leaves", "cocoons", "silk", "herbs", "incense", "ceramics", "lacquer", "lacquerware", "jade_stone", "jade"]
+	"bamboo", "poles", "loam", "rammed_earth", "rice", "salt", "leaves", "cocoons", "silk", "herbs", "incense", "ceramics", "lacquer", "lacquerware", "jade_stone", "jade", "mirrors", "pearls"]
 
 var world := World.new()
 var economy: Economy
 var logistics: Logistics
 var sea: Sea
-var deep: Deep
+var fights: SeaFights
 var shipyard: Shipyard
 var army: Army
 var fleet := Fleet.new()           # ships, their orders and the colonies
@@ -55,6 +55,9 @@ var _fresh := {}       # the game as it began, to start over from
 var thumbs := {}  # building id -> Texture2D for the build bar and the cards
 
 var rig := CameraRig.new()
+var supply := preload("res://scripts/supply.gd").new(self)  # what the islands run out of, and could ship each other
+var lanes := preload("res://scripts/lanes.gd").new()  # the trade routes on the sea, from far out
+var isle_names := preload("res://scripts/isle_names.gd").new()  # from farther out still
 var signs := preload("res://scripts/signs.gd").new()  # over the buildings: problems, houses ready to move up, what is made
 var sun := DirectionalLight3D.new()
 var building_root := Node3D.new()
@@ -74,20 +77,33 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	world.load_types()
-	world.generate(MAP_SEED, MAP_COLS, MAP_ROWS)
+	var next := World.next  # what New game or Load asked for before this scene was made again
+	World.next = {}
+	var args := OS.get_cmdline_user_args()
+	if "--map" in args and next.is_empty():  # debug: a made map, as seed,size,island size,fertile,variety,shape
+		var of := args[args.find("--map") + 1].split_floats(",")
+		next = {"map": World.map_of({"seed": of[0], "size": of[1], "island_size": of[2], "fertile": of[3], "variety": of[4], "shape": of[5] if of.size() > 5 else 0.0})}
+	var cover: CanvasLayer = null
+	if next and DisplayServer.get_name() != "headless":
+		cover = _cover()
+		for f in 3:
+			await get_tree().process_frame
+	if next.get("map", {}):
+		world.make_map(next["map"])
+	else:
+		world.generate(MAP_SEED, MAP_COLS, MAP_ROWS)
 	world.changed.connect(_on_changed)
 	economy = Economy.new(world)
 	economy.house_upgraded.connect(_on_upgraded)
 	logistics = Logistics.new(world, economy)
 	logistics.carrier_moved.connect(_on_carrier)
 	sea = Sea.new(world)
-	deep = Deep.new(world, sea, economy, fleet.ships)
-	deep.spawned.connect(fleet._dress)
-	deep.removed.connect(fleet._on_ship_removed)
-	deep.news.connect(func(text: String) -> void:
+	fights = SeaFights.new(sea, economy, fleet.ships)
+	fights.removed.connect(fleet._on_ship_removed)
+	fights.news.connect(func(text: String) -> void:
 		message = text
 		hud.update_info())
-	deep.resume = fleet._sail
+	fights.resume = fleet._sail
 	shipyard = Shipyard.new(world, economy, sea)
 	shipyard.launch = fleet._launch
 	shipyard.news.connect(func(text: String) -> void:
@@ -128,7 +144,7 @@ func _ready() -> void:
 			ch.world = world
 			chunks[key] = ch
 		chunks[key].tiles.append(h)
-	Wild.prepare(MAP_SEED)
+	Wild.prepare(world.map_seed)
 	var blocks := chunks.values()
 	var grow := func(i: int) -> void: blocks[i].wild = Wild.grow(world, blocks[i].tiles)
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(grow, blocks.size()))
@@ -145,12 +161,43 @@ func _ready() -> void:
 	hud.update_info()
 	hud.update_stats()
 	_fresh = JSON.parse_string(JSON.stringify(SaveGame.pack(world, economy, fleet.ships, army)))
+	if next.has("load"):
+		load_game(next["load"])
+	elif next.get("sandbox", false):
+		new_game(true)
+	if cover:
+		cover.queue_free()
 	get_tree().auto_accept_quit = false  # closing the window asks first
 	set_process(true)
 	set_process_unhandled_input(true)
 	if "--screenshot" in OS.get_cmdline_user_args():
 		var debug: RefCounted = load("res://scripts/debug_views.gd").new(self)  # not loaded in an ordinary game
 		await debug.run()
+
+
+## What is seen while a map is being made.
+func _cover() -> CanvasLayer:
+	var over := CanvasLayer.new()
+	over.layer = 100
+	var back := ColorRect.new()
+	back.color = UiTheme.PANEL
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	over.add_child(back)
+	var says := UiTheme.title("Shaping the islands", 28)
+	says.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	over.add_child(says)
+	add_child(over)
+	return over
+
+
+## Makes the whole scene again on another map: {map: the choices, {} for the fixed one; sandbox; load: a save's path}.
+func go_to(next: Dictionary) -> void:
+	_settle_autosave()
+	World.next = next
+	if get_tree().current_scene == self:  # a test makes the next game itself
+		get_tree().reload_current_scene()
 
 
 ## Light and sea for the pixel-art look: a warm afternoon sun with hard shadows, cool blue shade,
@@ -204,6 +251,10 @@ func _setup_scene() -> void:
 
 	rig.bounds = Rect2(Vector2.ZERO, size)
 	add_child(rig)
+	isle_names.game = self
+	rig.lay_over(isle_names)
+	lanes.game = self
+	rig.lay_over(lanes)
 	signs.game = self
 	rig.lay_over(signs)
 	rig.set_view(world.harbours[0] + Vector2(7, 12), 40.0)  # the bay where the first harbour goes
@@ -259,10 +310,11 @@ func _second_part() -> void:
 			_update_workers()
 			_second = 3
 		3:
-			deep.tick(1.0)
+			fights.tick(1.0)
 			army.tick(1.0)
 			shipyard.tick(1.0)
 			_board_waiting()
+			supply.tick()
 			for s in army.squads:
 				_update_squad_bar(s)
 			for s in fleet.ships:
@@ -380,7 +432,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				_refresh_preview()
 				hud.update_info()
 			KEY_ESCAPE:
-				if hud.production.visible:
+				if hud.trade.visible:
+					hud.trade.toggle()
+				elif hud.production.visible:
 					hud.production.toggle()
 				elif hud.store_panel.visible:
 					hud.store_panel.shut()
@@ -390,6 +444,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					hud.menu.open()
 			KEY_P:
 				hud.production.toggle()
+			KEY_T:
+				hud.trade.toggle()
 			KEY_I:
 				hud.store_panel.toggle()
 			KEY_U:  # the selected house, or else the tool for clicking houses
@@ -567,14 +623,14 @@ func house_plan() -> Array:
 	for j in n.y:
 		for i in n.x:
 			var at := house_from + Vector2i(i, j) * size * way
-			var why := economy.lock_problem(tool)
+			var why := economy.lock_problem(tool, world.region(isle))
 			if why.is_empty():
 				why = world.check(tool, at, rot)
 			if why.is_empty():
 				why = _claim_problem(isle) if world.island[at] == isle else "That is another island"
 			var fits := why.is_empty()
 			if fits:
-				why = economy.cost_problem_of(_times(world.types[tool]["cost"], count), isle)
+				why = economy.cost_problem_of(_times(world.cost_of(tool, world.region(isle)), count), isle)
 				if why.is_empty():
 					count += 1
 			out.append({"at": at, "why": why, "fits": fits})
@@ -663,7 +719,7 @@ func next_ship() -> void:
 
 
 func next_squad() -> void:
-	_show_next("squad", own_squads(), "You have no soldiers on land: train some at a barracks")
+	_show_next("squad", own_squads(), "You have no soldiers on land: train some at a barracks or a fort")
 
 
 func _show_next(kind: String, list: Array, none: String) -> void:
@@ -750,9 +806,10 @@ func _stand(node: Node3D, id: String, tiles: Array) -> void:
 func _build_problem(id: String, h: Vector2i, r: int) -> String:
 	if moving:
 		return world.check_move(moving, h, r)
-	var why := economy.lock_problem(id)
+	var why := economy.lock_problem(id, world.region(world.island.get(h, -1)))
 	if why:
 		return why
+	world.free_land = economy.sandbox
 	why = world.check(id, h, r)
 	if why:
 		return why
@@ -1086,7 +1143,7 @@ func _add_view(b: Dictionary) -> void:
 
 ## The forts and the like on islands of their own (World.OUTPOSTS): only to look at so far.
 func _add_outposts() -> void:
-	for o: Dictionary in World.OUTPOSTS:
+	for o: Dictionary in world.posts:
 		var node := Node3D.new()
 		node.name = o["name"]
 		node.position = Vector3(o["center"].x, o["high"] + 0.13, o["center"].y)
@@ -1351,7 +1408,12 @@ func load_game(path := "") -> void:
 	var why := ""  # what is wrong with the first one that can't be loaded
 	for p: String in [path] if path else SaveGame.all():
 		var d := SaveGame.read(p)
-		if not d.is_empty() and int(d["seed"]) == MAP_SEED and int(d["cols"]) == MAP_COLS and int(d["rows"]) == MAP_ROWS:
+		if not d.is_empty() and not SaveGame.fits(d, world):
+			var map := World.map_of(d.get("map", {}))
+			if map.get("maker", 0) == World.Archipelago.VERSION or (map.is_empty() and int(d["seed"]) == MAP_SEED and int(d["cols"]) == MAP_COLS and int(d["rows"]) == MAP_ROWS):
+				go_to({"map": map, "load": p})
+				return
+		elif not d.is_empty():
 			_take_up(d)
 			_saved_at = Time.get_ticks_msec()
 			message = "Game loaded" if why.is_empty() else "%s. Loaded the one before it" % why
@@ -1365,8 +1427,11 @@ func load_game(path := "") -> void:
 	hud.update_info()
 
 
-## Starts over on the same islands.
-func new_game(sandbox: bool) -> void:
+## Starts over: on the islands there are, or with `map` ({} is the fixed map) on others.
+func new_game(sandbox: bool, map := world.map) -> void:
+	if map != world.map:
+		go_to({"map": map, "sandbox": sandbox})
+		return
 	_take_up(_fresh.duplicate(true))
 	economy.sandbox = sandbox
 	hud.sandbox_button.set_pressed_no_signal(sandbox)
@@ -1374,6 +1439,7 @@ func new_game(sandbox: bool) -> void:
 	rig.set_view(world.harbours[0] + Vector2(7, 12), 40.0)
 	hud.store_panel.shut()
 	hud.production.visible = false
+	hud.trade.visible = false
 	hud.bar.settle.shut = false
 	hud.bar.open = true
 	hud.bar._mark()
@@ -1391,7 +1457,7 @@ func about() -> Dictionary:
 			homes[b["island"]] = homes.get(b["island"], 0) + 1
 			living += b.get("residents", 0.0)
 	var i: int = 0 if homes.is_empty() else homes.keys().reduce(func(a: int, b: int) -> int: return b if homes[b] > homes[a] else a)
-	return {"title": world.islands[i]["name"], "people": int(living), "gold": int(economy.gold), "tier": economy.reached,
+	return {"title": world.islands[i]["name"], "people": int(living), "gold": int(economy.gold), "tier": maxi(economy.reached, economy.reached_east),
 		"played": played, "sandbox": economy.sandbox}
 
 
@@ -1472,14 +1538,13 @@ func _take_up(d: Dictionary) -> void:
 	_settle_autosave()
 	played = d.get("played", 0.0)
 	army.time = played  # raids and the Kraken wait for a game to have gone on a while
-	deep.time = played
 	autosave_clock = 0.0
 	for b in world.buildings:
 		if b.has("node"):
 			b["node"].queue_free()
 	for s in fleet.ships:
 		s.queue_free()
-	fleet.ships.clear()  # pirates and the Kraken are not saved; the Deep fills up again
+	fleet.ships.clear()
 	for s in army.squads:
 		s.queue_free()
 	army.squads.clear()
@@ -1503,9 +1568,8 @@ func _take_up(d: Dictionary) -> void:
 		s.stops = []
 		for idx in row["stops"]:
 			s.stops.append(world.buildings[int(idx)] if idx >= 0 and idx < world.buildings.size() else {})
-		for g in row["transfers"]:
-			var v = row["transfers"][g]
-			s.transfers[g] = [int(v[0]), int(v[1])]
+		s.take_plans(row.get("plans", []))
+		s.take_transfers(row.get("transfers", {}))  # saves from before every stop had its own plan
 		s.cargo = row["cargo"]
 		s.leg = int(row["leg"])
 		if row.has("pos"):
@@ -1529,10 +1593,19 @@ func _take_up(d: Dictionary) -> void:
 			q.visible = false
 			fleet.ships[on].troops.append(q)
 		q.lose_men()
+	for k in d["ships"].size():  # ships on the same route share it again
+		var first := int(d["ships"][k].get("with", k))
+		if first >= 0 and first < k:
+			fleet.ships[k].stops = fleet.ships[first].stops
+			fleet.ships[k].plans = fleet.ships[first].plans
+	supply.forget()
 	for k in d["ships"].size():  # escorts point at other saved ships
 		var e: int = int(d["ships"][k].get("escort", -1))
 		if e >= 0 and e < fleet.ships.size():
 			fleet.ships[k].escort = fleet.ships[e]
+	for b in SaveGame.settle_east(d, world, economy):
+		if b.has("node"):
+			b["node"].queue_free()
 	for s in fleet.ships:
 		fleet._sail(s)
 	set_tool("")  # what was in hand or lit up under the mouse belonged to the other game

@@ -16,11 +16,20 @@ const KEYS := {
 		["M", "Move a building"], ["C", "Copy a building"], ["U", "Upgrade a house"], ["X", "Demolish"],
 		["Right click", "Cancel; in the building menu: pin"]],
 	"Camera": [["W A S D", "Move, the arrow keys too"], ["Middle mouse", "Hold and drag to move"], ["Mouse wheel", "Zoom"], ["Q · E", "Turn the camera"]],
-	"Game": [["Space", "Pause"], ["P", "Production: what the island makes and uses"], ["I", "Storage: what the island has"], ["Alt", "Hold: what each building makes"],
+	"Game": [["Space", "Pause"], ["P", "Production: what the island makes and uses"], ["I", "Storage: what the island has"], ["T", "Trade: what your ships carry where"], ["Alt", "Hold: what each building makes"],
 		["V · G", "The next ship, the next squad"], ["F5", "Quick save"], ["F9", "Load the newest save"], ["F11", "Full screen or window"],
 		["Esc", "Close what is open, then this menu"]],
 }
 
+const MAP_ROWS := [
+	["shape", "Shape", "How the large islands lie in the sea.", ["Ring", "Crescent", "Star", "Chain", "Scattered"]],  # the choices for a new map: key, name, what it does, the three choices (numbers in [islands] of the rules sheet)
+	["size", "Map size", "How many Greek islands there are besides Thera.", ["Small", "Medium", "Large"]],
+	["island_size", "Island size", "How much room there is to build on each.", ["Smaller", "Normal", "Larger"]],
+	["fertile", "Fertile land", "How many crops grow on an island.", ["Scarce", "Normal", "Rich"]],
+	["variety", "Variety", "How much the islands differ in size and shape.", ["Low", "Normal", "High"]],
+]
+
+static var choice := {"which": "new", "seed": -1, "size": 1, "island_size": 1, "fertile": 1, "variety": 1, "shape": 0}  # as last picked
 static var ALWAYS := func() -> bool: return true
 
 var game: Node
@@ -340,12 +349,40 @@ func _save_row(path: String, saving: bool) -> Control:
 
 
 func _new_game() -> void:
-	_body.add_child(_text("Start over on the same islands, with nothing built yet."))
-	_body.add_child(_text("The town you have now is gone then, unless you save it first."))
+	var c := choice
+	if c["seed"] < 0:
+		c["seed"] = randi_range(1, 99999)
+	var which := [["new", "New ones"], ["now", "As now"]]
+	if game.world.map:
+		which.append(["first", "The first eight"])
+	elif c["which"] == "first":
+		c["which"] = "now"
+	var pick := func(v: Variant, key: String) -> void: c[key] = v
+	_body.add_child(_choice("Islands", {"new": "Thera and an archipelago nobody has seen yet.", "now": "Start over on the islands you have now.", "first": "The eight islands the game opens on."}[c["which"]],
+		which, c["which"], pick.bind("which"), false, "new"))
+	if c["which"] == "new":
+		var row_ := _choice("Map", "The same number and choices always give the same islands.", [], null, pick, false, "new")
+		var field := LineEdit.new()
+		field.text = str(c["seed"])
+		field.max_length = 9
+		for look: String in ["normal", "focus"]:
+			field.add_theme_stylebox_override(look, UiTheme.box(UiTheme.WELL, UiTheme.ROUND_IN, 6, UiTheme.FRAME if look == "focus" else UiTheme.LINE))
+		field.add_theme_color_override("font_color", UiTheme.INK)
+		field.add_theme_color_override("caret_color", UiTheme.INK)
+		field.custom_minimum_size = Vector2(120, 32)
+		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		field.text_changed.connect(func(t: String) -> void: c["seed"] = absi(t.to_int()))
+		row_.add_child(field)
+		row_.add_child(_button("Roll", func() -> void:
+			c["seed"] = randi_range(1, 99999)
+			show_page.call_deferred("new")))
+		_body.add_child(row_)
+		for r: Array in MAP_ROWS:
+			_body.add_child(_choice(r[1], r[2], range(r[3].size()).map(func(k: int) -> Array: return [k, r[3][k]]), c[r[0]], pick.bind(r[0]), false, "new"))
 	_body.add_child(_last_saved())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	_body.add_child(row)
 	for free_: bool in [false, true]:
 		var card := PanelContainer.new()
@@ -354,23 +391,29 @@ func _new_game() -> void:
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 10)
 		card.add_child(col)
-		var pic := UiTheme.icon("temple" if free_ else "gold", 128)
-		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		col.add_child(pic)
-		var t := UiTheme.title("Sandbox" if free_ else "Normal", 17)
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(t)
+		var top := UiTheme.row(10)
+		col.add_child(top)
+		top.add_child(UiTheme.icon("temple" if free_ else "gold", 56))
+		var words := UiTheme.column(2)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(words)
+		words.add_child(UiTheme.title("Sandbox" if free_ else "Normal", 17))
 		var about := UiTheme.small("Everything is free and nothing has to be unlocked." if free_ else "Buildings cost gold and goods, and your people want to be fed.")
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		about.custom_minimum_size.y = 34
-		col.add_child(about)
+		words.add_child(about)
 		var b := _button("Start", Callable())
 		b.custom_minimum_size.y = 38
 		UiTheme.primary(b)
 		_twice(b, func() -> void:
 			close()
-			game.new_game(free_), game.at_stake)
+			var map: Dictionary = game.world.map
+			if c["which"] == "first":
+				map = {}
+			elif c["which"] == "new":
+				map = World.map_of({"seed": c["seed"], "size": c["size"], "island_size": c["island_size"], "fertile": c["fertile"], "variety": c["variety"], "shape": c["shape"]})
+				c["seed"] = -1  # another one next time
+			game.new_game(free_, map), game.at_stake)
 		col.add_child(b)
 		row.add_child(card)
 
@@ -419,7 +462,7 @@ func _settings() -> void:
 
 
 ## A setting on one line: its name and what it does, and its choices as a row of buttons; colours as fields of them.
-func _choice(name_: String, about: String, choices: Array, now: Variant, set_: Callable, colours := false) -> Control:
+func _choice(name_: String, about: String, choices: Array, now: Variant, set_: Callable, colours := false, on := "settings") -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	var col := VBoxContainer.new()
@@ -439,7 +482,10 @@ func _choice(name_: String, about: String, choices: Array, now: Variant, set_: C
 	for c: Array in choices:
 		var b := _button(c[1], func() -> void:
 			set_.call(c[0])
-			_changed())
+			if on == "settings":
+				_changed()
+			else:
+				show_page.call_deferred(on))
 		b.toggle_mode = true
 		b.button_pressed = typeof(now) == typeof(c[0]) and now == c[0]
 		b.custom_minimum_size = Vector2(72 if choices.size() > 3 else 84, 32)

@@ -38,13 +38,16 @@ const SUPPLY_FADE := 20.0  # time constant (s) of the running average that says 
 var income := 0.0  # gold per minute, measured last tick
 var upgrades_on := true
 var sandbox := false  # everything free: no build costs, no upkeep, nothing locked
-var reached := 1  # the highest house tier (1-5, east tiers counted as 1-3) ever lived in: unlocks buildings
+var reached := 1  # the highest house tier (1-5) ever lived in on the Greek islands: unlocks buildings there
+var reached_east := 1  # the same for the Jade isles (tiers 11-13, counted as 1-3)
+var most := {}  # tier -> the most people of it that ever lived on all islands at once: some buildings wait for that (unlock_people)
 var gods_awake := false
 var favour := {}  # god id -> 0..100
 var drafted := {}  # island -> {tier: people serving as soldiers}; they hold no other job (set by the Army)
 var army_upkeep := 0.0  # gold/min the squads cost
 var _open := {}  # pid -> true for each workshop in business, looked up once before an island's houses have their turn
 var _houses_turn := false
+var _halls := {}  # farm type -> the building that makes it work faster
 
 
 func _init(w: World) -> void:
@@ -174,7 +177,21 @@ func in_business(b: Dictionary) -> bool:
 
 ## Buildings name a worker level (1, 2, 3); on the Jade isles those are the eastern tiers 11, 12, 13.
 func worker_tier(def: Dictionary, island: int) -> int:
-	return int(def["workers"]["tier"]) + (10 if world.region(island) == "east" else 0)
+	if world.region(island) == "east":
+		return int(def["workers"].get("tier_east", def["workers"]["tier"])) + 10
+	return int(def["workers"]["tier"])
+
+
+## How far the people of a region have come (1-5). West and east each make their own way.
+func reached_in(region: String) -> int:
+	return reached_east if region == "east" else reached
+
+
+func _reach(tier: int) -> void:
+	if tier > 10:
+		reached_east = maxi(reached_east, tier - 10)
+	else:
+		reached = maxi(reached, tier)
 
 
 func staffing(island: int, tier: int) -> float:
@@ -211,10 +228,12 @@ func pay_cost(cost: Dictionary, island: int) -> void:
 
 ## The house tier (1-5) whose people unlock a building: its own "unlock", else its workers' tier, else the
 ## lowest tier that wants it as a service, else 1.
-func unlock_tier(id: String) -> int:
+func unlock_tier(id: String, region := "west") -> int:
 	var d: Dictionary = world.types.get(id, {})
 	if d.has("module_of"):
-		return unlock_tier(d["module_of"])
+		return unlock_tier(d["module_of"], region)
+	if region == "east" and d.has("unlock_east"):
+		return int(d["unlock_east"])
 	if d.has("unlock"):
 		return int(d["unlock"])
 	if d.has("workers"):
@@ -226,21 +245,39 @@ func unlock_tier(id: String) -> int:
 	return best
 
 
-## Why a building can't be built yet ("" if it can): the people it waits for. Never locked in sandbox.
-func lock_problem(id: String) -> String:
-	var t := unlock_tier(id)
-	if sandbox or t <= reached:
+## The house tier (1-5, 11-13) whose people unlock a building in a region. One that stands on one side only goes by that.
+func unlocker(id: String, region := "west") -> int:
+	var own: String = world.types.get(id, {}).get("region", "west")
+	var side := region if own == "any" else own
+	return unlock_tier(id, side) + (10 if side == "east" else 0)
+
+
+## Why a building can't be built yet in a region ("" if it can): the people it waits for. Never locked in sandbox.
+func lock_problem(id: String, region := "west") -> String:
+	var t := unlocker(id, region)
+	if sandbox:
 		return ""
-	var east: bool = world.types.get(id, {}).get("region") == "east"
-	return "Unlocks when %s live on your islands" % tiers[t + 10 if east and tiers.has(t + 10) else t]["name"]
+	if t % 10 <= reached_in("east" if t > 10 else "west"):
+		var want := int(world.types.get(id, {}).get("unlock_people", 0))
+		if want <= int(most.get(t, 0)):
+			return ""
+		return "Unlocks when %d %s live on your islands (%d so far)" % [want, tiers[t]["name"], int(most.get(t, 0))]
+	return "Unlocks when %s live on your islands" % tiers[t]["name"]
+
+
+## What a new harbour on the Jade isles has in store: they build with bamboo poles, and nobody can make the first of them.
+func first_poles(island: int) -> void:
+	if world.region(island) == "east":
+		var stock := isle(island).stock
+		stock["poles"] = maxf(stock.get("poles", 0.0), float(World.rules().get_value("start", "colony_poles", 30)))
 
 
 func cost_problem(id: String, island: int) -> String:
-	return cost_problem_of(world.types[id].get("cost", {}), island)
+	return cost_problem_of(world.cost_of(id, world.region(island)), island)
 
 
 func pay(id: String, island: int) -> void:
-	pay_cost(world.types[id].get("cost", {}), island)
+	pay_cost(world.cost_of(id, world.region(island)), island)
 
 
 # --- gods ------------------------------------------------------------------
@@ -305,13 +342,14 @@ func tick(dt: float) -> void:
 	var by_isle := _by_isle()
 	for b in world.buildings:
 		if world.is_house(b["type"]):
-			reached = maxi(reached, int(b.get("tier", 1)) % 10)
+			_reach(int(b.get("tier", 1)))
 	var money := 0.0
 	for i in by_isle:
 		money += _tick_isle(i, by_isle[i], dt)
 	for i in isles.keys():
 		if not by_isle.has(i):  # its last building is gone: nobody lives, works or pays there any more
 			_tick_isle(i, [], dt)
+	_count_most()
 	_tick_gods(dt)
 	if not sandbox:
 		money -= army_upkeep / 60.0 * dt
@@ -392,11 +430,37 @@ func _tick_isle(i: int, list: Array, dt: float) -> float:
 	return money
 
 
+## Remembers how many people of each tier have lived on all islands together.
+func _count_most() -> void:
+	var now := {}
+	for i in isles:
+		for t: int in isles[i].have:
+			now[t] = now.get(t, 0) + isles[i].have[t] + int(drafted.get(i, {}).get(t, 0))
+	for t: int in now:
+		most[t] = maxi(int(most.get(t, 0)), now[t])
+
+
+## What a hall in reach adds to a farm's speed (0.25: a quarter), as far as the hall has its people. Two don't add up.
+func boost(b: Dictionary) -> float:
+	if _halls.is_empty():
+		for id: String in world.types:
+			for farm: String in world.types[id].get("boosts", []):
+				_halls[farm] = id
+		_halls[""] = ""
+	if not _halls.has(b["type"]):
+		return 0.0
+	var hall: String = _halls[b["type"]]
+	if not world.covered(b["island"], world.hub(b), hall):
+		return 0.0
+	var def: Dictionary = world.types[hall]
+	return float(def.get("boost", 0.0)) * staffing(b["island"], worker_tier(def, b["island"]))
+
+
 ## How fast a workplace works right now, 1 = its listed cycle: its staffing, the fields or forest it has, and its
 ## god's favour. Production per minute is out / cycle * 60 * speed; the production screen uses the same number.
 func speed(b: Dictionary) -> float:
 	var def: Dictionary = world.types[b["type"]]
-	return _staff(isle(b["island"]), worker_tier(def, b["island"])) * _area(b) * mult(def.get("domain", ""))
+	return _staff(isle(b["island"]), worker_tier(def, b["island"])) * _area(b) * mult(def.get("domain", "")) * (1.0 + boost(b))
 
 
 func _area(b: Dictionary) -> float:
@@ -516,7 +580,7 @@ func upgrade(b: Dictionary) -> bool:
 	pay_cost(tiers[b["tier"]]["upgrade"], b["island"])
 	b["tier"] += 1
 	b["ready"] = false
-	reached = maxi(reached, int(b["tier"]) % 10)
+	_reach(int(b["tier"]))
 	house_upgraded.emit(b)
 	return true
 
@@ -529,6 +593,8 @@ func problem(b: Dictionary) -> String:
 		return "" if status in ["", "Working", "Starting"] else status
 	if b["type"] == "temple" and GODS_ON and (not b.has("god") or status.begins_with("No ")):
 		return status if status else "Not dedicated to a god yet"
+	if b["type"] == "warehouse":
+		return b.get("short", "")  # what the island runs out of (Supply)
 	if b["type"] == "shipwright" and b.get("orders", []) and speed(b) < 0.995:
 		return "Short of workers (%d%%)" % int(speed(b) * 100)
 	return ""
@@ -550,18 +616,25 @@ func hand_unload(ship: Ship, island: int, g: String, n: float) -> float:
 	return got
 
 
-## Ship at stop i: deliver what it loaded elsewhere, then load what this stop sends.
+## Ship at stop i: first ashore, then aboard, as its plan for this stop says. It never takes what the island is to keep,
+## and what found no room ashore is not loaded a second time.
 func trade(ship: Ship, i: int) -> void:
-	var wh: Dictionary = ship.stops[i]
-	var stock := isle(wh["island"]).stock
-	var cap := capacity(wh["island"])
-	for g in ship.cargo.keys():
-		if ship.transfers.get(g, [-1, i])[1] == i:  # unload here, or anything no longer on the route
-			var n := minf(ship.cargo[g], maxf(0.0, cap - stock.get(g, 0.0)))
-			stock[g] = stock.get(g, 0.0) + n
-			ship.cargo[g] -= n
-			if ship.cargo[g] <= 0.0:
-				ship.cargo.erase(g)
-	for g in ship.transfers:
-		if ship.transfers[g][0] == i:
-			stock[g] = stock.get(g, 0.0) - ship.load(g, floorf(minf(stock.get(g, 0.0), ship.room(g))))
+	var at: int = ship.stops[i]["island"]
+	var plan: Dictionary = ship.plans[i]
+	for g: String in ship.stuck.keys():
+		if ship.stuck[g] == i:
+			ship.stuck.erase(g)
+	for g: String in ship.cargo.keys():
+		var n: float = ship.cargo[g]
+		if plan["ashore"].has(g):
+			if plan["ashore"][g] != Ship.ALL:
+				n = minf(n, plan["ashore"][g])
+			if hand_unload(ship, at, g, n) < n - 0.001:
+				ship.stuck[g] = i
+		elif not ship.planned(g):  # nothing the route knows: off with it
+			hand_unload(ship, at, g, n)
+	var full: Dictionary = ship.forecast()[i]["leave"]
+	for g: String in plan["aboard"]:
+		var want := minf(plan["aboard"][g], full.get(g, 0.0) - ship.cargo.get(g, 0.0))
+		var spare: float = isle(at).stock.get(g, 0.0) - plan["keep"].get(g, 0)
+		hand_load(ship, at, g, maxf(0.0, minf(want, spare)))

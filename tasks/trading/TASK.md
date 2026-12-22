@@ -4,7 +4,9 @@ The user asked for this to be planned on 2026-12-21. In his words:
 
 > A trading screen for setting up trading routes between islands should be planned as well
 
-**Not started. Build it when he says so.** Loading ships by hand and the shorter ship panel, from the same message, are done (`DESIGN.md`, "Loading by hand"). Everything marked **(default)** is a suggestion: build it that way unless he says otherwise.
+**Partly built on 2026-12-22,** when he asked for it anew: "the storage should display the products and the player can choose to load and unload them at this place, if multiple stops are planned, the player can plan each stop with its own in and out". What it does stands in `DESIGN.md`, "The trading screen"; `built.png` shows it. It differs from the plan below: a route belongs to one ship, and the storage of the harbour lies open beside the plan.
+
+**Left from this plan, waits for his go:** routes as things of their own with several ships, "Worth trading", a route's problems on the red ! at the left edge, and the time there and back. Loading ships by hand and the shorter ship panel, from the same message, are done (`DESIGN.md`, "Loading by hand"). Everything marked **(default)** is a suggestion: build it that way unless he says otherwise.
 
 ## Start here
 

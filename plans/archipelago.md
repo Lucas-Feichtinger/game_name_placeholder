@@ -1,5 +1,7 @@
 # Plan: the Greek archipelago (DESIGN.md 3.1)
 
+**BUILT on 2026-12-22**, see DESIGN.md 3.1 for what came out. Different from this plan: the Deep is gone, clay is a fertility, the open questions in 6.2 follow the recommendations. Since then the map is square, the large islands lie in a chosen shape and all sizes grew. One map of each shape: `plans/archipelago-map.png`.
+
 Written by the solver on 2026-12-22 and revised the same day after the user's answers. Map size now sets the island count. It plans the build and builds nothing. No game file was changed.
 
 **How it was measured.** All timings are headless runs of Godot 4.8 on this machine (Ryzen AI 7 350, 16 threads, 14.8 GB RAM, Radeon 860M sharing that RAM). They ran on a copy of the project in the scratchpad: the same game code, plus timing prints. "Memory" means `OS.get_static_memory_usage()`.

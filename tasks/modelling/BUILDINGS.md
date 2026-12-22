@@ -6,7 +6,7 @@ One entry each. Read yours, and glance at its neighbours so that yours stays dif
 
 - Heading: model name (the file) · building · plot · tier.
 - **Outline:** what can be told at zoom 40.
-- **Tiles:** what stands where. Letters as in `KIT.md`: the back row first, the front row last. A mass over two tiles is written "A+B". Every letter is in use.
+- **Tiles:** what the building needs, and one way to place it. **For everything not built yet the places no longer count** (user, 2026-12-22: "dont make them be half part of houses and half of workstations, i want them to be random but matching the production"): keep the outline, the signature and what belongs to the trade, and arrange it as STYLE.md says under "The arrangement". A house or hut named here may go if the trade can do without it. What must lie against rock or water stays there. Letters as in `KIT.md`: the back row first, the front row last. A mass over two tiles is written "A+B". Every letter is in use.
 - **Only here:** the signature, built in the model's own file.
 - **Props**, **Accent** (one or two things in that colour), **Worker** (what he does; the animation is fixed in `buildings.json`).
 - **Check:** what the test allows.
@@ -225,51 +225,73 @@ Up to 3.0 high, gold and purple. **0** a palace of three stepped terraces with h
 
 # The Jade isles
 
-Red posts, slate-blue swung roofs, raked gravel, bamboo. No Greek amphorae, columns or red clay roofs.
+**Tier 1 is straw, mud and bamboo, and simple; tier 2 has swung roofs of green glazed tiles, red posts, pale walls and lattice windows** (user, 2026-12-22: "tier 1 more thatch and simple. tier 2 more nice with the greenish roofs and a richer look overall"). The shared pieces are in `scripts/grown_east.gd`: use those. No Greek amphorae, columns or red clay roofs.
 
-### jadehouse · House · 2x2 · tiers 11, 12, 13
+### jadehouse · House · 2x2 · tiers 11, 12, 13 · done on 2026-12-22
 
-**11, farmer.** A+B a hall on stilts under thick thatch, a veranda along its front. C a vegetable bed, bamboo fence. D a duck pond, a drying rack for rice. Accent: red paper charms.
-**12, townsman.** A+B a hall with a swung slate roof. C a side wing at a right angle. D a court: raked gravel, three stones, a clipped pine, a moon gate at the front. Accent: green door.
-**13, official.** B a two-storey tower hall, roofs in two tiers. A a gallery. C a lotus pond with a zigzag bridge. D a pavilion, a scholar's rock. Accent: gold ridge.
+`scripts/models/grown/jadehouse.gd`, its layout at the top of its file.
 
-### shrine · Shrine · 3x2 · tier 12
+Tiers 11 and 12, four looks each; tier 13 (nobles) keeps its old model until the user gives it a look: a hall in two tiers, a gallery, a lotus pond with a zigzag bridge, gold on the ridge.
 
-- **Outline:** a pagoda of three roofs, a red gate before it.
-- **Tiles:** B the pagoda, 3.2 high. A a bell in an open pavilion. C an old pine on props. D a stone basin with ladles, lanterns. E the way: stepping stones, two stone lions, the red gate at the front edge, a big incense burner in the middle. F a wall of wooden wishes, a small fox shrine.
-- **Only here:** pagoda and gate. **Accent:** red and gold. **Worker:** prays, at the burner.
+### shrine · Shrine · 3x2 · tier 12 · done on 2026-12-22
 
-### paddyhut · Rice paddy · 2x2 · tier 11
+`scripts/models/grown/shrine.gd`, its layout at the top of its file.
 
-- **Outline:** a store on tall stilts between two terraces of water.
-- **Tiles:** A the rice store on stilts, 1.7 high, thatch, ladder. B a small paddy terrace held by a stone edge, green rows. C a foot-worked water wheel that lifts water. D a drying floor: rice on mats in golden squares, a buffalo resting.
-- **Only here:** the treadle wheel. **Accent:** fresh green. **Worker:** harvests, by the mats.
+### paddyhut · Rice paddy · 2x2 · tier 11 · done on 2026-12-22
 
-### saltpans · Salt works · 2x2 · tier 11
+`scripts/models/grown/paddyhut.gd`, its layout at the top of its file.
 
-- **Outline:** white cones of salt in shining squares.
-- **Tiles:** A+B behind: a boiling house, long and low, bamboo walls, steam through its ridge; at its right end a tower of brushwood that brine drips through, 1.8 high. C two pans with raised edges and six cones of salt, 0.45 high. D a third pan with a rake standing in it, salt baskets in a stack, a small wind wheel that lifts the water.
-- **Only here:** the brush tower. **Accent:** white salt (may be up to v 0.97). **Worker:** digs salt, in C.
-- **Check:** water with an edge counts as covered.
+### bambooworks · Bamboo workshop · 2x2 · tier 11 · done on 2026-12-22
 
-### bamboohut · Bamboo cutter · 2x2 · tier 11
+`scripts/models/grown/bambooworks.gd`, its layout at the top of its file.
 
-- **Outline:** bundles of long green poles standing up like a tent.
-- **Tiles:** A a grove of living bamboo, 2.2 high. B an open hut of bamboo, leaf roof. C the splitting frame, long poles through it. D poles leaning together in a cone, 1.8 high, a raft of bamboo ready to go.
-- **Only here:** the cone of poles. **Accent:** green. **Worker:** chops, at C.
-- **Props:** baskets half woven, saw, a panda nobody has invited, small, in the grove.
+### saltpans · Salt works · 2x2 · tier 11 · done on 2026-12-22
 
-### incensehut · Incense garden · 2x2 · tier 11
+`scripts/models/grown/saltpans.gd`, its layout at the top of its file.
 
-- **Outline:** a round garden of colours, cut by paths.
-- **Tiles:** A a small octagonal drying house, slate roof. B a frame with bundles of herbs hanging in rows. C+D the garden: a ring of eight beds (violet, yellow, silver, green) round a stone lantern.
-- **Only here:** the round garden. **Accent:** violet. **Worker:** harvests, among the beds.
+### bamboohut · Bamboo cutter · 2x2 · tier 11 · done on 2026-12-22
 
-### mulberryhut · Mulberry farm · 2x2 · tier 11
+`scripts/models/grown/bamboohut.gd`, its layout at the top of its file.
 
-- **Outline:** three clipped round trees on a terrace, ladders in them.
-- **Tiles:** A a farmhouse with a deep thatch and a round window. B+D two terraces with three mulberry trees, 1.4 high, ladders. C a leaf-chopping table, big flat baskets of leaves in a rack.
-- **Only here:** flat baskets in a high rack. **Accent:** dark red berries. **Worker:** harvests, at a tree.
+### incensehut · Incense garden · 2x2 · tier 11 · done on 2026-12-22
+
+`scripts/models/grown/incensehut.gd`, its layout at the top of its file.
+
+### mulberryhut · Mulberry farm · 2x2 · tier 11 · done on 2026-12-22
+
+`scripts/models/grown/mulberryhut.gd`, its layout at the top of its file.
+
+### earthpit · Earth pit · 2x2 · tier 11 · done on 2026-12-22
+
+`scripts/models/grown/earthpit.gd`, its layout at the top of its file.
+
+### rammersyard · Rammer's yard · 2x2 · tier 11 · done on 2026-12-22
+
+`scripts/models/grown/rammersyard.gd`, its layout at the top of its file.
+
+### shennong · Hall of Shennong · 3x2 · tier 11 · done on 2026-12-22
+
+`scripts/models/grown/shennong.gd`, its layout at the top of its file.
+
+### jiaodi · Wrestling ring · 3x2 · tier 12 · done on 2026-12-22
+
+`scripts/models/grown/jiaodi.gd`, its layout at the top of its file.
+
+### fort · Fort · 4x2 · tier 12 · done on 2026-12-22
+
+`scripts/models/grown/fort.gd`, its layout at the top of its file.
+
+### warworkshop · War workshop · 3x2 · tier 12 · done on 2026-12-22
+
+`scripts/models/grown/warworkshop.gd`, its layout at the top of its file.
+
+### mirrormaker · Mirror maker · 2x2 · tier 13 · done on 2026-12-22
+
+`scripts/models/grown/mirrormaker.gd`, its layout at the top of its file.
+
+### pearlfishery · Pearl fishery · 2x2 · tier 13 · done on 2026-12-22
+
+`scripts/models/grown/pearlfishery.gd`, its layout at the top of its file.
 
 ### jademine · Jade mine · 2x2 · tier 11
 
@@ -277,18 +299,13 @@ Red posts, slate-blue swung roofs, raked gravel, bamboo. No Greek amphorae, colu
 - **Tiles:** **B lies against the rock.** B a cave mouth framed in red beams, green light inside. A a hoist with a big basket. C a stream over stones, a washing place, green pebbles. D a huge raw jade boulder on a sledge, ropes, a small shrine to the mountain.
 - **Only here:** the raw boulder. **Accent:** jade. **Worker:** digs, by the cave.
 
-### porcelainkiln · Porcelain kiln · 2x2 · tier 12
+### porcelainkiln · Porcelain kiln · 2x2 · tier 12 · done on 2026-12-22
 
-- **Outline:** a dragon kiln: a long hump climbing up a bank.
-- **Tiles:** A+C the kiln, 2.8 long, rising from front to back in five chambers, holes glowing along its side, a chimney at the top, a slim roof over it on posts. B the painters' hall, open, blue and white vases on shelves. D white bowls drying on boards, a jar as tall as a person.
-- **Only here:** the climbing kiln. **Accent:** cobalt on white. **Worker:** stirs glaze, at D.
+`scripts/models/grown/porcelainkiln.gd`, its layout at the top of its file.
 
-### incensemaker · Incense maker · 2x2 · tier 12
+### incensemaker · Incense maker · 2x2 · tier 12 · done on 2026-12-22
 
-- **Outline:** fans of red sticks drying in the sun like flowers.
-- **Tiles:** A+B a hall with a double roof, thin smoke from a hanging coil in its open middle. C+D the yard: ten bundles of sticks spread into red and yellow fans on the ground, a mortar with a long treadle at the side.
-- **Only here:** the fans. **Accent:** red and yellow. **Worker:** stirs, at the mortar.
-- **Check:** the fans are 0.3 high.
+`scripts/models/grown/incensemaker.gd`, its layout at the top of its file.
 
 ### lacquerhut · Lacquer plantation · 2x2 · tier 12
 
@@ -302,17 +319,13 @@ Red posts, slate-blue swung roofs, raked gravel, bamboo. No Greek amphorae, colu
 - **Tiles:** A+B the hall, black posts, red doors standing open, a dark drying cupboard inside. C a painting table, low, on a mat, a folding screen half gilded. D towers of bowls and trays, a big red chest with gold cranes.
 - **Only here:** the folding screen. **Accent:** red, gold. **Worker:** stirs, at the pot of lacquer.
 
-### silkworms · Silkworm house · 2x2 · tier 12
+### silkworms · Silkworm house · 2x2 · tier 12 · done on 2026-12-22
 
-- **Outline:** a tall house with three rows of louvres and a raised ridge.
-- **Tiles:** A+B the house, three storeys, warm light behind the louvres. C racks of round trays with white worms and leaves, under a roof. D frames of straw full of cocoons, white and yellow; a cauldron for boiling them, a reel.
-- **Only here:** trays and cocoon frames. **Accent:** pale yellow cocoons. **Worker:** stirs, at the cauldron.
+`scripts/models/grown/silkworms.gd`, its layout at the top of its file.
 
-### silkweaver · Silk weaver · 2x2 · tier 12
+### silkweaver · Silk weaver · 2x2 · tier 12 · done on 2026-12-22
 
-- **Outline:** a very high loom tower with silk flowing out of its window.
-- **Tiles:** B the draw-loom house, 2.5 high, a boy sitting up in the frame, seen through the open front. A a lower wing with skeins in all colours on its wall. C+D a long wash and drying line: silk ribbons 2.4 long, blue, green, gold, waving over a stream with stepping stones.
-- **Only here:** the high loom. **Accent:** silk in three colours. **Worker:** at the loom's foot.
+`scripts/models/grown/silkweaver.gd`, its layout at the top of its file.
 
 ### jadecarver · Jade carver · 2x2 · tier 12
 

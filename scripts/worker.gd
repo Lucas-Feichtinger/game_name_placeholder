@@ -69,13 +69,18 @@ static func soldier(kind_: String, i: int) -> Worker:
 			w._assemble(skin, Color("9a2e24"), hair, 1 if i % 3 == 0 else 0, Color(0, 0, 0, 0))
 		"archers":
 			w._assemble(skin, [Color("c9a03a"), Color("6d8a3a")][i % 2], hair, i % 2, Color(0, 0, 0, 0))
+		"warriors", "crossbowcart", "trebuchet":  # the Jade isles: a topknot in a red band, hide armour; crews carry nothing
+			gear = "warriors" if kind_ == "warriors" else "crew"
+			w._assemble(skin, [Color("4a6a5c"), Color("7a4038"), Color("5a5648")][i % 3], Color("1e1a18"), 1 if i % 4 == 0 else 0, Color(0, 0, 0, 0))
 		_:
 			gear = "pirate"
 			w._assemble(skin, [Color("3a3438"), Color("5a2a24"), Color("2e3a44")][i % 3], hair, 1, Color(0, 0, 0, 0))
 	var key := "gear_%s_%d" % [gear, i % 4]
 	w._hip.add_child(_mesh(_cached(key + "_head", _build_headgear.bind(gear, i % 4))))
-	w._arm.add_child(_mesh(_cached(gear + "_weapon", _build_weapon.bind(gear))))
-	w._arm2.add_child(_mesh(_cached(key + "_off", _build_offhand.bind(gear, i % 4))))
+	if gear != "crew":
+		w._arm.add_child(_mesh(_cached(gear + "_weapon", _build_weapon.bind(gear))))
+	if gear not in ["warriors", "crew"]:
+		w._arm2.add_child(_mesh(_cached(key + "_off", _build_offhand.bind(gear, i % 4))))
 	if gear == "hoplites":
 		for leg in w._legs:
 			leg.add_child(_mesh(_cached("greave", func(b: Models.Builder) -> void:
@@ -104,6 +109,12 @@ static func _build_headgear(b: Models.Builder, gear: String, v: int) -> void:
 			b.box(Vector3(0.05, 0.16, 0.05), Vector3(-0.03, SHOULDER - 0.04, -0.07), Color("6a4a2e"), 0.0, P)  # the quiver
 			for k in 3:
 				b.box(Vector3(0.008, 0.05, 0.008), Vector3(-0.045 + k * 0.015, SHOULDER + 0.06, -0.07), Color("e8e0c8"), 0.0, P)
+		"warriors", "crew":
+			b.ball(0.028, head + Vector3(0, 0.085, -0.02), Color("1e1a18"), 1.2, 8, P)
+			b.cyl(0.064, 0.016, head + Vector3(0, 0.028, -0.004), Color("a8322a"), -1.0, 10, P)
+			if gear == "warriors":  # rows of hide plates over the robe
+				for k in 3:
+					b.cyl(0.075 - k * 0.003, 0.034, Vector3(0, 0.05 + k * 0.042, 0), Color("6a4030").lightened(0.08 * (k % 2)), -1.0, 10, P)
 		"pirate":  # a knotted headscarf
 			var scarf: Color = [Color("a8322a"), Color("1e1a18"), Color("c9a03a"), Color("3a5a8a")][v]
 			b.ball(0.064, head + Vector3(0, 0.022, -0.01), scarf, 0.75, 10, P)
@@ -120,6 +131,10 @@ static func _build_weapon(b: Models.Builder, gear: String) -> void:
 			b.box(Vector3(0.018, 0.04, 0.018), Vector3(0, h - 0.24, 0.025), BRONZE, 0.0, P)  # the butt spike
 		"archers":
 			b.box(Vector3(0.008, 0.2, 0.008), Vector3(0, h + 0.02, 0.03), Color("c9a86a"), 0.0, P)
+		"warriors":  # the ji: a spear point and a cross blade on one long shaft
+			b.box(Vector3(0.016, 0.8, 0.016), Vector3(0, h + 0.17, 0.025), Models.WOOD, 0.0, P)
+			b.box(Vector3(0.022, 0.09, 0.01), Vector3(0, h + 0.61, 0.025), Color("cfcabc"), 0.0, P)
+			b.box(Vector3(0.012, 0.026, 0.12), Vector3(0, h + 0.53, 0.075), Color("cfcabc"), 0.0, P)
 		"pirate":
 			b.box(Vector3(0.018, 0.05, 0.018), Vector3(0, h - 0.01, 0.01), Color("4f3724"), 0.0, P)
 			b.slab(Vector3(0.014, 0.2, 0.04), Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0, h + 0.1, 0.035)), Color("c9c3b5"), P)
@@ -366,7 +381,7 @@ func _process(dt: float) -> void:
 				_arm2.rotation = Vector3(-0.55, 0, -0.12)  # the shield stays up in front
 		"thrust":  # spear overhand, or the kopis, jabbing forward; the shield up
 			var jab := sin(t * 6.0 + position.x * 9.0)
-			_arm.rotation = Vector3(-1.6 + jab * 0.35, 0, 0.1) if get_meta("gear", "") == "hoplites" else Vector3(-1.3 - jab * 1.0, 0, 0.15)
+			_arm.rotation = Vector3(-1.6 + jab * 0.35, 0, 0.1) if get_meta("gear", "") in ["hoplites", "warriors"] else Vector3(-1.3 - jab * 1.0, 0, 0.15)
 			_arm2.rotation = Vector3(-0.8, 0, -0.15)
 			_hip.rotation.x = 0.12 + jab * 0.05
 			_legs[0].rotation.x = -0.35  # braced, one foot forward

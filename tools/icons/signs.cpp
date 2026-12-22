@@ -41,6 +41,12 @@ int main(){
     s(box(p-v(-12.4f,-16,1),v(10.4f,8.4f,8),.5f),WD,6);s(smin(ell(p-v(12,-18.4f,1),v(10.8f,6.8f,8)),cone(p-v(12,-10.6f,1),2.4f,4,2),2.5f),SK,7);
   },PNT{if(c.mat==WD)wood(c,c.part==1?v(0,1,0):v(1,0,0),.8f);if(c.part==3)c.dt-=.6f;if(c.part==6){V q=c.p-v(-12.4f,-16,1);F e=mx(fabsf(q.x)-7.8f,fabsf(q.y)-5.8f);if(e<0){c.dt+=fabsf(q.x*.74f-q.y)<1.9f?.9f:-1.1f;}else c.dt+=.7f;}
     if(c.part==4||c.part==5){F y=c.p.y+3;if(y>10.4f&&y<13.2f)c.mat=c.part==4?BP:FB;}if(c.part==7)c.dt+=(fbm(c.p*.25f)-.5f)*1.6f+.3f;},{.e=10,.k=.98f});
+  // trade: a jar between two golden arrows, one out and one home
+  render("_trade",GEO{
+    static Prof J=Prof({{4,0},{6,3},{12.5f,14},{12.8f,22},{8,32},{4.6f,37},{4.6f,43},{7.6f,46},{7.6f,48},{4.6f,48}}).sm(6);s(J(p-v(0,-25,-5)),TC,1);
+    static const P2 A[7]={{30,0},{15,-12.5f},{15,-5},{-27,-5},{-27,5},{15,5},{15,12.5f}};s(plate(p-v(0,14,9),A,7,3.4f,2.2f),GD,2);
+    static const P2 B[7]={{-30,0},{-15,12.5f},{-15,5},{27,5},{27,-5},{-15,-5},{-15,-12.5f}};s(plate(p-v(0,-14,9),B,7,3.4f,2.2f),GD,3);
+  },PNT{if(c.part==1){F y=c.p.y+25;if(y>19&&y<22.5f)c.mat=BP;c.dt+=(fbm(c.p*.2f)-.5f);}else c.dt-=.2f;},{.e=6,.k=1});
   // round markers: terracotta and green enamel in bronze
   for(int k=0;k<2;k++)render(k?"_up":"_warn",GEO{F r=len2(p.x,p.y);F dome=4.6f*(1-(r/27)*(r/27));s(mx(r-28,mx(p.z-dome,-(p.z+4)))*.8f,k?GN:RF,1);s(len2(r-28.4f,p.z-1.2f)-2.5f,GD,2);
       if(k){static const P2 A[7]={{0,21},{17.4f,3},{7,3},{7,-18},{-7,-18},{-7,3},{-17.4f,3}};V q=p-v(0,0,5);s(plate(q,A,7,3.4f,1.6f),LN,3);}

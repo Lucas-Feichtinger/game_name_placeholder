@@ -65,7 +65,7 @@ func _init() -> void:
 		picture(["squad_" + kind], kind)
 	for kind in Ship.KINDS:
 		picture(["ship_" + kind], kind)
-	for id in BottomBar.TOOLS + ["build", "ships", "soldiers", "production", "storage"]:
+	for id in BottomBar.TOOLS + ["build", "ships", "soldiers", "production", "storage", "trade"]:
 		picture(["sign_" + BottomBar.SIGNS.get(id, id)], "the sign %s" % id)
 	for kind in ["warn", "up", "badge"]:
 		picture([kind], "the marker " + kind)

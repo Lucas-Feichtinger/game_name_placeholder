@@ -141,21 +141,27 @@ func _work(h: Vector2i, ground: String) -> void:
 			_scatter(h, "bloom", 1, 0.2, Color("f4f0e2"))
 			_scatter(h, "sheep" if ground == "pasture" else "goat", 1, 0.7)
 		"paddy":
-			for p in _rows(h, Vector2(0.32, 0.3), 0.68):
-				plant("rice", p + _off(0.05), r.randf_range(0.85, 1.1), h)
+			for p in _rows(h, Vector2(0.3, 0.3), 0.7):
+				put("plant:rice%d" % (r.randi() % 3), _on(p + _off(0.03)), r.randf_range(-0.35, 0.35), r.randf_range(0.88, 1.12), h)
+			_banks(h)
 		"bamboo":
 			if world.types[kind].has("module_of"):
-				for p in _rows(h, Vector2(0.62, 0.6), 0.52):
-					plant("bamboo", p + _off(0.16), r.randf_range(0.8, 1.15), h)
-		"herbs":
-			for p in _rows(h, Vector2(0.44, 0.42), 0.55):
-				plant("herb", p + _off(0.06), r.randf_range(0.85, 1.2), h)
+				for p in _rows(h, Vector2(0.6, 0.58), 0.52):
+					plant("canes%d" % (r.randi() % 3), p + _off(0.16), r.randf_range(0.82, 1.12), h)
+				if r.randf() < 0.5:
+					plant("shoots0", near(mid, 0.5), 1.0, h)
+		"herbs":  # one kind to a bed, so a garden is a patchwork
+			var herb := int(pick(h, 31) * 4.99)
+			for p in _rows(h, Vector2(0.36, 0.4), 0.56):
+				plant("herb%d" % herb, p + _off(0.03), r.randf_range(0.88, 1.15), h)
 		"lacquertrees":
-			for p in _rows(h, Vector2(1.1, 1.1), 0.56):
-				plant("lacquertree", p + _off(0.16), r.randf_range(0.85, 1.15), h)
+			for p in _rows(h, Vector2(1.0, 1.0), 0.56):
+				put("plant:tapped%d" % (r.randi() % 3), _on(p + _off(0.12)), r.randf_range(-0.7, 0.7), r.randf_range(0.9, 1.12), h)  # the cuts to the front
 		"mulberries":
-			for p in _rows(h, Vector2(0.9, 0.85), 0.56):
-				plant("mulberry", p + _off(0.1), r.randf_range(0.85, 1.15), h)
+			for p in _rows(h, Vector2(0.86, 0.82), 0.56):
+				plant("mulberry%d" % (r.randi() % 3), p + _off(0.08), r.randf_range(0.88, 1.1), h)
+			if r.randf() < 0.3:
+				plant("leafbasket0", near(mid, 0.55), 1.0, h)
 		"forest":  # trees the lumberjack has planted
 			for n in 2:
 				tree(TREES[r.randi() % TREES.size()], near(mid, 0.7), h, n)
@@ -234,6 +240,17 @@ func _border(h: Vector2i, i: int, inset: float) -> PackedVector2Array:
 	for k in 9:
 		pts.append(a.lerp(c, k / 8.0).lerp(c.lerp(b, k / 8.0), k / 8.0))
 	return pts
+
+
+## The low earth bank round a paddy that keeps the water in, following its outline.
+func _banks(h: Vector2i) -> void:
+	for i in Tile.SIDES:
+		if _mine(h + Tile.EDGES[i]):
+			continue
+		var line := _border(h, i, 0.1)
+		for k in range(1, line.size(), 2):
+			var along := (line[k] - line[k - 1]).normalized()
+			put("plant:ricebank%d" % (r.randi() % 2), _on(line[k]), atan2(-along.y, along.x), r.randf_range(0.9, 1.1), h)
 
 
 ## The dry-stone wall round an olive grove, following its outline, with a gate on the side nearest the farm.

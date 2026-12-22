@@ -71,7 +71,7 @@ const ORDER := {
 static func groups_of(world: World, economy: Economy, region: String, t: int) -> Array:
 	var open := func(id: String) -> bool:
 		var d: Dictionary = world.types.get(id, {})
-		return d.has("category") and d.get("region", "west") in ["any", region] and economy.unlock_tier(id) == t
+		return d.has("category") and d.get("region", "west") in ["any", region] and economy.unlock_tier(id, region) == t
 	var out := []
 	var placed := {}
 	for g in ORDER.get(t, []):
@@ -101,7 +101,7 @@ static func materials(world: World, region: String, goods: Array) -> Array:
 	for id in world.types:
 		var d: Dictionary = world.types[id]
 		if d.has("category") and d.get("region", "west") in ["any", region]:
-			for g in d.get("cost", {}):
+			for g in world.cost_of(id, region):
 				used[g] = true
 	return goods.filter(func(g: String) -> bool: return used.has(g))
 
@@ -164,6 +164,7 @@ func _bar() -> void:
 	_door("build", toggle_menu, groups[0])
 	_door("production", hud.production.toggle, groups[0])
 	_door("storage", hud.store_panel.toggle, groups[0])
+	_door("trade", hud.trade.toggle, groups[0])
 	for id: String in TOOLS:
 		var b := _sign(SIGNS.get(id, id), groups[2])
 		b.pressed.connect(func() -> void: game.set_tool(id if b.button_pressed else ""))
@@ -471,7 +472,7 @@ func next_tier() -> void:
 func shown_tiers() -> int:
 	var east := region() == "east"  # not the numerals: they follow the camera to other islands a little later
 	var all: int = game.economy.tiers.keys().filter(func(t: int) -> bool: return (t > 10) == east).size()
-	return all if game.economy.sandbox else clampi(game.economy.reached, 1, all)
+	return all if game.economy.sandbox else clampi(game.economy.reached_in(region()), 1, all)
 
 
 ## A numeral per tier of the region: a line in the people's colour, the numeral, how many live here.
@@ -551,7 +552,7 @@ func update() -> void:
 	for t in numerals:  # tiers not reached yet stay hidden until a house is upgraded to them
 		var people: int = t + 10 if _region == "east" else t
 		numerals[t].visible = t <= shown_tiers()
-		var reached: bool = e.sandbox or t <= e.reached
+		var reached: bool = e.sandbox or t <= e.reached_in(_region)
 		numerals[t].get_node("Numeral").modulate = Color.WHITE if reached else Color(1, 1, 1, 0.4)
 		numerals[t].get_node("Face").modulate = Color.WHITE if reached else Color(0.3, 0.27, 0.25)
 		numerals[t].get_node("Count").text = str(s.have.get(people, 0)) if reached else "–"
@@ -568,7 +569,7 @@ func _locks() -> void:
 	var i: int = game.current_island()
 	for set_ in [hud.buttons, pin_buttons]:
 		for id in set_:
-			var locked: bool = not game.economy.lock_problem(id).is_empty()
+			var locked: bool = not game.economy.lock_problem(id, region()).is_empty()
 			var poor: bool = game.world.types.has(id) and not game.economy.cost_problem(id, i).is_empty()
 			set_[id].self_modulate.a = 0.3 if locked else 0.5 if poor else 1.0
 			set_[id].get_node("Lock").visible = locked
@@ -589,9 +590,9 @@ func _mark() -> void:
 	settle.refresh()
 	var store: bool = hud.store_panel.open and game.tool == ""
 	hud.store_panel.visible = store
-	settle.visible = game.tool == "" and not store and not settle.target.is_empty() and not settle.shut and not hud.production.visible
-	menu.visible = open and game.tool == "" and not store and not settle.visible and not hud.production.visible
-	var on := {"build": menu.visible, "storage": store, "production": hud.production.visible}
+	settle.visible = game.tool == "" and not store and not settle.target.is_empty() and not settle.shut and not hud.big_open()
+	menu.visible = open and game.tool == "" and not store and not settle.visible and not hud.big_open()
+	var on := {"build": menu.visible, "storage": store, "production": hud.production.visible, "trade": hud.trade.visible}
 	for sign_name: String in _doors:
 		_doors[sign_name].set_pressed_no_signal(on.get(sign_name, false))
 	for l in _keys["menu"]:

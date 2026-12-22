@@ -173,8 +173,10 @@ static func surface(coast: float, ground: float, high1: float, ramp1: float, hig
 	return y + peak * clampf(coast / 3.0, 0.0, 1.0)
 
 
-static func _noise(s: int, wave: float, octaves := 3) -> FastNoiseLite:
+## `from`: where on the noise the world's corner lies (World.noise_from), for noise in world units.
+static func _noise(s: int, wave: float, octaves := 3, from := Vector2.ZERO) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
+	n.offset = Vector3(from.x, from.y, 0.0)
 	n.seed = s
 	n.frequency = 1.0 / wave
 	n.fractal_octaves = octaves
@@ -190,8 +192,19 @@ static func _at(angle: float, d: float) -> Vector2:
 	return Vector2.from_angle(deg_to_rad(angle)) * d
 
 
-## Fills the world: fields, terrain, levels, island numbers and rivers.
-static func make(w: World, seed_: int) -> void:
+## From a plan to the ground (both from the island's middle, in shares of its coast radius): a plan with "stretch",
+## [factor, angle], is drawn out along that angle and narrowed across it. `back`: the other way round.
+static func _drawn(plan: Dictionary, q: Vector2, back := false) -> Vector2:
+	if not plan.has("stretch"):
+		return q
+	var turn := deg_to_rad(plan["stretch"][1])
+	var f: float = plan["stretch"][0]
+	var o := q.rotated(-turn)
+	return (Vector2(o.x / f, o.y * f) if back else Vector2(o.x * f, o.y / f)).rotated(turn)
+
+
+## Fills the world: fields, terrain, levels, island numbers and rivers (which can also be drawn later, _rivers).
+static func make(w: World, seed_: int, with_rivers := true) -> void:
 	var n := w.cols * w.rows
 	var f := {}
 	for k in FIELDS:
@@ -214,15 +227,67 @@ static func make(w: World, seed_: int) -> void:
 	_fill_ponds(w, f)
 	_tidy(w, f["high1"])
 	_tidy(w, f["high2"])
-	for o: Dictionary in World.OUTPOSTS:
+	for o: Dictionary in w.posts:
 		_outpost(w, o, seed_, f, who)
 	w.fields = f
 	_tiles(w, seed_, who)
 	w.rivers.clear()
-	for i in w.islands.size():
-		_rivers(w, i, seed_)
-	for o: Dictionary in World.OUTPOSTS:
+	if with_rivers:
+		for i in w.islands.size():
+			_rivers(w, i, seed_)
+	for o: Dictionary in w.posts:
 		_give_away(w, o)
+
+
+## What an island lacks to be played on: empty if it is good. `grand`: it needs a mountain and a plateau too. `town`: so
+## many flat low tiles must lie within 30 tiles of its harbour bay.
+static func problems(w: World, i: int, sea: Sea, grand := true, town := 0.0) -> Array[String]:
+	var out: Array[String] = []
+	var name: String = w.islands[i]["name"]
+	var land := w.island.keys().filter(func(h: Vector2i) -> bool: return w.island[h] == i)
+	var open := land.filter(func(h: Vector2i) -> bool: return w.terrain[h] in World.BUILDABLE).size()
+	if open <= land.size() * 0.75:
+		out.append("too little of %s can be built on: %d of %d" % [name, open, land.size()])
+	if not land.any(func(h: Vector2i) -> bool: return w.terrain[h] == World.T.ROCK and (w.level[h] >= 8 or not grand)):
+		out.append("%s has no mountain" % name)
+	if grand and not land.any(func(h: Vector2i) -> bool: return w.shelf.get(h, 0) >= 3 and w.terrain[h] == World.T.GRASS):
+		out.append("%s has no plateau to build on" % name)
+	if not land.any(func(h: Vector2i) -> bool: return w.terrain[h] == World.T.SAND):
+		out.append("%s has no beach" % name)
+	if town > 0.0 and town_room(w, i) < town:
+		out.append("%s has too little room for a town: %d" % [name, town_room(w, i)])
+	if dock_at_bay(w, i, sea) == Vector2i.MAX:
+		out.append("%s has no room for a harbour at its bay" % name)
+	var shore: String = "fishery" if w.region(i) == "west" else "saltworks"
+	if not land.any(func(h: Vector2i) -> bool: return range(4).any(func(r: int) -> bool: return w.check(shore, h, r).is_empty())):
+		out.append("%s has no place for a %s" % [name, shore])
+	return out
+
+
+## Flat low tiles within 30 tiles of the island's harbour bay.
+static func town_room(w: World, i: int) -> int:
+	var n := 0
+	for h in Tile.within(Tile.from_plane(w.harbours[i]), 30):
+		if w.island.get(h, -1) == i and w.terrain[h] in World.BUILDABLE and w.level[h] <= 4:
+			n += 1
+	return n
+
+
+## Where ships would tie up at a harbour by the island's main bay, or Vector2i.MAX if none fits.
+static func dock_at_bay(w: World, i: int, sea: Sea) -> Vector2i:
+	var bay: Vector2 = w.harbours[i]
+	var best := INF
+	var dock := Vector2i.MAX
+	for h in Tile.within(Tile.from_plane(bay), 28):
+		var d := Tile.to_plane(h).distance_to(bay)
+		if d < best and w.island.get(h, -1) == i:
+			for r in 4:
+				if w.check("warehouse", h, r).is_empty():
+					var b := {"tiles": w.footprint("warehouse", h, r), "rot": r}
+					if sea.has_dock(b):
+						best = d
+						dock = sea.dock(b)
+	return dock
 
 
 ## Raises an outpost's rock out of the sea: a rounded rectangle with a ragged shore, cliffs all round, flat on top.
@@ -279,29 +344,29 @@ static func _give_away(w: World, o: Dictionary) -> void:
 ## Works out the fields round one island.
 static func _island(w: World, index: int, seed_: int, f: Dictionary, who: PackedInt32Array) -> void:
 	var isle: Dictionary = w.islands[index]
-	var plan: Dictionary = PLANS[isle["name"]]
+	var plan: Dictionary = isle["plan"] if isle.has("plan") else PLANS[isle["name"]]
 	var mid: Vector2 = isle["center"]
 	var R: float = isle["radius"] * COAST * plan["size"]
-	var s := seed_ * 31 + index * 101
+	var s: int = isle.get("dice", seed_ * 31 + index * 101)
 	# shape noises follow the island's size, so a small island is as finely shaped as a big one
 	var bend_x := _noise(s + 1, 1.15, 2)
 	var bend_y := _noise(s + 2, 1.15, 2)
 	var ragged := _noise(s + 3, 0.62, 3)
 	var nibble := _noise(s + 9, 0.34, 2)
 	# land noises are in world units: a hill is a hill on every island
-	var swell := _noise(seed_ + 3, 42.0, 2)
-	var edge := _noise(seed_ + 6, 26.0, 3)
-	var edge2 := _noise(seed_ + 16, 22.0, 3)
-	var strike := _noise(seed_ + 4, 60.0, 1)
-	var knolls := _noise(seed_ + 2, 30.0, 2)
-	var bluffs := _noise(seed_ + 5, 34.0, 2)
-	var woods := _noise(seed_ + 1, 30.0, 4)
-	var damp := _noise(seed_ + 8, 48.0, 2)
+	var swell := _noise(seed_ + 3, 42.0, 2, w.noise_from)
+	var edge := _noise(seed_ + 6, 26.0, 3, w.noise_from)
+	var edge2 := _noise(seed_ + 16, 22.0, 3, w.noise_from)
+	var strike := _noise(seed_ + 4, 60.0, 1, w.noise_from)
+	var knolls := _noise(seed_ + 2, 30.0, 2, w.noise_from)
+	var bluffs := _noise(seed_ + 5, 34.0, 2, w.noise_from)
+	var woods := _noise(seed_ + 1, 30.0, 4, w.noise_from)
+	var damp := _noise(seed_ + 8, 48.0, 2, w.noise_from)
 
 	var bays: Array = []
 	for b: Array in plan["bays"]:
 		bays.append([_at(b[0], 1.02 - b[2] * 0.5), b[1], b[2], _at(b[0], 1.0)])
-	w.harbours.append(mid + _at(plan["bays"][0][0], 1.02 - plan["bays"][0][2] * 0.5 - plan["bays"][0][1] * 0.8) * R)
+	w.harbours.append(mid + _drawn(plan, _at(plan["bays"][0][0], 1.02 - plan["bays"][0][2] * 0.5 - plan["bays"][0][1] * 0.8)) * R)
 	var capes: Array = []
 	for b: Array in plan["capes"]:
 		capes.append([_at(b[0], 0.92), b[1], b[2]])
@@ -313,14 +378,16 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 			var rim := Vector2(cos(deg_to_rad(a)) * h[2], sin(deg_to_rad(a)) * h[3]).rotated(turn) + Vector2(h[0], h[1])
 			ramps.append(rim * R)
 		highs.append([Vector2(h[0], h[1]), Vector2(1.0 / h[2], 1.0 / h[3]), -turn, minf(h[2], h[3]) * R, h[5], ramps])
+	var bend: float = plan.get("bend", 0.17)         # how far the noise bends the plan ...
+	var rough: float = plan.get("ragged", 1.0) * 0.16  # ... and frays its coast
 	var to_world := func(q: Vector2) -> Vector2:  # a place in the plan, bent as the island is
-		return mid + (q - Vector2(bend_x.get_noise_2dv(q), bend_y.get_noise_2dv(q)) * 0.17) * R
+		return mid + _drawn(plan, q - Vector2(bend_x.get_noise_2dv(q), bend_y.get_noise_2dv(q)) * bend) * R
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s
 	var first := w.summits.size()
 	var summit := func(p: Vector2, top: float, steep := 1.0) -> void:
 		for b: Array in bays:
-			if (p - mid).distance_to((b[0] as Vector2) * R) < b[1] * R * 1.2 + top * 0.5:
+			if (p - mid).distance_to(_drawn(plan, b[0]) * R) < b[1] * R * 1.2 + top * 0.5:
 				return
 		var dip := deg_to_rad(166.0 + strike.get_noise_2dv(p) * 60.0 + rng.randf_range(-12.0, 12.0))  # broad faces to the left, into the sun
 		w.summits.append(Summit.new(p, top, dip, rng, steep))
@@ -367,7 +434,7 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 	var wood: PackedFloat32Array = f["wood"]
 	var wet: PackedFloat32Array = f["wet"]
 
-	var reach := R * 1.45 + MARGIN
+	var reach := R * 1.45 * maxf(1.0, plan.get("stretch", [1.0])[0]) + MARGIN
 	var lo := Tile.from_plane(mid - Vector2(reach, reach))
 	var hi := Tile.from_plane(mid + Vector2(reach, reach))
 	for k in range(first, w.summits.size()):
@@ -375,12 +442,12 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 	for ty in range(maxi(0, lo.y), mini(w.rows, hi.y + 1)):
 		for tx in range(maxi(0, lo.x), mini(w.cols, hi.x + 1)):
 			var p := Vector2(tx, ty) * Tile.SIZE
-			var q0 := (p - mid) / R
-			var q := q0 + Vector2(bend_x.get_noise_2dv(q0), bend_y.get_noise_2dv(q0)) * 0.17
+			var q0 := _drawn(plan, (p - mid) / R, true)
+			var q := q0 + Vector2(bend_x.get_noise_2dv(q0), bend_y.get_noise_2dv(q0)) * bend
 			var d := q.length()
 			if d > 1.5:
 				continue
-			var e := 1.0 - d + ragged.get_noise_2dv(q0) * 0.16 * _smooth((d - 0.3) / 0.5)
+			var e := 1.0 - d + ragged.get_noise_2dv(q0) * rough * _smooth((d - 0.3) / 0.5)
 			var shelter := 0.0  # 1 in and round a bay: low, sandy, open
 			var bite := 1.0 + nibble.get_noise_2dv(q0) * 0.55  # no bay is a circle
 			for b: Array in bays:
@@ -527,8 +594,8 @@ static func _tiles(w: World, seed_: int, who: PackedInt32Array) -> void:
 	var peak: PackedFloat32Array = f["peak"]
 	var wood: PackedFloat32Array = f["wood"]
 	w.stacks.clear()
-	var sands := _noise(seed_ + 11, 14.0, 2)
-	var shelves := _noise(seed_ + 12, 30.0, 2)
+	var sands := _noise(seed_ + 11, 14.0, 2, w.noise_from)
+	var shelves := _noise(seed_ + 12, 30.0, 2, w.noise_from)
 	for ty in w.rows:
 		for tx in w.cols:
 			var k := ty * w.cols + tx
@@ -577,15 +644,15 @@ static func _tiles(w: World, seed_: int, who: PackedInt32Array) -> void:
 ## It ends up as a smooth line with a water level that never rises, and the tiles it covers become river.
 static func _rivers(w: World, index: int, seed_: int) -> void:
 	var isle: Dictionary = w.islands[index]
-	var plan: Dictionary = PLANS[isle["name"]]
+	var plan: Dictionary = isle["plan"] if isle.has("plan") else PLANS[isle["name"]]
 	var R: float = isle["radius"] * COAST * plan["size"]
 	var coast: PackedFloat32Array = w.fields["coast"]
 	var wet: PackedFloat32Array = w.fields["wet"]
-	var wander := _noise(seed_ + 21, 17.0, 2)
+	var wander := _noise(seed_ + 21, 17.0, 2, w.noise_from)
 	for r: Array in plan["rivers"]:
 		var b: Array = plan["bays"][r[2]]
-		var mouth: Vector2 = isle["center"] + _at(b[0], 1.02 - b[2] * 0.5) * R
-		var spring := Tile.from_plane(isle["center"] + Vector2(r[0], r[1]) * R)
+		var mouth: Vector2 = isle["center"] + _drawn(plan, _at(b[0], 1.02 - b[2] * 0.5)) * R
+		var spring := Tile.from_plane(isle["center"] + _drawn(plan, Vector2(r[0], r[1])) * R)
 		if not w.island.has(spring):
 			continue  # off the edge of a smaller map
 		var path := w._route(spring, Tile.from_plane(mouth), 30000, func(from: Vector2i, to: Vector2i) -> float:

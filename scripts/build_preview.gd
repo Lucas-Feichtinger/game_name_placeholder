@@ -111,7 +111,7 @@ func refresh() -> void:
 			else:
 				tiles = world.road_path(game.road_start, hover)
 				var n: int = game._new_road(tiles)
-				var cost: Dictionary = world.types[tool]["cost"]
+				var cost := world.cost_of(tool, world.region(isle))
 				var price := {}
 				for g in cost:
 					price[g] = n * cost[g]
@@ -164,7 +164,7 @@ func refresh() -> void:
 ## ["6 houses, 12 wood", "2 don't fit  ·  Not enough wood for 3 more"]: what will be built, and what keeps the rest.
 func _plan_text(plan: Array) -> Array:
 	var n := plan.filter(func(p: Dictionary) -> bool: return p["why"].is_empty()).size()
-	var price: Dictionary = game._times(world.types[game.tool]["cost"], n)
+	var price: Dictionary = game._times(world.cost_of(game.tool, world.region(world.island.get(game.house_from, -1))), n)
 	var sum := "%d house%s, %s" % [n, "" if n == 1 else "s", "free" if economy.sandbox else ", ".join(price.keys().map(func(g: String) -> String: return "%d %s" % [price[g], g]))]
 	var parts := PackedStringArray()
 	var blocked := plan.filter(func(p: Dictionary) -> bool: return not p["fits"]).size()

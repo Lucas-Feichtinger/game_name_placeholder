@@ -78,13 +78,13 @@ A modelling agent never edits `grown_kit.gd`. If something is missing, it writes
 
 ### What an agent is told
 
-> Model **<model>** for this Godot game. Read `tasks/modelling/STYLE.md` and `KIT.md`, and the entry **<model>** in `tasks/modelling/BUILDINGS.md` (or `LAND.md`). Look at `before_after.png` and `trial_close.png` in that folder and at the references the entry names. Write only `scripts/models/grown/<model>.gd`. Place the big masses first and look at them at zoom 40 before you add any prop. Finished means: `tests/test_models.gd -- <model>` passes, and you have looked at your pictures at zoom 40, 14 and 7 and gone through the list at the end of `STYLE.md`. Report in `tasks/modelling/reports/<model>.md`: what you made, the picture paths, what you are not happy with, and "For the kit". Start no other agents and change no other file.
+> Model **<model>** for this Godot game. Read `tasks/modelling/STYLE.md` and `KIT.md`, and the entry **<model>** in `tasks/modelling/BUILDINGS.md` (or `LAND.md`). Look at `before_after.png` and `trial_close.png` in that folder and at the references the entry names. Write only `scripts/models/grown/<model>.gd`. Choose the arrangement first ("The arrangement" in `STYLE.md`): never a house on one half and work places on the other; say in your report which one you chose and why it suits the trade. Place the big masses first and look at them at zoom 40 before you add any prop. Finished means: `tests/test_models.gd -- <model>` passes, and you have looked at your pictures at zoom 40, 14 and 7 and gone through the list at the end of `STYLE.md`. Report in `tasks/modelling/reports/<model>.md`: what you made, the picture paths, what you are not happy with, and "For the kit". Start no other agents and change no other file.
 
 ### What the main session checks
 
 1. The test, and that no other file was changed.
 2. The zoom 40 picture: can you tell what it is without its name?
-3. Side by side with the rest of the wave: no two with the same outline, same roof and same colours.
+3. Side by side with the rest of the wave: no two with the same outline, same arrangement, same roof and same colours, and none that is half house, half work places.
 4. Send it back with the one thing to change, at most twice; then hand it to `solver` with what was tried.
 
 ## The board
@@ -100,6 +100,8 @@ The main session keeps it. States: open, building, to check, sent back, done.
 | house3 (villas of 1 to 4 houses) | main session | done | 2026-12-22, his idea; `tests/test_villas.gd`, `tests/test_villa_game.gd` |
 | Kythera, the Spartans' fort (`grown/spartan_fort.gd`, its island in `World.OUTPOSTS`) | main session | done | 2026-12-22; look only, trade and troops come later; `tests/test_outposts.gd` |
 | the 13 tier 2 workplaces | main session | done | 2026-12-22, wave 2 complete |
+| the Jade isles, tiers 1 and 2: jadehouse (8 looks), paddyhut, saltpans, bamboohut, incensehut, incensemaker, mulberryhut, silkworms, silkweaver, porcelainkiln, shrine | main session | to check | 2026-12-22, picture `jade_isles.png`; still old: jademine, jadecarver, lacquerhut, lacquerworks and the house of tier 13 |
+| the Jade isles, the later workplaces: earthpit, rammersyard, shennong, jiaodi, fort, warworkshop, mirrormaker, pearlfishery; the five eastern fields; warriors, crossbow cart, trebuchet | main session | to check | 2026-12-22, picture `jade_workplaces.png`; `tests/test_jadework.gd` |
 | wheat | | open | stage 1 |
 
 ## Done when

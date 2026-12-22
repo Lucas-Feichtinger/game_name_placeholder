@@ -3,6 +3,8 @@ extends SceneTree
 ## Keeps the economy's numbers honest: a well-supplied town of a tier makes money (the surplus pays for building), a bare one much less,
 ## and prints how many houses one producer of each good serves (the ratios the player plans with).
 
+const SHIPPED := ["clay", "copper", "wine", "oil"]  # what the Jade isles get from the Greek islands
+
 var failures := 0
 
 
@@ -26,21 +28,23 @@ func put(w: World, id: String, from: Vector2i) -> Dictionary:
 
 ## Net gold per minute of a town after it settles, its upkeep and its people. `houses` maps tier -> count,
 ## `make` maps building -> count; area producers get their fields. Goods go straight to storage (instant carriers).
-func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
+## In the east the tiers are 11 to 13, and what only the Greek islands make comes by ship.
+func town(houses: Dictionary, make: Dictionary, temple := true, east := false) -> Array:
 	var w := World.new()
 	w.load_types()
-	w.fill(90, 90, World.T.GRASS)
+	w.fill(90, 90, World.T.GRASS, "east" if east else "west")
 	var e := Economy.new(w)
 	var s := e.isle(0)
 	var mid := Vector2i(20, 70)
-	var quarter := {1: mid, 2: mid + Vector2i(0, 12), 3: mid + Vector2i(18, -14)}  # each tier its own part of town
+	var quarter := {1: mid, 2: mid + Vector2i(0, 12), 3: mid + Vector2i(18, -14)}
+	quarter.merge({11: quarter[1], 12: quarter[2], 13: quarter[3]})  # each tier its own part of town
 	var list: Array[Dictionary] = []
 	for tier in houses:
 		for k in houses[tier]:
-			var h := put(w, "house", quarter[tier])
+			var h := put(w, "jadehouse" if east else "house", quarter[tier])
 			h["tier"] = tier
 			list.append(h)
-	if temple:
+	if temple and not east:
 		list.append(put(w, "temple", mid))
 	var spot := 0
 	for id in make:
@@ -64,7 +68,8 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 			if area and area["module"] != "trees":
 				for n in area["tiles"]:
 					put(w, area["module"], w.hub(b))
-	list.append(put(w, "lumberjack", mid + Vector2i(30, 0)))
+	if not east:
+		list.append(put(w, "lumberjack", mid + Vector2i(30, 0)))
 	list.append(put(w, "storehouse", mid + Vector2i(6, 6)))
 	var upkeep: float = w.types["warehouse"]["upkeep"]  # the harbour every island has
 	for b in list:
@@ -73,6 +78,9 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 	for b in list:
 		assert(not b.is_empty(), "every building found room")
 	for t in 900:
+		if east:
+			for g in SHIPPED:
+				s.stock[g] = 50.0
 		e.tick(1.0)
 		for b in w.buildings:  # carriers, instantly
 			for g in b.get("held", {}):
@@ -100,13 +108,14 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 ## enough producers (and their suppliers) for every good the houses need, its services, and enough lower-tier houses
 ## to staff every workplace. Optional needs (pottery, agora, statues) are left out. Returns [houses, make].
 func sized(top: int, top_houses: int) -> Array:
+	var region := "east" if top > 10 else "west"
 	var w := World.new()
 	w.load_types()
 	var e := Economy.new(w)
-	var maker := {}  # good -> the western building that makes it
+	var maker := {}  # good -> the building that makes it there
 	for id in w.types:
 		var p: Dictionary = w.types[id].get("produce", {})
-		if w.types[id].get("region", "west") == "east":
+		if w.types[id].get("region", "west") not in ["any", region]:
 			continue
 		for g in p.get("out", {}):
 			if not maker.has(g):
@@ -143,11 +152,11 @@ func sized(top: int, top_houses: int) -> Array:
 		for id in exact:
 			make[id] = ceili(exact[id] - 0.001)
 		var jobs := {}
-		var staffed: Array = make.keys() + ["lumberjack"]  # town() adds a lumberjack
+		var staffed: Array = make.keys() + (["lumberjack"] if region == "west" else [])  # town() adds a lumberjack
 		for id in staffed:
 			var wk: Dictionary = w.types[id].get("workers", {})
 			if not wk.is_empty():
-				var wt := int(wk["tier"])
+				var wt := int(wk["tier"]) if region == "west" else int(wk.get("tier_east", wk["tier"])) + 10
 				jobs[wt] = jobs.get(wt, 0) + int(wk["count"]) * (1 if id == "lumberjack" else make[id])
 		var changed := false
 		for wt in jobs:
@@ -235,8 +244,39 @@ func _init() -> void:
 	print("tier 3 with a wine chain fewer: net %+.1f gold/min" % under3[0])
 	check(under3[0] < full3[0], "too little wine leaves gold on the table")
 
+	# the Jade isles: the town that lives off rice, salt and incense, then artisans, then nobles
+	var j1 := {11: 34}
+	var j1_make := {"paddy": 3, "saltworks": 2, "incensegarden": 1, "incensemaker": 1, "bamboo": 1, "bambooworks": 1}
+	var jade1 := town(j1, j1_make, false, true)
+	print("Jade isles, tier 1 full town: net %+.1f gold/min on %.0f upkeep, %d people" % jade1.slice(0, 3))
+	check(jade1[0] > 0.0, "a well-supplied town of rice farmers makes money")
+	check(absf(jade1[2] - 306.0) < 5.0, "34 full houses hold about 306 rice farmers (%d)" % jade1[2])
+	var no_salt := j1_make.duplicate()
+	no_salt.erase("saltworks")
+	var saltless := town(j1, no_salt, false, true)
+	print("Jade isles, tier 1 without salt: net %+.1f gold/min" % saltless[0])
+	check(saltless[0] < jade1[0], "too little salt leaves gold on the table")
+	var spare := j1_make.duplicate()
+	spare["paddy"] += 2
+	var ricey := town(j1, spare, false, true)
+	print("Jade isles, tier 1 with 2 paddies too many: net %+.1f gold/min" % ricey[0])
+	check(ricey[0] < jade1[0], "paddies beyond the need cost more than they bring")
+	for top: int in [12, 13]:
+		var plan := sized(top, 24)
+		print("Jade isles, tier %d town: houses %s, buildings %s" % [top - 10, plan[0], plan[1]])
+		var rich := town(plan[0], plan[1], false, true)
+		print("Jade isles, tier %d full town: net %+.1f gold/min on %.0f upkeep, %d people" % ([top - 10] + rich.slice(0, 3)))
+		check(rich[0] > 0.0, "a well-supplied eastern tier-%d town makes money" % (top - 10))
+		check(absf(rich[2] - rich[3]) < rich[3] * 0.02, "every house of it full: %d people of %d" % [rich[2], rich[3]])
+		var short: Dictionary = plan[1].duplicate()
+		for id in ["silkworms", "silkweaver"] if top == 12 else ["lacquerworks"]:
+			short.erase(id)
+		var poorer := town(plan[0], short, false, true)
+		print("Jade isles, tier %d without %s: net %+.1f gold/min" % [top - 10, "silk" if top == 12 else "lacquerware", poorer[0]])
+		check(poorer[0] < rich[0], "a missing good leaves gold on the table")
+
 	# References recorded with the rules sheet whose hash is RULES_HASH (2026-12-22, after the rest of a round
-	# began to carry over in Economy._produce, and the stone road went to 10 gold).
+	# began to carry over in Economy._produce, and the stone road went to 10 gold; the Jade isles' new numbers changed nothing here).
 	# After an edit to the sheet gold and state are only printed: run once and record the new numbers here.
 	_golden("res://tests/fixtures/town_838.json", 627035.154756, 1135.0, 3780391375, 3275407579, 30.0)
 	_golden("res://tests/fixtures/town_stress.json", 618683.493089, 3289.0, 834547287, 1802480465, 0.0)
@@ -246,7 +286,7 @@ func _init() -> void:
 
 
 ## Sixty economy ticks of a fixed town, compared with the numbers recorded before the lookup caches.
-const RULES_HASH := 2732758758
+const RULES_HASH := 638933237
 
 
 func _golden(path: String, gold: float, residents: float, state_hash: int, building_hash: int, tick_limit_ms: float) -> void:

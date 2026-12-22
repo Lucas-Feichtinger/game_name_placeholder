@@ -58,7 +58,7 @@ func _run() -> void:
 		_sentence(Texts.people(t), "tier %d" % t)
 	for kind: String in Ship.KINDS:
 		_sentence(Texts.ship(kind), kind)
-	for id: String in ["select", "demolish", "move", "upgrade", "copy", "build", "production", "storage", "ships", "soldiers", "slot", "pause", "sandbox", "menu", "gold"]:
+	for id: String in ["select", "demolish", "move", "upgrade", "copy", "build", "production", "storage", "trade", "ships", "soldiers", "slot", "pause", "sandbox", "menu", "gold"]:
 		_sentence(Texts.ui(id)[1], id)
 
 	# text can be read in every colour
@@ -210,6 +210,13 @@ func _run() -> void:
 	g._selection_changed()
 	check(hud.panel.visible, "pirates have a panel")
 
+	# a route over four harbours, full to the brim, for the trading screen
+	ship.stops = [made["warehouse"], made["warehouse"], made["warehouse"], made["warehouse"]]
+	ship.plans = [Ship.new_plan(), Ship.new_plan(), Ship.new_plan(), Ship.new_plan()]
+	for k in g.GOODS.size():
+		ship.set_aboard(k % 4, g.GOODS[k], 120)
+		ship.set_ashore((k + 1) % 4, g.GOODS[k], Ship.ALL)
+
 	# nothing over anything else, in windows of every size, with five tiers in the bar
 	g.selected_squads.clear()
 	g.selected = made["house"]
@@ -247,7 +254,13 @@ func _run() -> void:
 			hud.production.toggle()
 			await frames(3)
 			check(_inside(hud, hud.production) and not hud.production.get_global_rect().intersects(hud.bar.row.get_global_rect()), what + "the production list has room: %s" % hud.production.get_global_rect())
-			hud.production.toggle()
+			hud.trade.open(ship)  # takes the ledger's place
+			for k in ship.stops.size():
+				hud.trade.pick_stop(k)
+				await frames(2)
+				check(_inside(hud, hud.trade) and not hud.trade.get_global_rect().intersects(hud.bar.row.get_global_rect()) and not hud.trade.get_global_rect().intersects(hud.top.get_global_rect()), what + "the trading screen has room: %s" % hud.trade.get_global_rect())
+				check(hud.trade.size.is_equal_approx(hud.trade.SIZE), what + "and nothing on it pushes it wider: %s" % hud.trade.size)
+			hud.trade.toggle()
 			await frames(2)
 	# rows stay put when only the numbers change, and when the screen is opened again
 	hud.production.toggle()

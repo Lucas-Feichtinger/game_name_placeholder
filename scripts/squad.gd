@@ -7,7 +7,8 @@ extends Node3D
 signal arrived(s: Squad)
 
 ## men, hit points per man, damage per second, reach, how far it spots enemies, march speed (units/s), the share
-## of damage its armour stops; for the player's: what it costs, whose people serve in it, upkeep, training time.
+## of damage its armour stops; walls: damage a second to buildings, where it differs; at: where it is trained (barracks
+## unless told); machine: the crew pulls one; slots: how many of a ship's it takes up (1). For the player's: what it costs, whose people serve in it, upkeep, training time.
 const KINDS := {
 	"hoplites": {"name": "Hoplites", "men": 8, "hp": 30, "attack": 12, "range": 1.7, "aggro": 7, "speed": 2.0,
 		"armour": 0.35, "cost": {"gold": 120, "armour": 8}, "people": {3: 8}, "upkeep": 12, "train": 30, "side": "player",
@@ -15,6 +16,15 @@ const KINDS := {
 	"archers": {"name": "Archers (Toxotai)", "men": 8, "hp": 18, "attack": 8, "range": 9.0, "aggro": 11, "speed": 2.3,
 		"armour": 0.0, "cost": {"gold": 80, "bows": 8}, "people": {2: 8}, "upkeep": 8, "train": 25, "side": "player",
 		"about": "Perioikoi with bows. They shoot from 9 away; keep them behind the hoplites."},
+	"warriors": {"name": "Warriors (Ji)", "men": 6, "hp": 20, "attack": 7, "range": 1.7, "aggro": 7, "speed": 2.2, "at": "fort",
+		"armour": 0.1, "cost": {"gold": 60, "poles": 4}, "people": {12: 6}, "upkeep": 6, "train": 20, "side": "player",
+		"about": "Artisans with halberds and hide armour. Cheap and quick to raise, but no match for hoplites."},
+	"crossbowcart": {"name": "Crossbow cart", "men": 6, "hp": 14, "attack": 8, "range": 11.0, "aggro": 13, "speed": 1.1, "at": "warworkshop",
+		"armour": 0.0, "cost": {"gold": 150, "poles": 6, "bronze": 2}, "people": {12: 6}, "upkeep": 10, "train": 45, "side": "player", "machine": true, "slots": 2,
+		"about": "A great crossbow on wheels. It stops to shoot, far and hard, and is helpless up close."},
+	"trebuchet": {"name": "Trebuchet", "men": 6, "hp": 14, "attack": 2, "walls": 10, "range": 14.0, "aggro": 16, "speed": 1.1, "at": "warworkshop",
+		"armour": 0.0, "cost": {"gold": 250, "poles": 10, "bronze": 4}, "people": {12: 6}, "upkeep": 14, "train": 60, "side": "player", "machine": true, "slots": 2,
+		"about": "Its crew hauls on the ropes and stones fly at walls from out of reach. It hardly hits soldiers."},
 	"raiders": {"name": "Pirate raiders", "men": 6, "hp": 25, "attack": 9, "range": 1.7, "aggro": 8, "speed": 2.2,
 		"armour": 0.1, "bounty": 60, "side": "pirates",
 		"about": "They land from a pirate ship, loot your harbour and sail off with what they carry."},
@@ -24,6 +34,8 @@ const KINDS := {
 }
 const ROW := 4         # men side by side
 const SPACING := 0.3   # between men
+const Machines := preload("res://scripts/grown_machines.gd")
+const CREW := [Vector3(-0.34, 0, 0.78), Vector3(0.34, 0, 0.78), Vector3(-0.62, 0, 0.3), Vector3(0.62, 0, 0.3), Vector3(-0.6, 0, -0.5), Vector3(0.6, 0, -0.5)]  # round a machine
 const FALLEN_FOR := 8.0  # seconds a fallen soldier lies before he is gone
 
 var kind := "hoplites"
@@ -64,6 +76,11 @@ func is_enemy() -> bool:
 	return side != "player"
 
 
+## How many slots of a ship it takes up.
+static func room(kind_: String) -> int:
+	return int(KINDS[kind_].get("slots", 1))
+
+
 ## A squad at full strength with its men in formation.
 static func make(kind_: String, w: World, at: Vector2) -> Squad:
 	var s := Squad.new()
@@ -72,6 +89,11 @@ static func make(kind_: String, w: World, at: Vector2) -> Squad:
 	s.world = w
 	s.hp = s.max_hp()
 	s.position = Vector3(at.x, TerrainChunk.height_at(w, at), at.y)
+	if KINDS[kind_].has("machine"):
+		var mi := MeshInstance3D.new()
+		mi.name = "Machine"
+		mi.mesh = Machines.mesh(kind_)
+		s.add_child(mi)
 	for i in KINDS[kind_]["men"]:
 		var m := Worker.soldier(kind_, i)
 		s.add_child(m)
@@ -82,6 +104,8 @@ static func make(kind_: String, w: World, at: Vector2) -> Squad:
 
 ## Where man i stands in the formation, in the squad's frame (front is +z, the way it faces).
 func slot(i: int) -> Vector3:
+	if KINDS[kind].has("machine"):
+		return CREW[i % CREW.size()]
 	var n: int = KINDS[kind]["men"]
 	var row := i / ROW
 	var col := i % ROW
@@ -121,7 +145,7 @@ func _process(dt: float) -> void:
 			_heading = atan2(to.x, to.y)
 	rotation.y = lerp_angle(rotation.y, _heading, minf(1.0, dt * 6.0))
 	position = Vector3(here.x, TerrainChunk.height_at(world, here), here.y)
-	var pose := "march" if moving else ("shoot" if kind == "archers" else "thrust") if fighting else "stand"
+	var pose := "march" if moving else ("shoot" if kind == "archers" else "dig" if KINDS[kind].has("machine") else "thrust") if fighting else "stand"
 	for i in men.size():
 		var m := men[i]
 		var g := global_transform * slot(i)  # each man on the ground under his own feet

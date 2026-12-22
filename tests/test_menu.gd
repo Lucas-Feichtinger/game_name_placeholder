@@ -146,6 +146,7 @@ func _run() -> void:
 	for round in 2:
 		g._add_view(w.place("house", _free(w, "house"), 0))
 		g._saved_at = -1
+		GameMenu.choice["which"] = "now"
 		m.open("new")
 		var start: Button = buttons(m, "Start")[round]
 		start.pressed.emit()

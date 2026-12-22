@@ -76,7 +76,7 @@ func setup(g: Node, h: Hud) -> void:
 func _process(_dt: float) -> void:
 	if game == null or game.economy == null or open:
 		return
-	var key := [game.current_island(), game.world.gen, game.economy.reached, game.economy.sandbox]
+	var key := [game.current_island(), game.world.gen, game.economy.reached, game.economy.reached_east, game.economy.sandbox]
 	if key != _prep_key or cells.is_empty():
 		_prep_key = key
 		refresh()
@@ -105,6 +105,8 @@ func load_again() -> void:
 	_left = null
 	if hud.production.visible:
 		hud.production.toggle()
+	if hud.trade.visible:
+		hud.trade.toggle()
 	if game.tool:
 		game.set_tool("")
 	tend()
@@ -145,7 +147,7 @@ func tend() -> void:
 	if game.fleet.moored(s):
 		if s != _left:
 			next = s
-			if not open and game.tool == "" and not hud.production.visible:
+			if not open and game.tool == "" and not hud.big_open():
 				_set_open(true)
 				_followed = true
 	else:
@@ -213,6 +215,7 @@ func _set_open(on: bool) -> void:
 		quay = {}
 	if on:
 		hud.production.visible = false
+		hud.trade.visible = false
 	hud.bar._mark()
 	hud.panel.refresh()  # a ship's hold is shown here or there
 
@@ -239,7 +242,7 @@ static func goods_of(w: World, e: Economy, i: int, all: Array, ledger: Dictionar
 	var out := [[], [], []]
 	for g: String in all:
 		var maker := BottomBar.maker_of(w, w.region(i), g)
-		if ledger.has(g) or (maker and e.lock_problem(maker).is_empty()):
+		if ledger.has(g) or (maker and e.lock_problem(maker, w.region(i)).is_empty()):
 			out[1 if g in building else 0 if needs.has(g) else 2].append(g)
 	return out
 
@@ -253,7 +256,7 @@ func refresh() -> void:
 	var ledger := _led
 	var keys := ledger.keys()
 	keys.sort()
-	var goods_key := [i, e.reached, e.sandbox, keys]
+	var goods_key := [i, e.reached, e.reached_east, e.sandbox, keys]
 	if goods_key != _goods_key:
 		_goods_key = goods_key
 		_goods = goods_of(game.world, e, i, game.GOODS, ledger)
@@ -385,7 +388,7 @@ static func hold_slots(h: Hud, s: Ship, columns: int, wide: float, act := Callab
 					c["hint"] = "Click to unload"
 				return c))
 	for q: Squad in s.troops:
-		grid.add_child(_slot(h, Art.icon("squad_" + q.kind, 24), str(q.alive()), wide, Callable(), func() -> Dictionary: return Hud.HoverCard.plain(q.title, "%d men aboard. They take up a slot." % q.alive())))
+		grid.add_child(_slot(h, Art.icon("squad_" + q.kind, 24), str(q.alive()), wide, Callable(), func() -> Dictionary: return Hud.HoverCard.plain(q.title, "%d men aboard. They take up %s." % [q.alive(), "a slot" if Squad.room(q.kind) == 1 else "%d slots" % Squad.room(q.kind)])))
 	for k in s.slots() - s.used_slots():
 		grid.add_child(_slot(h, null, "", wide, Callable(), func() -> Dictionary: return Hud.HoverCard.plain("Empty slot", "Room for %d of one good, or a squad." % Ship.SLOT)))
 	return grid

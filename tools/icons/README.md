@@ -11,6 +11,8 @@ These scripts paint the PNGs (64×64 or a little more) in `assets/icons/` and th
 |---|---|
 | `roads_harbour_wood`, `quarry_temple_bread` | dirt path, stone road, harbour, warehouse, woodcutter camp; limestone quarry, temple, bread |
 | `t2_*`, `t3_*` | the buildings of tiers II and III, the Jade isles |
+| `bamboo_works` | bamboo workshop, bamboo poles |
+| `jade_workplaces` | the Jade isles' later workplaces, their goods (loam, rammed earth, mirrors, pearls) and squads (warriors, crossbow cart, trebuchet) |
 | `fields` | fields, pastures, groves, and the pirate stockade |
 | `goods_*` | goods and the gold coins |
 | `people`, `soldiers`, `gods` | the eight kinds of people, the four kinds of soldiers, the gods' signs |

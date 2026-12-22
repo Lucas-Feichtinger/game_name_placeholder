@@ -17,11 +17,11 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
 - **West: the Greek isles** (~500 BC flavour). City-states, temples, the agora, triremes.
 - **East: the Jade isles**, inspired by ancient China (Warring States flavour): rice terraces, silk, bronze bells, pagoda shrines, crossbows.
 - Historically the two never met directly. This world is semi-fictional, so they do.
-- **Between them: the Deep**, open sea with pirates, storms and the Kraken.
+- **Between them: open sea,** no wider than between any two islands. The Deep, a stretch of its own with pirates and the Kraken, is gone (user, 2026-12-22: "this should also remove the deep").
 
 ## 3. World and map
 
-- **One continuous map**, roughly west to east: Greek isles, the Deep, then the Jade isles.
+- **One continuous map**, roughly west to east: Greek isles, then the Jade isles.
 - **Grid (2026-12-18): square tiles with diagonals**, 1.6 units a side. That is about the old hexes' area, so islands and buildings kept their size; until then the map was pointy-top hexes.
   - Every tile has 8 neighbours. Roads, carriers, soldiers and ships move diagonally; a diagonal step costs √2 and may not squeeze between two blocked tiles.
   - Distances are measured straight (rounded), so reaches, field areas and service ranges are round patches of tiles.
@@ -60,13 +60,29 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
   - **Graphics (2026-12-22).** The depth pre-pass **stays on**: switched off it saved about 2.8 ms, but the outline pass reads the normals it writes, and close up it drew ridge lines and speckled boxes all over the grass and darkened flowers and bushes (user, 14:40: "i have theese fragments when zooming in"). Trees switch to the middle version at 120 units, about zoom 50: the plan's 90 made the near trees coarse at zoom 20 and at the starting zoom 40, and 120 keeps those views on the near trees. Figures stop animating once the lens is past 200 units, the same distance at which their meshes already hide. The Shadows row says Crisp takes more graphics memory. Sharp stays the zoomed-out default until that choice is made.
   - **Saves and panels (2026-12-22).** Autosave takes the picture on one frame, packs on the next, and writes the JSON on a worker. A load, a manual save, or quitting waits for that write. Field owners are packed from an index built once. The storage panel builds its cells while it is closed, so selecting a warehouse on the 838-building town stays under 16 ms. The production screen and the save list keep their rows and pictures, and only the numbers move. Save pictures are resized with bilinear filtering. Version 6 and version 5 saves still load.
 
-### 3.1 The Greek archipelago (spec, draft 2026-12-22, not built yet)
+### 3.1 The Greek archipelago (built 2026-12-22)
+
+**As built:** `scripts/archipelago.gd` makes the map, New game asks for it, `World.map` holds the choices and saves keep them.
+- **New game** (game menu): Islands (new ones · as now · the first eight), a map number to type or roll, Shape, Map size, Island size, Fertile land, Variety. The game still opens on the eight hand-made islands.
+- **The map is square** (user, 2026-12-22: "it should be more of a square with big islands in a shape selectable from the creation"). **Shape** is how the large islands lie, Thera among them: Ring · Crescent (open to the east, Thera in the middle of the bow) · Star (Thera in the middle) · Chain (corner to corner) · Scattered. The medium and small ones fill the sea between. The Jade isles lie one above the other in the east. Medium is about 650 to 700 tiles a side.
+- **Sizes** (user, same message: "large islands should be as big as thera", medium "between the current medium size and the old large size", small "between the current small size and the old medium"): large 7,000–8,600 buildable tiles, medium 1,900–3,000, small 700–1,200. These replace the numbers in the spec below. The Jade isles keep theirs (4,517 and 2,509).
+- **Each island is made alone** on a small world on a thread: plan, shape, measure, resize until its buildable tiles fit its class, then checked (`IslandMaker.problems`: harbour, beach, fishery, mountain, plateau, town room). After 6 failed plans it takes a hand-made one. Then it is set into the sea.
+- **Shapes:** highland, twin bays, crescent, long, gentle, fortress, rock. A plan can be drawn out (`stretch`), bent and frayed more than the hand-made ones. Thera is tile for tile the old one.
+- **Clay** (user, 2026-12-22: "clay should not be on every island"): only clay islands have pits. Melos on the fixed map. On a new map the smaller island nearest to Thera has clay, the next nearest marble, and a few others clay too. Pits already standing elsewhere keep working and can be moved.
+- **Flax** is a fertility: on the fixed map only Thera has it.
+- **Kythera's fort** lies on the seaward side of Thera. The Jade isles follow in the east, across an ordinary stretch of sea.
+- **Sandbox** ignores fertility. **Names** with what grows there stand over the islands from zoom 200 on (`scripts/isle_names.gd`).
+- Measured in the running game: a new Medium map in about 10 s with 520 MB (the goals were 10 s and 500 MB); the most there can be, Large with Larger islands, 15 s and 700 MB. Frames far out take as long as on the fixed map.
+- Numbers: `[islands]` in the rules sheet. If islands ever come out differently, raise `Archipelago.VERSION`: saves of the older ones are then refused.
+- Tests: `test_archipelago` (5 maps with different choices; start, save, load, change of map). Picture: `--map seed,size,island size,fertile,variety,shape`.
+
+**The spec it follows:**
 
 User, 2026-12-22: "at least 20 different large islands, 15 medium sized islands and 15 small ones (for the greek side)", "a certain randomness but not too much", "settings to change this", "fertilities for tier 1 on the big islands like wheat, olives and flax, ores should be separate".
 
 **Decided (user, 2026-12-22):**
 - **Thera stays** as the hand-made home island, at its current size, and keeps its copper. "Home" in the tables below means Thera: grain, olives, flax and copper.
-- **All the other islands are free to settle.** No island is held by pirates, so Skyros loses its pirates. Pirate ships on the Deep are not covered by this.
+- **All the other islands are free to settle.** No island is held by pirates, so Skyros loses its pirates. 
 - **The Jade isles stay** as they are for now.
 - **Longer sailing:** the open sea between islands is wider than the minimum gap, so sailing out is a real trip.
 - The **solver** agent plans the build first.
@@ -90,9 +106,9 @@ User, 2026-12-22: "at least 20 different large islands, 15 medium sized islands 
 | Class | Buildable tiles | Like today's | Shape |
 |---|---|---|---|
 | Home | Thera as it is (7,803) | Thera | hand-made |
-| Large | 2,800–4,200, with at least 1,200 tiles of town room by the harbour bay | Naxos | 1–3 bays, a plateau, often an upland, 0–2 rivers, mountains |
-| Medium | 1,000–1,800 | Kythos, Melos | 1–2 bays, a plateau or a knoll, sometimes a stream |
-| Small | 300–700 | Anafi, Skyros | 1 bay, mostly rock and cliffs round a small plain |
+| Large | 7,000–8,600, with at least 1,200 tiles of town room by the harbour bay | Thera | 1–3 bays, a plateau, often an upland, 0–2 rivers, mountains |
+| Medium | 1,900–3,000 | between Melos and Naxos | 1–2 bays, a plateau or a knoll, sometimes a stream |
+| Small | 700–1,200 | Skyros, Melos | 1 bay, mostly rock and cliffs round a small plain |
 
 How many of each the map gets is set by Map size (the table under "Decided").
 
@@ -107,7 +123,7 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 | Medium | 1–2 from grapes, wool, olives, grain and flax (grapes and wool most often) | half of them: 1 of marble, copper or tin; otherwise murex |
 | Small | 0–1 from grapes and wool | 1 of copper, tin or marble (sometimes 2); murex on some |
 
-- **Flax becomes a fertility.** Today a flax farm grows anywhere. Clay stays as it is, possible anywhere, because tier 2 needs pots.
+- **Flax becomes a fertility.** Clay too, see "As built".
 - **Not fertilities:** limestone (poros) is quarried from any rock, because tier 2 needs it to move up and must never be locked. Wood grows in any forest, and fish live along any coast.
 - **Guarantees, on every map size and every setting.** If a roll breaks one of these, it is rolled again and then repaired:
   - every Greek fertility on at least one island: grain, olives, flax, grapes, wool, murex, copper, tin and marble
@@ -134,7 +150,7 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 | Fertile land | Scarce · **Normal** · Rich | the extra crop on a large island: never · about half · always (2 of the 3 staples in every case); crops only, not ores |
 | Variety | Low · **Normal** · High | how far sizes and shapes vary: a third of the class ranges · the class ranges · 1.5× them; the guarantees hold at every level |
 
-**What this touches** (for the build, after the open questions are settled):
+**What this touched:**
 - `World.ISLANDS` and `IslandMaker.PLANS` become generated instead of hand-written.
 - The map size goes into the save.
 - Speed: measured at these sizes, the tile dictionaries can stay. The plan has three small fixes: a faster sea-route method, the sea graph on Godot's grid pathfinder, and compressed terrain in saves. Budgets: a new game in 10 s or less, 500 MB or less, routes 50 ms or less, the autosave 80 ms or less.
@@ -203,28 +219,47 @@ Tiers 4-5 are unchanged and will be reworked later.
 Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes, marble · **Kythos** tin, murex. Mines and quarries must stand next to rock: a mountain, or the foot of an inland cliff. Placing a quarry or mine **snaps** it to the best spot against the rock (within a tile of the mouse) and turns its cut face or tunnel heap to the rock. A cliff behind a quarry shows freshly cut stone with blocks at its foot.
 
 ### 5.2 Jade-isle tiers (3)
+**The new start** (user, 2026-12-22): the whole plan is in `plans/jade-isles.md`. Built so far is everything that works with the models and icons there are (user: "start building everything where nothing new like models have to be created"). The bamboo workshop followed the same day. Then (user: "create the workplaces that I planned but don't exist yet") rammed earth, the Hall of Shennong, the wrestling ring, fort, war workshop with its machines, mirror maker and pearl fishery. Still to come: the junk.
+
 | Tier | Needs | Unlocks |
 |---|---|---|
-| 1. Rice farmers & fishers | rice, fish, salt | paddies, bamboo, salt works |
-| 2. Artisans & monks | silk clothing, ceramics, incense | silk chain, shrines, crossbowmen |
-| 3. Nobles & scholars | jade, lacquerware, **Greek wine**, **Greek olive oil** | elite troops, palace |
+| 1. Rice farmers | rice, salt, incense | paddy, salt works, bamboo cutter and workshop, incense garden and maker, earth pit, rammer's yard; from 300 people the Hall of Shennong |
+| 2. Artisans & monks | tier 1's needs, silk, porcelain, shrine, wrestling ring | silk chain, porcelain kiln, shrine, wrestling ring, fort, war workshop, tin mine, foundry, woodcutter, shipyard, stone road |
+| 3. Nobles & scholars | silk, jade, lacquerware, bronze mirrors, pearls, **Greek wine**, **Greek olive oil** | jade mine and carver, lacquer plantation and workshop, mirror maker, pearl fishery |
 
-**As built in M7:**
-- Two Jade isles east of the Deep (a wide stretch of open sea): **Lianhua** (rice, mulberry, incense) and **Yushan** (rice, lacquer, jade).
-- Eastern houses start as rice farmers (tiers 11-13 internally). Buildings belong to the Greek islands, the Jade isles, or both (roads, warehouse, shipwright, fishery, lumberjack, clay pit). A building's worker level maps to the local society, so an eastern fishery employs rice farmers.
-- The first eastern houses cost **wood shipped from the west**; after that the eastern material is **bamboo** (bamboo cutter with bamboo groves). Artisans move up with bamboo + ceramics.
+- Two Jade isles in the east: **Lianhua** (rice, mulberry, incense, tin) and **Yushan** (rice, lacquer, jade, tin). More islands come later (user).
+- **Each side of the sea makes its own way:** `Economy.reached` for the Greek islands, `reached_east` for the Jade isles. Greek Spartiates unlock nothing in the east.
+- Tiers are 11-13 internally. Buildings belong to the Greek islands, the Jade isles, or both (roads, harbour, warehouse, shipwright, woodcutter, tin mine, foundry). `unlock_east` and `worker_tier_east` in the rules sheet say where a shared one differs in the east. A building's worker level maps to the local society.
+- **No fish and no clay in the east** (user): fishery and clay pit are Greek only.
+- **Bamboo poles are the building material** (user: "add a building that converts raw bamboo to a building material the bamboo should be only a good on its own"). Bamboo cutter → raw bamboo → bamboo workshop → poles, one to one. What costs wood in the west costs as many poles there (`World.cost_of`), and nothing is built of raw bamboo: it is only used up by the workshop, the porcelain kiln and the lacquer workshop. Cutter, groves and workshop cost gold only, so nobody gets stuck. A new harbour in the east brings 30 poles (`colony_poles`) for the first houses; the ship still needs 10 wood to found it.
+- **Bamboo workshop** (`grown/bambooworks.gd`, the first eastern model in the new style): green canes in a stack at the left front, a long bed of embers with canes turning from green to gold over it, a tall rack of finished poles tied with red cord, a shed of woven bamboo under a reed roof with the splitting bench.
+- **From the Greek islands by ship:** clay for porcelain, copper for bronze, wine and oil for nobles.
+- **Rammed earth is the second building material**, as poros is in the west: earth pit → loam, + bamboo → rammer's yard → rammed earth. Moving a house up to tier 2 takes 2, a tile of stone road 1, porcelain kiln, foundry, wrestling ring and mirror maker 4, shrine and war workshop 6, the fort 12. `cost_east` in the rules sheet is what a shared building costs there, where more than the wood differs.
+- **Hall of Shennong:** `unlock_people = 300` rice farmers living on all Jade isles at once; once reached it stays unlocked and is saved (`Economy.most`). Rice paddies, incense gardens, mulberry farms and lacquer plantations within 12 tiles work 25% faster (`boost`), as far as the hall has its 10 people. Two halls don't add up.
 - Chains:
   - paddy + paddy fields → **rice**
   - coast salt works → **salt**
-  - mulberry farm + bushes → leaves → silkworm house → cocoons → silk weaver → **silk**
-  - clay + bamboo → porcelain kiln → **ceramics**
   - incense garden + herb beds → herbs → incense maker → **incense**
+  - mulberry farm + bushes → leaves → silkworm house → cocoons → silk weaver → **silk**
+  - Greek clay + bamboo → porcelain kiln → **porcelain** (`ceramics` in the files)
+  - tin mine (rock) + Greek copper → foundry → **bronze**
   - lacquer plantation + trees → lacquer + bamboo → lacquer workshop → **lacquerware**
+  - bronze → mirror maker → **bronze mirrors**; pearl fishery (any eastern coast) → **pearls**
   - jade mine (rock) → jade carver → **jade**
-- The shrine (pagoda) is the artisans' public building. Nobles want jade, lacquerware, silk, **Greek wine and Greek olive oil**, which is the reason to run the east-west route.
+- **Old saves:** eastern fisheries and clay pits are taken away and paid back in full, the bamboo in store becomes poles, and every eastern harbour of the player has at least 30 of them (`SaveGame.settle_east`).
 - The Greek gods don't act in the east.
 
-**Planned:** Greek tiers 4-5 want eastern goods (silk, ceramics, incense); eastern spirits or ancestors in place of gods; the Deep gets its Kraken in M8.
+**Numbers on the Greek scale** (2026-12-22; shipped goods count as there, their cost in the west is not in it). `tests/test_balance.gd` keeps them:
+
+| Well-supplied town | Net gold / min | With something wrong |
+|---|---|---|
+| 34 farmers' houses (306 people), 3 paddies, 2 salt works, 1 incense chain, bamboo cutter and workshop | +61 | no salt: +12, 2 paddies too many: +11 |
+| 24 artisans' and 29 farmers' houses | +578 | no silk: +456 |
+| 24 nobles', 10 artisans' and 26 farmers' houses | +1,203 | no lacquerware: +1,059 |
+
+One producer supplies: paddy 13 houses, salt works 26, incense maker 40, silk weaver 40, porcelain kiln 33, jade carver 30, lacquer workshop, mirror maker and pearl fishery 37.
+
+**Planned:** Greek tiers 4-5 want eastern goods (silk, ceramics, incense); eastern spirits or ancestors in place of gods.
 
 ### 5.3 Production chains (first draft)
 **West**
@@ -234,14 +269,19 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
   - **Olive fields:** rich dark worked soil (clods, faint furrows, pebbles, straw) with old olive trees in rows. Each tree has a twisted trunk splitting into limbs, branches out to clumps of narrow silver-green leaves, and a few olives.
   - Fields are ringed by dry-stone walls: rough, pointed, uneven rocks heaped without mortar, the odd stone standing on end, with moss, lichen and grass at the foot. Neighbouring fields share one wall, and a plank gate between two rough standing stones faces the farm.
   - Fields, area modules and buildings all follow the slope of the land.
-- **Design every building from its job.** List what the trade needs to get its work done, lay those workspaces out first, and build the house around them. For example, a sailmaker needs a long table to lay out and sew canvas, a bucket of paint or dye, and an open roof to work under. Each layout is unique to its building, never the shared homestead plan, and it fills every tile of the footprint: the buildings stay ordinary rectangles, placed to use the whole plot, with no centred box.
+- **Design every building from its job.** List what the trade needs to get its work done, lay those workspaces out first, and let them decide what is built. **Never half house, half workstations** (user, 2026-12-22: "dont make them be half part of houses and half of workstations, i want them to be random but matching the production"; for every model from then on): the arrangement is irregular, different for each building and comes from the production; a trade that needs no house gets none. For example, a sailmaker needs a long table to lay out and sew canvas, a bucket of paint or dye, and an open roof to work under. Each layout is unique to its building, never the shared homestead plan, and it fills every tile of the footprint: the buildings stay ordinary rectangles, placed to use the whole plot, with no centred box.
 - **Every building has the new harbour's level of detail, but its own form.** The harbour and the tier 1 buildings are the benchmark for detail, not a template. Each building must say what it is at a glance. Looks follow `references/grape-farm.jpg`, `farm-wheat.jpg`, `warehouse.jpg`, `warehouse1.jpg` and `bakery.jpg`: two-storey houses with a stone ground floor and coloured plaster above, outside stairs, balconies and awnings, tall stone chimneys, arched doors, and courtyard wings.
 - **Grain fields** match the olive field's ground: rich, plowed brown soil with pebbles and stone chips. Loose field stones lie along the outer edges, with no wall. Ripe wheat is sown in rows from tip to tip of each tile, each stalk with a nodding bearded ear.
 - **Workplaces without a harbour or warehouse within 12 tiles** stop once they hold 5 goods. Placing one there shows a warning, and an idle worker stands at its spot.
   - The looks of the harbour and of all tier 1 and tier 2 buildings are in section 10, **Building forms**. The forms below are the older models that still stand in the game.
   - **Grape farm:** a tall two-storey stone farmhouse with quoins, a steep mossy roof and a chimney, a long low wing with a plank awning, an arched door under a vine, vine rows on wires, a treading vat, crates of grapes and barrels.
   - **Fishery:** its back row stands on the shore, its front row on the water. Placing it snaps it (within two tiles of the mouse) to the nearest spot and turn where exactly its two front tiles are on the sea. Carriers collect from its shore side.
-  - Eastern workplaces use a rendered cottage with red posts, lattice windows and upturned tiled eaves.
+  - **The Jade isles** (2026-12-22; user, 2026-12-22: "tier 1 more thatch and simple. tier 2 more nice with the greenish roofs and a richer look overall"; shared pieces in `scripts/grown_east.gd`, each layout at the top of its file in `scripts/models/grown/`). None is half house, half work:
+    - Tier 1, straw, mud and bamboo: rice farm (water steps down through the plot, the store on legs in it), salt works (a ring of pans round a tower of brushwood), bamboo cutter (a clearing in living bamboo), bamboo workshop, incense garden (beds in a ring round an open drying house), incense maker (red and yellow fans between two small roofs).
+    - Tier 2, green glazed roofs and red posts: mulberry farm (a covered walk through the trees), silkworm house (one tall louvred house with the work hung round it), silk weaver (a court with silk across it, the loom tower at its corner), porcelain kiln (a dragon kiln climbing across the plot), shrine (a pagoda with a gate and a bell).
+    - Later workplaces: earth pit (a small theatre cut into the hill), rammer's yard (a striped wall growing through the plot), Hall of Shennong (straw on red posts, with the winnowing fan, the three-tube seed drill and the horse with a breast strap), wrestling ring, fort (towers of different height round a drill ground), war workshop (a trebuchet going up between two wings), mirror maker (the work goes round a furnace under a pointed roof), pearl fishery (a pavilion on legs over the waterline, raft and diver).
+    - Fields (`scripts/grown_crops.gd`, `scripts/crops.gd`): paddies as one sheet of water inside an earth bank, dense bamboo groves, herb beds in one colour a tile, lacquer trees with cut and tapped trunks, mulberry bushes with leaf baskets.
+    - Houses have four looks in each of the two tiers. The nobles' house and the jade and lacquer buildings of tier 3 are still the older models: a rendered cottage with red posts, lattice windows and upturned tiled eaves.
   - On the older models every rendered wall (houses, civic buildings, furnaces) gets the damp foot, flaked patches, cracks, eave stain and moss; every gable roof gets antefixes, beam ends, a round ridge, moss and odd tiles. Stone walls get moss at the foot.
   - Yards show the work of the trade: a few clear work places with open ground between them, not every corner filled (user, 2026-12-22: "too cramped with things").
 - sheep → weaver → **wool clothing**
@@ -267,9 +307,9 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 - Buildings cost gold + **wood** (from lumberjacks next to forest).
 - Houses (Greek and Eastern) cost nothing to place.
 - A house has base residents, plus a bonus for each need that is supplied. Taxes are paid per resident; the first tier of each society pays double its old rate (1.2 and 1.4 gold per resident per minute).
-- The second tier still wants the first tier's goods (Greek: fish and olives; Eastern: fish and salt), with the same resident bonus, so a house that moves up keeps its people and pays more, never less.
+- The second tier still wants the first tier's goods (Greek: fish and olives; Eastern: rice, salt and incense), with the same resident bonus, so a house that moves up keeps its people and pays more, never less.
 - How well a good is supplied changes gradually: when it runs out, or when it arrives, the need takes a minute to go from unmet to met (or back), so residents and taxes don't jump.
-- A new house costs 2 wood, in the east too, where the first wood is shipped from the west (free in sandbox).
+- A new house costs 2 wood, in the east 2 bamboo (free in sandbox).
 - Wood (bamboo in the east) costs rise with the tier: tier 2 workplaces cost twice the wood they did, tier 3 workplaces 2.5 times, and the later civic buildings (agora, bathhouse, gymnasium, architects, shipwright) 10-18 wood.
 - Residents are the workforce of their tier. Production slows when there aren't enough of them, so upgrading every house leaves the tier-1 jobs empty. The "Upgrades on/off" switch controls this.
 - One shared island storage (50 per good, +50 per harbour). Warehouses add none, they only send carriers (user, 2026-12-20). Anything over the limit stays, but no more comes in.
@@ -283,18 +323,25 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 
 ## 6. Trade
 
-**As built:** routes have 2-4 harbour stops, visited in order. Each good gets a load stop and an unload stop (1→3 etc.). Game speed: pause (Space), 1×, 2×, 4×. Autosave every 5 real minutes of play (a setting) to a separate file; F9 loads whichever save is newest.
+**As built:** routes have 2-4 harbour stops, visited in order. Every stop has its own plan of what is unloaded and loaded there (see "The trading screen" below). Game speed: pause (Space), 1×, 2×, 4×. Autosave every 5 real minutes of play (a setting) to a separate file; F9 loads whichever save is newest.
+
+**Routes you can read (2026-12-22)**
+- **On the sea:** from zoom 85 on, and at any zoom while the trading screen is open, every stretch between two harbours is a line with the goods that go along it, there above the line and back below. The picked ship's route is gold, one with a problem red (`scripts/lanes.gd`).
+- **Running out:** a harbour gets the red ! when a good its island has had will last less than 6 minutes (`warn_minutes`) and no ship brings it, or when there is none left (`scripts/supply.gd`).
+- **Worth trading:** under the ships on the trading screen, up to 5 goods one island has too much of and another lacks. A click plans it for a ship that calls at both or has no route.
+- **Several ships on one route:** "+ Ship". They share stops and plans, so a change counts for all.
+- **No buying or selling yet** (user, 2026-12-22: "no buying yet"): Kythera and other peoples do not trade for now.
 
 - **Trade routes:** ships loop between your own harbours with load/unload rules.
 - **AI traders and rival cities:** buy and sell at prices that rise and fall with supply.
-- **East–west route** across the Deep: long, profitable, dangerous. Escorts and Poseidon's favour help.
+- **East–west route:** long and profitable.
 
 **Ship control (2026-12-17)**
 - **Right-click to sail.** With one of your ships selected, right-click the sea and it sails to exactly that spot; right-click a harbour and it ties up at the quay. The order replaces its route and any escort, and it anchors on arrival until it gets a new order or **Resume route**. **Drop anchor** stops it where it is. With a building tool in hand, right-click still cancels the tool.
 - **Free movement.** Ships are not tied to tile centres. A route is found over the sea tiles and then pulled straight wherever open water allows, keeping a little room off the coast. Ships stop on the exact spot, easing in over the last stretch. Trade routes, chases and escorts all use the same routing.
 - **Several ships** (user, 2026-12-20): drag a box with the left button over ships to select them; touching a ship is enough, Shift adds more, pirates are never picked, and soldiers in the box go first. Right-click sends them all, spread out round the spot. The panel, its route and its buttons are about the first ship; if it sinks, the next takes its place. Screenshot: `--fleet`.
 - **On the water:** each selected ship has a gold ring, its course is dotted across the water, and a pulsing terracotta ring marks a right-click destination. Enemy ships get a red ring.
-- **Ship panel** (user, 2026-12-21: "more intuitive with only necessairy things"): picture, name, what it is doing, the hold, its route on one line, and the orders that make sense right now. The hull shows only once it is damaged; speed, attack and what the kind is for are on the card of the picture. The route editor folds out of the route line until the trading screen replaces it (`tasks/trading/TASK.md`).
+- **Ship panel** (user, 2026-12-21: "more intuitive with only necessairy things"): picture, name, what it is doing, the hold, its route on one line, and the orders that make sense right now. The hull shows only once it is damaged; speed, attack and what the kind is for are on the card of the picture. The route line opens the trading screen; only a warship's patrol still folds out of it.
 - **Saved:** the free position, the order and the name. `tests/test_ships.gd` checks the routing, exact arrival, anchoring and the save.
 
 **As built in M3**
@@ -323,6 +370,15 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
   - Several ships at the quay stand side by side to pick from. Opened with I, the panel is the storage as ever, with the ships' names to click.
   - The hold is shown in one place only: here while loading, otherwise in the ship's panel. Closed by hand it stays closed, and the ship's panel gets a button to open it again.
   - A ship that only calls at a harbour on its route is left alone: routes load and unload by themselves.
+- **The trading screen** (user, 2026-12-22: "the storage should display the products and the player can choose to load and unload them at this place, if multiple stops are planned, the player can plan each stop with its own in and out", "in a separate trading view"; `scripts/trade_screen.gd`): T, its button in the bottom bar, or the route line in a ship's panel.
+  - Left the trading ships, with what is wrong with their route in red. Right the route of the picked one: its harbours in order, each with small pictures of what comes ashore (↓) and goes aboard (↑). Harbours are picked from a list, nothing is clicked in the world.
+  - For the picked harbour: what lies in storage there (a click loads a slot, 40, another click one more), **Unload here** (all of a good or a part) and **Load here** (an amount, and how much the island always **keeps**), in steps of 5. Goods that only pass by stand there to be unloaded with a click. The bar shows how full the hold is when the ship leaves; what doesn't fit is red.
+  - With two stops, what is loaded at one is unloaded at the other without being told. With more, the player says where.
+  - At a stop: first ashore, then aboard. A ship doesn't wait for a full load. What finds no room ashore stays aboard, is not loaded a second time, and is reported.
+  - A new route waits for **Set sail**. Changes to one that is under way count from the next harbour on. **Pause** anchors the ship, **Clear route** asks first.
+  - Old saves: "all there is" became whole slots, shared among the goods loaded at the same stop, and nothing is kept back.
+  - The plan is in `Ship.plans`, `Ship.forecast` works out the hold along the way, `Economy.trade` carries it out. `tests/test_trading.gd`. Screenshot: `--trade [stop]`.
+  - Not built: several ships sharing one route, and suggestions of what is worth trading (`tasks/trading/TASK.md`).
   - `tests/test_loading.gd` plays through it. Screenshot: `--quay [number of ships]`.
 
 ## 7. Gods (grounded mythology)
@@ -358,16 +414,13 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 ### 8.2 Sea (later)
 Trireme ramming, boarding and archers. Smaller in scope than land battles.
 
-**As built in M8 (first part: the Deep):**
-- **Pirates** appear on deep water in the Deep: on average every 90 s, at most two at once, and they sail off after 4 minutes. Poseidon's blessing halves how often they come; his wrath doubles it.
-- **The Kraken** can rise after 20 minutes of play, about once every 10 minutes after that, and dives after 5 minutes. It has 900 hull, hits hard, and moves slowly.
-- Enemies hunt only in the Deep and up to 30 units beyond it, so coastal routes are safe.
+**As built** (`scripts/sea_fights.gd`; the Deep with its roaming pirates and the Kraken was taken out on 2026-12-22):
+- The only enemy ships are the raiders' (8.3). The models of the pirate ship and the Kraken are kept for later battles.
 - **Triremes can't fight back.** A ship that sinks loses its cargo.
 - The **war trireme** (shipwright: 700 gold, 12 wood, 6 sails, 4 copper tools) chases enemies within 18, fights at range 7, then goes back to its job. That job is a **patrol route** (the same stops as a trade route) or **escorting** one of your ships.
 - Ships repair while they load at a harbour.
-- Bounties: pirates 150 gold, the Kraken 2000 gold (+15 favour with Poseidon).
+- A sunk enemy pays a bounty.
 - Combat is simple for now: hull points and damage per second. Ramming, boarding and archers come later.
-- Pirates and the Kraken are not saved; the Deep fills up again after loading.
 
 ### 8.3 Recruiting
 Troops cost goods and population: hoplites need bronze armour + weapons + Spartiates. Losing soldiers hurts your economy.
@@ -378,11 +431,15 @@ Troops cost goods and population: hoplites need bronze armour + weapons + Sparti
 |---|---|---|---|---|---|---|---|---|---|
 | Hoplites | 8 | 30 | 12 | close (1.7) | stops 35% | 120 gold, 8 armour | 8 Spartiates | 12 gold/min | 30 s |
 | Archers | 8 | 18 | 8 | 9 | — | 80 gold, 8 bows | 8 Perioikoi | 8 gold/min | 25 s |
+| Warriors (Jade isles) | 6 | 20 | 7 | close | stops 10% | 60 gold, 4 poles | 6 artisans | 6 gold/min | 20 s |
+| Crossbow cart | 6 | 14 | 8 | 11 | — | 150 gold, 6 poles, 2 bronze | 6 artisans | 10 gold/min | 45 s |
+| Trebuchet | 6 | 14 | 2, on buildings 10 | 14 | — | 250 gold, 10 poles, 4 bronze | 6 artisans | 14 gold/min | 60 s |
 | Raiders (pirates) | 6 | 25 | 9 | close | — | — | — | — | bounty 60 |
 | Guards (pirates) | 8 | 28 | 10 | close | — | — | — | — | bounty 80 |
 
 - **Buildings (Army tab):**
   - Barracks: 6 tiles, a drill yard, tier 3. Trains one squad at a time. Wounded squads near it heal 1.5 HP per man per second.
+  - Fort (Jade isles, tier 2): trains warriors and heals like the barracks. War workshop (Jade isles, tier 2): builds the two machines. They roll at half the speed, their crew round them, and take two slots of a ship (`scripts/grown_machines.gd`, `at`, `walls`, `slots` in `Squad.KINDS`).
   - Armoury: bronze + hides → armour, 4 Spartiates.
   - Bowyer: wood + hides → bows, 3 Perioikoi.
   - Watchtower: 2 tiles, 2 Perioikoi. Shoots raiders within 9 for 6/s.
@@ -393,14 +450,14 @@ Troops cost goods and population: hoplites need bronze armour + weapons + Sparti
   - Right-click an enemy squad or the stockade to attack it, or your ship to go aboard.
   - Squads fight whatever comes within reach on their own. Men fall one by one as HP drops; a squad at 0 is gone.
 - **Ships carry squads:** each squad takes one hold slot. "Land troops" puts them on the nearest shore within reach. A ship that sinks drowns everyone aboard.
-- **Pirates hold Skyros** behind a stockade (900 walls, its archers shoot 7/s within 8) with two squads of guards. Taking it pays 400 gold, and Skyros becomes free to settle.
+- **No island is held by pirates on a new game any more** (2026-12-22; older saves keep theirs). What is built for it: pirates hold an island behind a stockade (900 walls, its archers shoot 7/s within 8) with two squads of guards. Taking it pays 400 gold, and the island becomes free to settle.
 - **Raids:** now and then a raider ship lands a band at one of your harbours. They loot 2 goods/s up to 30, then sail off. Kill them on land, or sink the ship with a warship.
 - Saved: squads with their HP, home, post and the ship they're aboard; the stockade's walls. Raids in progress aren't saved.
 
 ### 8.4 Colonies (2026-12-17)
-- Islands start **unsettled**. Thera is yours, Skyros is held by pirates. You build only on your own islands (sandbox: anywhere, and building there claims it).
+- Islands start **unsettled**. Thera is yours, all others are free. You build only on your own islands (sandbox: anywhere, and building there claims it).
 - **Founding:** sail a ship with **10 wood** in its hold to a free island's coast, and the **settling screen** opens (2026-12-20, see Interface): take the harbour from it and place it on the coast within 16 of the ship. The gold comes from the treasury and the wood from the ship. The island is yours from then on.
-- New islands: Melos (south; grapes, olives, clay), Skyros (north; marble, copper, wool; pirates) and Anafi (north-west; olives, murex).
+- New islands: Melos (south; grapes, olives, clay), Skyros (north; marble, copper, wool) and Anafi (north-west; olives, murex).
 
 ## 9. Progression
 
@@ -512,6 +569,7 @@ A building id that is also a good (flax) only takes the shown name, so `flax.png
 | Hides, parchment, diagrammata | a goatskin; two rolled sheets; a temple plan with a compass |
 | Clay, pottery, ceramics | a slab with a hand pressed into it; a painted amphora and cup; a blue-and-white vase |
 | Wine, oil | a jar with a filled cup; a jug pouring gold into a dish |
+| Loam, rammed earth, mirrors, pearls | a heap with a spade; two striped blocks; a shining face before a green back; an open oyster |
 | Jade stone, jade | a boulder cut open; a carved ring on a red cord |
 
 - **Sharp at any size:** `Art.icon(name, px)` scales a picture down to twice the size it is drawn at, so nothing breaks up at the 22 pixels of the storage panel, and doubles its pixels when it is drawn larger than 64. Exported games carry the PNGs too.
@@ -606,6 +664,8 @@ Debug view: `--gallery id1,id2,... [--gzoom 10]` shows up to 8 buildings side by
 | M6 | Greek tiers 3–5, gods and favour | depth |
 | M7 | The Deep and the Jade isles: 3 tiers, east–west route (**done**) | the second region |
 | M8 | Rival AI, heroes, Kraken and mythic events, sea battles (**pirates, Kraken, warships done**) | the full loop |
+
+The way from here to a release, in six stages: `plans/finished-game.md` (2026-12-22, a proposal).
 
 ## 13. Open questions
 

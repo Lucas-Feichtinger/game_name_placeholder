@@ -46,13 +46,13 @@ const DECOR := {
 	"forest": ["tree", 3, 0.85], "grove": ["olive", 2, 1.0], "vines": ["vine", 2, 1.0], "field": ["wheat", 7, 1.0],
 	"flax": ["flax", 7, 1.0], "rock": ["boulder", 1, 0.3], "quarry": ["block", 2, 0.7], "clay": ["clay", 2, 0.8],
 	"pasture": ["sheep", 1, 0.7], "goatpasture": ["goat", 1, 0.7],
-	"paddy": ["rice", 8, 1.0], "bamboo": ["bamboo", 3, 1.0], "herbs": ["herb", 5, 1.0], "lacquertrees": ["lacquertree", 2, 1.0],
-	"mulberries": ["mulberry", 3, 1.0],
+	"paddy": ["rice0", 8, 1.0], "bamboo": ["canes0", 3, 1.0], "herbs": ["herb0", 5, 1.0], "lacquertrees": ["tapped0", 2, 1.0],
+	"mulberries": ["mulberry0", 3, 1.0],
 }
 
 ## Low plants and crops: they cast no shadow but stand in the shade of others, and drop out when zoomed far out.
-const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "wheat", "flax", "rice", "herb"]
-const SOWN := ["wheat", "flax", "rice", "herb"]  # those of them that are crops
+const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "wheat", "flax", "ricebank0", "ricebank1", "shoots0", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]
+const SOWN := ["wheat", "flax", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]  # those of them that are crops
 ## How far from the camera small things are still drawn (the camera stands 80 + 0.83 x its zoom away), and from where
 ## on trees are drawn in their simpler versions (about zoom 50 and 205).
 const SEEN := {"chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "block": 420.0, "cliff": 520.0}
@@ -221,6 +221,11 @@ func rebuild(changed: Array = []) -> void:
 	if wild.is_empty():
 		wild = Wild.grow(world, tiles)
 	_mark_worked(changed)
+	if changed.is_empty() and _worked.is_empty() and _things.is_empty() and not tiles.any(_felled):  # nothing was ever built here: all as it grew
+		_sown.clear()
+		for name: String in wild:
+			_show(name, (wild[name] as Wild.Batch).floats)
+		return
 	var all := Crops.sow(world, tiles, changed, _sown)
 	_keep_low(all)
 	for name: String in wild:

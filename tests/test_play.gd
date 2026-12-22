@@ -83,7 +83,6 @@ func _run() -> void:
 	e = g.economy
 	hud = g.hud
 	debug = load("res://scripts/debug_views.gd").new(g)  # puts buildings somewhere
-	g.deep.rng.seed = 1
 	hud.bar.toggle_menu()  # past the settling screen
 	e.sandbox = true
 	_dragging()
@@ -491,7 +490,7 @@ func _ships() -> void:
 		g.fleet.pick_stop(k)
 		g.hover = quays[k]["tiles"][0]
 		g._apply()
-	ship.transfers = {"wood": [0, 1]}
+	ship.set_aboard(0, "wood", ship.slots() * Ship.SLOT)
 	check(g.tool == "" and g.fleet.route_ok(ship) and ship.leg == 0 and not ship.path.is_empty() or ship.wait > 0.0, "with both stops it sets off")
 	check(sail([ship], func() -> bool: return ship.leg == 1 and ship.wait <= 0.0), "it leaves the first harbour")
 	check(ship.cargo.get("wood", 0.0) == minf(FULL, ship.slots() * Ship.SLOT) and wood.call() == FULL, "loaded: %s" % ship.cargo)
@@ -544,7 +543,7 @@ func _ships() -> void:
 		g.fleet.selected_ship = lost
 		g.set_tool(tool)
 		lost.hp = 0.0
-		g.deep._sink(lost)
+		g.fights._sink(lost)
 		check(g.tool == "", "its ship is gone, so is '%s'" % tool)
 		check(g.message.contains("sunk"), "and the news of it stays: %s" % g.message)
 	await process_frame
@@ -563,7 +562,7 @@ func _under_way(ship: Ship, other: Ship, quays: Array) -> void:
 	var far: Vector2 = Tile.to_plane(g.sea.dock(quays[1]))
 	g.fleet.order_ship(other, Vector3(far.x, 0, far.y))
 	ship.cargo = {"wood": 12.0, "fish": 3.0}
-	var had := {"name": ship.title, "pos": ship.plane_pos(), "leg": ship.leg, "end": ship.path[-1], "other": other.title, "hp": squad.hp, "squad": squad.title}
+	var had := {"name": ship.title, "pos": ship.plane_pos(), "leg": ship.leg, "plans": ship.plans.duplicate(true), "end": ship.path[-1], "other": other.title, "hp": squad.hp, "squad": squad.title}
 	var barracks: Dictionary = w.buildings.filter(func(b: Dictionary) -> bool: return b["type"] == "barracks")[0]
 	check(g.army.train(barracks, "hoplites"), "hoplites in training")
 	g.army.training[0]["left"] = 12.0
@@ -588,7 +587,7 @@ func _under_way(ship: Ship, other: Ship, quays: Array) -> void:
 	check(g.fleet.ships.size() == 3 and by_name.has(had["name"]) and by_name.has(had["other"]), "the ships are back: %s" % [by_name.keys()])
 	var now: Ship = by_name[had["name"]]
 	check(now != ship and now.cargo == {"wood": 12.0, "fish": 3.0}, "cargo: %s" % now.cargo)
-	check(now.transfers == {"wood": [0, 1]} and now.leg == had["leg"], "what it carries where: %s" % now.transfers)
+	check(now.plans == had["plans"] and now.leg == had["leg"], "what it carries where: %s" % [now.plans])
 	check(now.stops.map(func(b: Dictionary) -> int: return b.get("island", -1)) == [0, 2] and now.stops.all(func(b: Dictionary) -> bool: return is_same(w.occupant.get(b["tiles"][0]), b)), "its stops are harbours that stand")
 	check(now.plane_pos().distance_to(had["pos"]) < 0.01 and now.path[-1].distance_to(had["end"]) < 0.1, "it sails on from where it was")
 	var guards: Array = g.fleet.ships.filter(func(s: Ship) -> bool: return s.kind == "warship")
@@ -611,11 +610,10 @@ func _clocks() -> void:
 	g.played = 4000.0
 	g.save_game()
 	g.army.time = 9.0
-	g.deep.time = 9.0
 	g.load_game()
-	check(g.army.time == 4000.0 and g.deep.time == 4000.0, "after a load raids and the Kraken know how old the game is: %.0f, %.0f" % [g.army.time, g.deep.time])
+	check(g.army.time == 4000.0, "after a load raids know how old the game is: %.0f" % g.army.time)
 	g.new_game(false)
-	check(g.army.time == 0.0 and g.deep.time == 0.0, "and a new game starts them anew")
+	check(g.army.time == 0.0, "and a new game starts them anew")
 
 
 func _damaged() -> void:

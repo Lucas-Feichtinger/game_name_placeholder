@@ -35,7 +35,7 @@ static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
 				continue
 			me._rocks(h)
 			me._plants(h)
-	for o: Dictionary in World.OUTPOSTS:
+	for o: Dictionary in w.posts:
 		me._round_outpost(o, tiles)
 	for river in w.rivers:
 		me._spring(river["line"], tiles)

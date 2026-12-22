@@ -112,7 +112,8 @@ func _init() -> void:
 	e.isle(0).stock["wood"] = 100.0
 	var ship := Ship.new()
 	ship.stops = [a, b]
-	ship.transfers = {"fish": [0, 1], "wood": [0, 1]}
+	ship.set_aboard(0, "fish", 40)
+	ship.set_aboard(0, "wood", 40)
 	e.trade(ship, 0)
 	check(ship.cargo["fish"] == 30.0 and ship.cargo["wood"] == 20.0, "30 fish fill two slots, wood the third: %s" % ship.cargo)
 	check(ship.used_slots() == ship.slots() and ship.room("wood") == 0.0 and ship.room("fish") == 10.0, "the hold is full, the fish slot has room")
@@ -132,10 +133,9 @@ func _init() -> void:
 	var c := t.add("warehouse", [Vector2i(4, 2)] as Array[Vector2i])
 	ship.add_stop()
 	ship.stops[2] = c
-	ship.transfers = {}
-	for i in 2:
-		ship.cycle("fish")
-	check(ship.transfers["fish"] == [0, 2], "second click: 1→3, got %s" % [ship.transfers["fish"]])
+	ship.plans = [Ship.new_plan(), Ship.new_plan(), Ship.new_plan()]
+	ship.set_aboard(0, "fish", 20)
+	ship.set_ashore(2, "fish", Ship.ALL)
 	e.isle(0).stock["fish"] = 10.0
 	e.trade(ship, 0)
 	e.trade(ship, 1)
@@ -143,9 +143,9 @@ func _init() -> void:
 	e.trade(ship, 2)
 	check(ship.carried() == 0.0, "fish unloaded at stop 3")
 	ship.remove_stop()
-	check(ship.stops.size() == 2 and not ship.transfers.has("fish"), "removing stop 3 drops its transfers")
+	check(ship.stops.size() == 2 and ship.plans.size() == 2 and not ship.lands("fish"), "removing stop 3 drops its plan")
 	ship.stops[1] = b
-	ship.transfers = {"fish": [0, 1]}
+	ship.set_ashore(1, "fish", Ship.ALL)
 
 	# --- save and load round trip ---
 	e.gold = 1234.0

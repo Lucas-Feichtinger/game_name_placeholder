@@ -49,7 +49,7 @@ func _run() -> void:
 	check(t3.slice(0, 3) == ["vineyard", "winepress", "olivepress"] and t3.find("toolsmith") < t3.find("goats") and t3.find("architects") + 1 == t3.find("bathhouse") and t3.back() == "watchtower",
 		"tier 3 runs wine & oil, tools, plans, baths, ..., army last: %s" % [t3])
 	check(BottomBar.materials(w, "west", g.GOODS) == ["wood", "poros", "tools", "diagrammata"], "the middle holds the Greek building materials")
-	check(BottomBar.maker_of(w, "west", "wood") == "lumberjack" and BottomBar.maker_of(w, "east", "bamboo") == "bamboo", "a material knows its maker")
+	check(BottomBar.maker_of(w, "west", "wood") == "lumberjack" and BottomBar.maker_of(w, "east", "poles") == "bambooworks" and "poles" in BottomBar.materials(w, "east", ["bamboo", "poles"]) and "bamboo" not in BottomBar.materials(w, "east", ["bamboo", "poles"]), "a material knows its maker")
 
 	# the menu and the number keys
 	bar.toggle_menu()  # past the settling screen

@@ -30,11 +30,14 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Names and setting:** early Mediterranean antiquity with Greek mythology, and an eastern layer of old Asian islands with 3 tiers of their own. Use old Greek names and flavour (diagrammata, aoidoi). Each building belongs to the right god's domain; Demeter has the mill and the bakery.
 - **Parked:** battles, fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back.
 - **No minimap.** That is a decision, not a gap.
+- **The Deep is gone, and nobody buys or sells yet** (user, 2026-12-22: "this should also remove the deep", "no buying yet"). Goods move only between the player's own islands. Not every island has everything ("clay should not be on every island").
 
 ## Buildings (new or restyled)
-- **Start from the job.** List the trade's work steps and give each step a visible workspace sized for the job, then build the house around them. Example: a sailmaker gets a long sewing table, a dye bucket and an open roof to work under.
+- **Start from the job.** List the trade's work steps and give each step a visible workspace sized for the job, then let the trade decide what is built, if anything. Example: a sailmaker gets a long sewing table, a dye bucket and an open roof to work under.
 - **Unique and exciting.** Each building has its own silhouette that says what it is. Never reuse the cottage, lean-to and yard template. A logging camp is a wood pile, a tent and a saw bench; a mill has a mule turning it; a weaver has looms in an open shed; a potter has a wheel and a kiln.
-- **Fill the whole footprint, off-centre.** Use every tile of the plot (house on one tile, shed on another, yard or work area on the rest), with open ground between the work places. Buildings are ordinary rectangles placed into the tiles, never one centred box.
+- **Never half house, half workstations** (user, 2026-12-22: "dont make them be half part of houses and half of workstations, i want them to be random but matching the production"). No house along one side with the work laid out on the other. The arrangement is irregular and different for every building, and comes from what is made there: the work can sit inside, under, on top of, around or right through what is built, and a trade that needs no house gets none. "Random" is the arrangement, never the props: each thing on the plot belongs to the production.
+- **The Jade isles by tier** (user, 2026-12-22: "tier 1 more thatch and simple. tier 2 more nice with the greenish roofs and a richer look overall"): tier 1 is thatch, mud and bamboo; tier 2 has green glazed swung roofs, red posts, pale walls, lanterns. Shared pieces: `scripts/grown_east.gd`.
+- **Use the whole footprint, off-centre,** with open ground between the work places. Buildings are ordinary rectangles placed into the tiles, never one centred box.
 - **Detail level:** match the new harbour (`scripts/models/grown/harbour.gd`) and the other tier 1 buildings, the standard for all models (user, 2026-12-22).
   - Walls are mud or plaster render with weathering (damp foot, cracks, flaked patches). Not cobblestone, and not bricks.
   - Field and boundary walls are rough, uneven rocks with moss.
@@ -66,6 +69,7 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Pixels grow when zooming in** (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed but just a tiny bit"): a model always shows about the pixels it has at the starting zoom. Judge new models in that mode ("Pixels up close: Grow"), at zoom 40, 14 and 7.
 - **Workplaces are not cramped** (user, 2026-12-22: "too cramped with things"): a few clear work places with open ground between them, not every corner filled with props.
 - **Pixel style:** mild 3D pixel art. Everything is clearly readable; it feels cozy, old and real, but not rough or blocky. Pixels are fine enough for plants and roof tiles to read. Use plain shading on small pieces.
+- **World map** (user, 2026-12-22): about square, not a long strip; large islands as big as Thera, in a shape chosen on the New game page.
 - **Terrain:**
   - Natural plateaus, cliffs, hills, rivers, forests, plain grass and rocky fields.
   - Mountains are pointy, never straight walls.
@@ -103,6 +107,7 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Every new screen** is built from the pieces in UiTheme, is checked at 1280×720 and doesn't overlap other panels (`tests/test_ui.gd` measures it; add the new one there).
 
 ## Economy and balance
+- **"Resources moving around" means ships** on the world map, between islands and civilizations (user, 2026-12-22: "not from carries"), not carriers on land. For a big system the user wants a plan laid out to look at first, "to see the complexity".
 - **Show it on the production screen.** New goods, chains and needs appear there automatically. Its rates come from the producing buildings (`Economy.speed`: staffing × area × god favour), never from counting carriers, and they must not jump (user, 2026-12-17: "this value should not jump every second"). Any new bonus or penalty on production goes into `speed`, so the screen shows it. Keep the screen plain: produced, consumed, workshops, net.
 - **Goods wait at their workshop** (up to `Economy.HOLD`, 5) until a carrier comes, shown as 0/5 to 5/5.
 - **Do the math, and prove it in `tests/test_balance.gd`.** A well-supplied town makes money. The old goal of 15 to 25% over upkeep is gone: the current numbers are approved (user, 2026-12-20: "because of building costs i think the balancing is very good right now"), since the surplus pays for building. Don't rebalance gold unless asked.
@@ -124,4 +129,4 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 ## Checks (how to verify)
 - **Tests:** `python tests/run.py ui menu land` runs the named suites, without names all of them, up to 4 side by side (`-j`). Always use it: each suite gets its own empty player folder, so none can touch the player's saves, and a suite that crashes halfway counts as failed (Godot alone reports success). `balance` and `town` take about 40 s each.
 - **Gallery:** `--screenshot <png> --gallery id1,id2,... [--gzoom 10]` (up to 8, building ids not model names) shows buildings side by side on cleared meadow; `--gzoom` gives a close look at the first two. Use it to check many models at once.
-- **Screenshots:** `--path . --quit-after 12000 -- --screenshot <png> [--show <type> --tier N --variant N --zoom 8 --back] [--card <id>|tierN [--locked]] [--production] [--game-menu <page>] [--grain|--olives --fields] [--sail] [--deep] [--focus <type>]`. Crop close-ups and look at them before reporting.
+- **Screenshots:** `--path . --quit-after 12000 -- --screenshot <png> [--show <type> --tier N --variant N --zoom 8 --back] [--card <id>|tierN [--locked]] [--production] [--game-menu <page>] [--grain|--olives --fields] [--sail] [--sea-fight] [--map seed,size,island size,fertile,variety,shape] [--focus <type>]`. Crop close-ups and look at them before reporting.

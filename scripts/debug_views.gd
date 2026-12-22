@@ -59,7 +59,7 @@ func run() -> void:
 			shown = b
 	for x in 20:
 		_try("road" if x < 10 else "path", c + Vector2i(x - 8, -2))  # stone road turning into a dirt path
-	var ids := ["shrine", "paddy", "bamboo", "mulberry", "silkworms", "silkweaver", "porcelain", "incensegarden", "incensemaker", "lacquerworks", "jadecarver"] if east 		else ["temple", "agora", "farm", "olivegrove", "sheep", "lumberjack", "weaver", "potter", "toolsmith", "stonemason", "architects", "charcoal", "storehouse"]
+	var ids := ["shrine", "paddy", "bamboo", "bambooworks", "mulberry", "silkworms", "silkweaver", "porcelain", "incensegarden", "incensemaker", "lacquerworks", "jadecarver"] if east 		else ["temple", "agora", "farm", "olivegrove", "sheep", "lumberjack", "weaver", "potter", "toolsmith", "stonemason", "architects", "charcoal", "storehouse"]
 	for id in ids:
 		var b := _place_near(id, c + Vector2i(randi_range(-10, 10), randi_range(0, 10)))
 		_fill_area(b)
@@ -89,10 +89,9 @@ func run() -> void:
 					game._on_upgraded(hb)
 		game._update_workers()
 		rig.set_view(Tile.to_plane(o + Vector2i(5, 3)), 21.0)
-	elif "--deep" in args:  # a sea battle in the Deep
-		var mid := Tile.from_plane(world.deep_rect().get_center())
-		game.deep.spawn("kraken", mid + Vector2i(6, 3))
-		var pirate: Ship = game.deep.spawn("pirate", mid)
+	elif "--sea-fight" in args:
+		var mid := Tile.from_plane(Vector2(472, 108))
+		var pirate: Ship = fleet._make_ship("pirate", Tile.to_plane(mid))
 		var war := fleet._spawn_ship(mid + Vector2i(2, 0), "warship")
 		war.hp = 120
 		pirate.hp = 50
@@ -370,6 +369,8 @@ func run() -> void:
 		hud.production.toggle()
 		if "--group" in args:  # ... at a group: 1 to 5, or -1 for the materials
 			hud.production.pick(int(args[args.find("--group") + 1]))
+	if "--trade" in args:  # debug: the trading screen with a few ships; with a number, that stop of the first one
+		await _sample_trade(int(args[args.find("--trade") + 1]) if args.find("--trade") + 1 < args.size() else 0)
 	if "--menu" in args:  # debug: the building menu open at a tier (0: closed)
 		var t := int(args[args.find("--menu") + 1])
 		hud.store_panel.shut()
@@ -427,10 +428,11 @@ func run() -> void:
 			hud.card.show_now(hud.bar.numerals[int(id.substr(4)) % 10])
 			id = ""
 		else:
-			hud.bar.show_tier(economy.unlock_tier(id))
+			hud.bar.show_tier(economy.unlock_tier(id, hud.bar.region()))
 		if "--locked" in args:  # as if only fishers lived on the islands
 			game.set_speed(0.0)
 			economy.reached = 1
+			economy.reached_east = 1
 			hud.update_stats()
 		await game.get_tree().process_frame
 		if id:
@@ -556,3 +558,60 @@ func _fill_area(b: Dictionary) -> void:
 		if world.area_tiles(b).x >= area["tiles"]:
 			return
 		_try(area["module"], h)
+
+
+## Harbours on the first three islands that have a coast for one, yours from now on.
+func three_harbours() -> Array:
+	var quays := []
+	for i in world.islands.size():
+		if quays.size() == 3 or world.region(i) != "west" or world.owner(i) == "pirates":
+			continue
+		for h in Tile.within(Tile.from_plane(world.harbours[i]), 14):
+			var at := world.snap_quay("warehouse", h, false)
+			if at and world.island[at[0]] == i:
+				world.claim_island(i)
+				var b := world.place("warehouse", at[0], at[1])
+				game._add_view(b)
+				quays.append(b)
+				break
+	return quays
+
+
+## A route over three harbours, one with something wrong, and a ship that has none.
+func _sample_trade(k: int) -> void:
+	var quays := three_harbours()
+	for t in 60:
+		economy.tick(1.0)
+	economy.isle(quays[0]["island"]).stock.merge({"wood": 84.0, "fish": 62.0, "olives": 37.0, "poros": 20.0, "bread": 12.0, "clay_pots": 9.0}, true)
+	economy.isle(quays[1]["island"]).stock.merge({"wool": 55.0, "olives": 90.0, "wood": 6.0}, true)
+	economy.isle(quays[2]["island"]).stock.merge({"marble": 48.0}, true)
+	var made := []
+	for kind: String in ["trade", "gaulos", "trade"]:
+		made.append(fleet._spawn_ship(sea.dock(quays[0]), kind))
+	var s: Ship = made[0]
+	s.stops = quays.duplicate()
+	s.plans.append(Ship.new_plan())
+	s.set_aboard(0, "wood", 40)
+	s.set_aboard(0, "fish", 40)
+	s.set_keep(0, "fish", 20)
+	s.set_ashore(1, "wood", 25)
+	s.set_ashore(2, "wood", Ship.ALL)
+	s.set_ashore(2, "fish", Ship.ALL)
+	s.set_aboard(1, "wool", 40)
+	s.set_ashore(0, "wool", Ship.ALL)
+	fleet._sail(s)
+	made[1].stops = [quays[0], quays[2]]
+	for g: String in ["wood", "olives"]:
+		made[1].set_aboard(0, g, 40)
+	made[1].plans[1]["ashore"].erase("olives")
+	hud.trade.open(s)
+	hud.trade.pick_stop(k)
+	for q: Dictionary in quays:
+		game.supply.look(q["island"])
+	hud.trade.refresh()
+	var args := OS.get_cmdline_user_args()
+	if "--lanes" in args:  # the routes on the sea, from this far out
+		hud.trade.toggle()
+		game.rig.set_view((Tile.to_plane(sea.dock(quays[0])) + Tile.to_plane(sea.dock(quays[1]))) * 0.5, float(args[args.find("--lanes") + 1]))
+	for f in 5:
+		await game.get_tree().process_frame

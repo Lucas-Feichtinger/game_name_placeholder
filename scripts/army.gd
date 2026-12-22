@@ -14,6 +14,8 @@ const RAID_EVERY := 480.0      # ...then about one every 8 minutes, once citizen
 const LOOT_RATE := 2.0         # goods a raiding squad carries off per second at the harbour
 const LOOT_MAX := 30.0         # a squad's arms are full
 const HEAL := 1.5              # hit points per man per second near a barracks
+const EAST_NAMES := ["Company of the Tiger", "Company of the Crane", "Company of the Dragon", "Company of the Tortoise", "Company of the Phoenix",
+	"Company of the Leopard", "Company of the Serpent", "Company of the Ox", "Company of the Heron", "Company of the Bear"]
 const NAMES := ["Lochos of Ares", "Lochos of Athena", "Lochos of Herakles", "Lochos of Achilles", "Lochos of Ajax",
 	"Lochos of Leonidas", "Lochos of Theseus", "Lochos of Perseus", "Lochos of Hektor", "Lochos of Odysseus"]
 
@@ -63,8 +65,9 @@ func tick(dt := 1.0) -> void:
 ## Why a barracks can't train this squad now ("" if it can): its cost on the island and the people to serve.
 func train_problem(barracks: Dictionary, kind: String) -> String:
 	var k: Dictionary = Squad.KINDS[kind]
-	if economy.lock_problem("barracks"):
-		return economy.lock_problem("barracks")
+	var lock := economy.lock_problem(barracks["type"], world.region(barracks["island"]))
+	if lock:
+		return lock
 	var why := economy.cost_problem_of(k["cost"], barracks["island"])
 	if why:
 		return why
@@ -103,7 +106,12 @@ func _train(dt: float) -> void:
 			var b: Dictionary = q["at"]
 			var s: Squad = make_squad.call(q["kind"], _spot_near(b), "player")
 			s.home = b["island"]
-			news.emit("%s ready at the barracks on %s" % [s.title, world.islands[b["island"]]["name"]])
+			news.emit("%s ready at the %s on %s" % [s.title, String(world.types[b["type"]]["name"]).get_slice(" (", 0).to_lower(), world.islands[b["island"]]["name"]])
+
+
+## What a building trains or builds: squad kinds.
+static func trained_at(type: String) -> Array:
+	return Squad.KINDS.keys().filter(func(k: String) -> bool: return Squad.KINDS[k].has("train") and Squad.KINDS[k].get("at", "barracks") == type)
 
 
 ## Open ground just in front of a building, where a new squad forms up.
@@ -120,8 +128,9 @@ func _spot_near(b: Dictionary) -> Vector2:
 func add(s: Squad) -> void:
 	if s.side == "player" and s.title.is_empty():
 		var used := squads.map(func(o): return o.title)
-		var free := NAMES.filter(func(n): return n not in used)
-		s.title = free[0] if free else "Lochos %d" % (squads.size() + 1)
+		var east: bool = Squad.KINDS[s.kind].has("at")
+		var free := (EAST_NAMES if east else NAMES).filter(func(n): return n not in used)
+		s.title = free[0] if free else ("Company %d" if east else "Lochos %d") % (squads.size() + 1)
 	elif s.title.is_empty():
 		s.title = Squad.KINDS[s.kind]["name"]
 	squads.append(s)
@@ -166,7 +175,7 @@ func _think(s: Squad, dt: float) -> void:
 	if d <= k["range"]:
 		s.fighting = true
 		s.path = PackedVector2Array()
-		_hit(s.target, k["attack"] * dt)
+		_hit(s.target, (k["attack"] if s.target is Squad else k.get("walls", k["attack"])) * dt)
 	else:
 		s.fighting = false
 		var at := _pos(s.target)
@@ -267,7 +276,7 @@ func _heal(s: Squad, dt: float) -> void:
 	if s.hp >= s.max_hp():
 		return
 	for b in world.buildings:
-		if b["type"] == "barracks" and Tile.distance(Tile.from_plane(s.plane_pos()), world.hub(b)) <= world.types["barracks"]["reach"]:
+		if b["type"] in ["barracks", "fort"] and Tile.distance(Tile.from_plane(s.plane_pos()), world.hub(b)) <= world.types[b["type"]]["reach"]:
 			s.hp = minf(s.max_hp(), s.hp + HEAL * Squad.KINDS[s.kind]["men"] * dt)
 			s.regain_men()
 			return
@@ -474,11 +483,11 @@ func _sail_off(ship: Ship) -> void:
 
 # --- ships and soldiers ---------------------------------------------------------
 
-## Squads within reach of a ship lying off their island's coast go aboard, one slot each.
+## Squads within reach of a ship lying off their island's coast go aboard, a slot each, machines two.
 func embark(ship: Ship, list: Array) -> int:
 	var n := 0
 	for s: Squad in list:
-		if s.side != "player" or s.aboard or ship.used_slots() >= ship.slots():
+		if s.side != "player" or s.aboard or ship.used_slots() + Squad.room(s.kind) > ship.slots():
 			continue
 		if s.plane_pos().distance_to(ship.plane_pos()) > BOARD_REACH:
 			continue

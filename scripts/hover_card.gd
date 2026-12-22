@@ -344,8 +344,7 @@ func _person(tier: int) -> String:
 
 ## The people whose coming unlocks a building.
 func _unlocker(id: String) -> String:
-	var t: int = game.economy.unlock_tier(id)
-	return _person(t + 10 if game.world.types[id].get("region") == "east" and game.economy.tiers.has(t + 10) else t)
+	return _person(game.economy.unlocker(id, game.world.region(game.current_island())))
 
 
 ## A building or field one could place: what it is for, what it takes and makes, what it costs and needs.
@@ -356,13 +355,13 @@ func building(id: String) -> Dictionary:
 	var i: int = game.current_island()
 	var out := {"pic": game.thumbs.get(id), "name": d["name"], "says": Texts.building(id)}
 	var east: bool = w.region(i) == "east"
-	var lock := e.lock_problem(id)
+	var lock := e.lock_problem(id, w.region(i))
 	if lock:
 		out["lock"] = [_unlocker(id), lock]
 	if d.has("produce"):
 		out["flow"] = d["produce"]
 	var rows := []
-	rows.append(["Cost", [["", "free", "in sandbox", 1]] if e.sandbox else price(d["cost"], i) if d.get("cost") else [["", "free", ""]]])
+	rows.append(["Cost", [["", "free", "in sandbox", 1]] if e.sandbox else price(w.cost_of(id, w.region(i)), i) if d.get("cost") else [["", "free", ""]]])
 	if d.get("upkeep", 0) and not e.sandbox:
 		rows.append(["Upkeep", [["gold", UiTheme.plain(d["upkeep"]), "a minute"]]])
 	if d.has("workers"):
@@ -380,6 +379,8 @@ func building(id: String) -> Dictionary:
 		rows.append(["Carriers", [["", str(int(d["carriers"])), "up to %d tiles away" % d["reach"]]]])
 	elif d.has("reach"):
 		rows.append(["Reach", [["", str(int(d["reach"])), "tiles"]]])
+	if d.has("boosts"):
+		rows.append(["Gives", d["boosts"].slice(0, 2).map(func(f: String) -> Array: return [game.thumbs.get(f), "", ""]) + [["", "+%d%%" % roundi(float(d["boost"]) * 100), "to farms with fields", 1]]])
 	if d.get("guard") and not d.get("enemy", false):
 		rows.append(["Arrows", [["", str(roundi(d["guard"]["range"] / Tile.W)), "tiles far"]]])
 	if w.is_house(id):
@@ -446,7 +447,7 @@ func good(g: String, pick := false) -> Dictionary:
 	var maker := BottomBar.maker_of(w, w.region(i), g)
 	if maker:
 		rows.append(["Made by", [[game.thumbs.get(maker), "", hud.name_of(maker).get_slice(" (", 0)]]])
-		var lock := e.lock_problem(maker)
+		var lock := e.lock_problem(maker, w.region(i))
 		if lock:
 			out["lock"] = [_unlocker(maker), lock]
 		elif pick:
@@ -456,7 +457,7 @@ func good(g: String, pick := false) -> Dictionary:
 	out["rows"] = rows
 	var to := []
 	for t: int in e.tiers:
-		if (t > 10) == (w.region(i) == "east") and e.tiers[t]["needs"].has(g) and t % 10 <= maxi(e.reached + 1, 1 if not e.sandbox else 5):
+		if (t > 10) == (w.region(i) == "east") and e.tiers[t]["needs"].has(g) and t % 10 <= maxi(e.reached_in(w.region(i)) + 1, 1 if not e.sandbox else 5):
 			to.append(Art.icon(_person(t), 26))
 	for god: String in e.gods:
 		if Economy.GODS_ON and e.gods[god]["offering"] == g:
@@ -499,7 +500,7 @@ func people(tier: int) -> Dictionary:
 	var out := {"pic": Art.icon(_person(tier), 46), "name": td["name"], "says": Texts.people(tier), "width": 404.0}
 	var n: int = s.have.get(tier, 0)
 	var jobs: int = s.need.get(tier, 0)
-	if not e.sandbox and tier % 10 > e.reached:
+	if not e.sandbox and tier % 10 > e.reached_in("east" if tier > 10 else "west"):
 		out["lock"] = [_person(tier - 1), "Not here yet. Meet the needs of a tier %s house and move it up." % UiTheme.ROMAN[tier % 10 - 1]]
 	else:
 		var here := [[_person(tier), str(n), "people"], ["", str(jobs), "jobs"]]
@@ -580,6 +581,8 @@ func squad(kind: String, why := "") -> Dictionary:
 		rows.append(["Serving", k["people"].keys().map(func(t: int) -> Array: return [_person(t), str(int(k["people"][t])), game.economy.tiers[t]["name"]])])
 		rows.append(["Upkeep", [["gold", str(int(k["upkeep"])), "a minute"]]])
 	rows.append(["Attack", [["", str(int(k["attack"])), "a second, " + ("%d tiles far" % roundi(k["range"] / Tile.W) if k["range"] > 3 else "close up")]]])
+	if k.has("walls"):
+		rows.append(["Walls", [["", str(int(k["walls"])), "a second on buildings"]]])
 	rows.append(["Armour", [["", "%d%%" % int(k["armour"] * 100), "of every blow"]]])
 	out["rows"] = rows
 	return out

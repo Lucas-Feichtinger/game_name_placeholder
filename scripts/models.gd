@@ -12,6 +12,7 @@ const War := preload("res://scripts/models/war.gd")
 const Rustic := preload("res://scripts/models/rustic.gd")
 const Town := preload("res://scripts/models/town.gd")
 const Country := preload("res://scripts/models/country.gd")
+const GrownCrops := preload("res://scripts/grown_crops.gd")
 const East := preload("res://scripts/models/east.gd")
 
 
@@ -84,12 +85,12 @@ static func villa(shape: int, look: int) -> Dictionary:
 
 
 ## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3}.
-## variant: which of its looks a house has; every other model has one, and is made and kept once whatever is asked for.
+## variant: which of its looks a house has (tiers 1, 2 and the Jade isles); every other model has one, and is made and kept once whatever is asked for.
 ## mirrored: left and right swapped (buildings placed with F).
 ## plot: the footprint's size on the ground (World.plot_size). Models laid out for the old hex plots are squeezed
 ## to fit it: each axis only as much as it needs, then shifted inside.
 static func building(model: String, tier := 1, variant := 0, mirrored := false, plot := Vector2.ZERO) -> Dictionary:
-	if model != "house" or tier > 2:
+	if model != "jadehouse" and (model != "house" or tier > 2):
 		variant = 0
 	if mirrored:
 		var mk := "%s%d_%d_m%s" % [model, tier, variant, plot]
@@ -119,25 +120,14 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 				"smelter": Civic._furnace(b, Color("7a3a2a"))
 				"foundry": Civic._furnace(b, Color("5a4a3a"))
 				"architects": Civic._architects(b)
-				"jadehouse": East._jadehouse(b, tier)
-				"shrine": East._shrine(b)
-				"paddyhut": East._paddyfarm(b)
-				"bamboohut": East._bamboocamp(b)
-				"incensehut": East._herbgarden(b)
 				"lacquerhut": East._lacquergrove(b)
-				"mulberryhut": East._mulberryfarm(b)
-				"saltpans": East._saltworks(b)
 				"jademine": Country._jademine(b)
 				"barracks": War._barracks(b)
 				"armoury": War._armoury(b)
 				"bowyer": War._bowyer(b)
 				"watchtower": War._watchtower(b)
 				"stockade": War._stockade(b)
-				"porcelainkiln": East._porcelainworks(b)
-				"incensemaker": East._incenseworks(b)
 				"lacquerworks": East._lacquerworks(b)
-				"silkworms": East._silkworms(b)
-				"silkweaver": East._silkweaver(b)
 				"jadecarver": East._jadecarver(b)
 				"winepress": Town._winepress(b)
 				"olivepress": Town._oilpress(b)
@@ -192,6 +182,8 @@ static func decor(kind: String) -> ArrayMesh:
 	var key := "decor_" + kind
 	if not _cache.has(key):
 		var b := Builder.new()
+		if GrownCrops.has(kind):  # what grows on the Jade isles
+			GrownCrops.build(b, kind)
 		match kind:
 			"tuft":
 				b.card(Vector3(0, 0.14, 0), Vector2(0.4, 0.34), Color.WHITE, C.TUFT, Vector3.UP)
@@ -268,20 +260,6 @@ static func decor(kind: String) -> ArrayMesh:
 				b.box(Vector3(0.03, 0.1, 0.03), Vector3(0.25, 0.48, 0.03), Color("e8e0c8"), 0.0, S.PLAIN)
 				for p in [Vector3(-0.14, 0, -0.06), Vector3(0.14, 0, 0.06)]:
 					b.box(Vector3(0.05, 0.18, 0.05), p, Color("6b4a2b"), 0.0, S.PLAIN)
-			"rice":
-				b.card(Vector3(0, 0.16, 0), Vector2(0.34, 0.34), Color("8cc05a"), C.TUFT, Vector3.UP)
-			"bamboo":
-				for p in [Vector3(-0.15, 0, 0), Vector3(0.12, 0, 0.1), Vector3(0.02, 0, -0.15)]:
-					b.cyl(0.04, 1.4, p, Color("7fae4a"), -1, 5, S.PLAIN)
-					b.card(p + Vector3(0, 1.3, 0), Vector2(0.4, 0.4), Color("5f9a3a"), C.LEAF, Vector3.UP)
-			"herb":
-				b.card(Vector3(0, 0.12, 0), Vector2(0.3, 0.26), Color("5f8f3a"), C.BUSH, Vector3.UP)
-				b.card(Vector3(0, 0.16, 0.01), Vector2(0.26, 0.2), Color("c0503a"), C.BLOOM, Vector3.UP)
-			"lacquertree":
-				_tree(b, Vector3.ZERO, 0.5, Color("6a7a3a"), C.LEAF, 7)
-			"mulberry":
-				_bush(b, Vector3.ZERO, 1.0, Color("5f8f3a"))
-				b.ball(0.04, Vector3(0.12, 0.25, 0.1), Color("3a1a3a"), 1.0, 4, S.PLAIN)
 		_cache[key] = b.commit(LATER_FLAT if kind in TerrainChunk.LOW else LATER)
 	return _cache[key]
 

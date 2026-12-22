@@ -70,6 +70,8 @@ func _initialize() -> void:
 
 	# --- the pirates hold Skyros behind a stockade with two squads of guards ---
 	var skyros := 6
+	check(w.owner(skyros) == "", "nobody holds Skyros")
+	w.claim_island(skyros, "pirates")
 	check(w.owner(skyros) == "pirates" and w.owner(0) == "player" and w.owner(1) == "", "Skyros pirates, Thera yours, Naxos free")
 	army.garrison()
 	var forts := w.buildings.filter(func(b): return b["type"] == "stockade")

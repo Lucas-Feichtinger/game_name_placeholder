@@ -5,21 +5,22 @@ extends RefCounted
 signal changed(tiles: Array)
 
 enum T { DEEP, SHALLOW, SAND, GRASS, FOREST, ROCK, RIVER }
+const Archipelago := preload("res://scripts/archipelago.gd")
 const BUILDABLE := [T.SAND, T.GRASS, T.FOREST]
 const WATER := [T.DEEP, T.SHALLOW]
 const CLIFF := 2  # plateau steps between neighbouring land tiles that make a cliff instead of a slope
 const LOW_SHORE := 1  # the highest level of a shore boats can land at
 const STEEP := 3  # level steps between neighbouring tiles of one building that are too steep to build on
 ## Where the islands lie, in ground-plane units. Their shapes are planned in IslandMaker; land reaches roughly 0.6 x radius.
-## West: the Greek islands. East, across the open water of the Deep: the Jade isles.
+## West: the Greek islands. East: the Jade isles. This is the fixed map the game opens on; New game makes others (Archipelago).
 const ISLANDS := [
-	{"name": "Thera", "center": Vector2(119.7, 108.0), "radius": 134.0, "region": "west", "fertility": ["grain", "olives", "copper"], "owner": "player"},
+	{"name": "Thera", "center": Vector2(119.7, 108.0), "radius": 134.0, "region": "west", "fertility": ["grain", "olives", "flax", "copper"], "owner": "player"},
 	{"name": "Naxos", "center": Vector2(328.0, 70.0), "radius": 97.2, "region": "west", "fertility": ["wool", "grapes", "marble"]},
 	{"name": "Kythos", "center": Vector2(341.0, 178.0), "radius": 47.5, "region": "west", "fertility": ["tin", "murex"]},
-	{"name": "Lianhua", "center": Vector2(612.0, 82.0), "radius": 100.0, "region": "east", "fertility": ["rice", "mulberry", "incense"]},
-	{"name": "Yushan", "center": Vector2(730.0, 154.0), "radius": 82.0, "region": "east", "fertility": ["rice", "lacquer", "jade"]},
+	{"name": "Lianhua", "center": Vector2(612.0, 82.0), "radius": 100.0, "region": "east", "fertility": ["rice", "mulberry", "incense", "tin"]},
+	{"name": "Yushan", "center": Vector2(730.0, 154.0), "radius": 82.0, "region": "east", "fertility": ["rice", "lacquer", "jade", "tin"]},
 	{"name": "Melos", "center": Vector2(258.0, 178.0), "radius": 42.0, "region": "west", "fertility": ["grapes", "olives", "clay"]},
-	{"name": "Skyros", "center": Vector2(236.0, 34.0), "radius": 36.0, "region": "west", "fertility": ["marble", "copper", "wool"], "owner": "pirates"},
+	{"name": "Skyros", "center": Vector2(236.0, 34.0), "radius": 36.0, "region": "west", "fertility": ["marble", "copper", "wool"]},
 	{"name": "Anafi", "center": Vector2(28.0, 26.0), "radius": 30.0, "region": "west", "fertility": ["olives", "murex"]},
 ]
 ## Small islands that belong to somebody else and are filled by one great model: nothing can be built on them, nobody
@@ -30,7 +31,13 @@ const OUTPOSTS := [
 ]
 const REGION_NAMES := {"west": "the Greek islands", "east": "the Jade isles"}
 
+## What New game chose for the map: {seed, size, island_size, fertile, variety, shape, maker}; {} is the fixed map.
+var map := {}
+static var next := {}  # the game to make once the scene is loaded again (Main.go_to)
 var map_seed := 0
+var noise_from := Vector2.ZERO  # where this world's corner lies on the noise: islands made one by one on small worlds
+var posts: Array = []           # the OUTPOSTS of this map
+var free_land := false          # sandbox: everything grows and is found everywhere
 var cols := 0
 var rows := 0
 # shortcut: dictionaries keyed by tile are fine for a few islands; switch to packed arrays when the full east-west map arrives (M7).
@@ -76,11 +83,13 @@ func load_types(path := "res://data/buildings.json") -> void:
 		if not r.has_section(id):
 			continue
 		var d: Dictionary = types[id]
-		for k in ["unlock", "cost", "upkeep", "reach"]:  # reach: how far a service (or a workshop that gives one) reaches
+		for k in ["unlock", "unlock_east", "unlock_people", "cost", "cost_east", "upkeep", "reach", "boost"]:  # reach: how far a service (or a workshop that gives one) reaches
 			if r.has_section_key(id, k):
 				d[k] = r.get_value(id, k)
 		if r.has_section_key(id, "workers"):
 			d["workers"] = {"count": r.get_value(id, "workers"), "tier": r.get_value(id, "worker_tier", 1)}
+			if r.has_section_key(id, "worker_tier_east"):
+				d["workers"]["tier_east"] = r.get_value(id, "worker_tier_east")
 		if r.has_section_key(id, "makes"):
 			d["produce"] = {"cycle": r.get_value(id, "seconds"), "out": r.get_value(id, "makes")}
 			if r.get_value(id, "uses", {}):
@@ -88,6 +97,13 @@ func load_types(path := "res://data/buildings.json") -> void:
 		if d.has("area"):
 			d["area"]["tiles"] = r.get_value(id, "fields")
 			d["area"]["radius"] = r.get_value(id, "field_radius")
+	for id in types:  # on the Jade isles they build with bamboo poles
+		var cost: Dictionary = types[id].get("cost", {})
+		if cost.has("wood") and not types[id].has("cost_east"):
+			var east := cost.duplicate()
+			east.erase("wood")
+			east["poles"] = east.get("poles", 0) + cost["wood"]
+			types[id]["cost_east"] = east
 	for id in types:
 		var fp: Array[Vector2i] = []
 		for p in types[id]["footprint"]:
@@ -139,11 +155,12 @@ func fill(c_: int, r_: int, t: T, region := "west") -> void:
 	rivers.clear()
 	water.clear()
 	outposts.clear()
+	posts = []
 	harbours.clear()
 	land = null
 	island.clear()
 	islands = [{"name": "Testos", "center": Vector2.ZERO, "radius": 1.0, "region": region,
-		"fertility": ["grain", "wool", "grapes", "olives", "copper", "tin", "marble", "murex", "rice", "mulberry", "incense", "lacquer", "jade"]}]
+		"fertility": ["grain", "flax", "wool", "grapes", "olives", "copper", "tin", "marble", "murex", "clay", "rice", "mulberry", "incense", "lacquer", "jade"]}]
 	for r in rows:
 		for c in cols:
 			var h := Vector2i(c, r)
@@ -163,13 +180,32 @@ func generate(seed_: int, c_: int, r_: int) -> void:
 	map_seed = seed_
 	island.clear()
 	islands = ISLANDS.duplicate(true)
+	posts = OUTPOSTS.duplicate(true)
+	map = {}
 	IslandMaker.make(self, seed_)
 	_drop_walk_grids()
 
 
+## A map as chosen on the New game page (see `map`).
+func make_map(choices: Dictionary) -> void:
+	Archipelago.make(self, choices)
+	map = map_of(choices)
+	_drop_walk_grids()
+
+
+## The choices as whole numbers, however a save brought them.
+static func map_of(choices: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in choices:
+		out[k] = int(choices[k])
+	if out:
+		out["maker"] = int(choices.get("maker", Archipelago.VERSION))
+	return out
+
+
 ## The outpost a point lies on or just off, or {}.
 func outpost_at(p: Vector2) -> Dictionary:
-	for o: Dictionary in OUTPOSTS if outposts else []:
+	for o: Dictionary in posts:
 		var q: Vector2 = (p - o["center"]).abs() - o["half"]
 		if maxf(q.x, q.y) < 8.0:
 			return o
@@ -387,7 +423,7 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 	var belongs: String = types[id].get("region", "west")
 	if belongs != "any" and belongs != isl.get("region", "west"):
 		return "Only on " + REGION_NAMES[belongs]
-	if types[id].has("fertility") and types[id]["fertility"] not in isl["fertility"]:
+	if types[id].has("fertility") and types[id]["fertility"] not in isl["fertility"] and not _moving and not free_land:  # a clay pit from when there was clay everywhere may still be moved
 		return "%s has no %s" % [isl["name"], types[id]["fertility"]]
 	match types[id].get("requires", ""):
 		"coast":
@@ -562,11 +598,6 @@ static func _heap_pop(heap: Array) -> Array:
 	return top
 
 
-## The open sea between the Greek islands and the Jade isles, where pirates and the Kraken live.
-func deep_rect() -> Rect2:
-	return Rect2(410, 0, 125, plane_size().y) if plane_size().x > 700 else Rect2()
-
-
 ## Houses are the building types that start at a population tier.
 func is_house(id: String) -> bool:
 	return types[id].has("tier")
@@ -623,6 +654,12 @@ func _open_line(a: Vector2, b: Vector2) -> bool:
 				return false
 			last = h
 	return true
+
+
+## What a building costs in a region.
+func cost_of(id: String, in_region: String) -> Dictionary:
+	var d: Dictionary = types[id]
+	return d["cost_east"] if in_region == "east" and d.has("cost_east") else d.get("cost", {})
 
 
 func region(island_index: int) -> String:
@@ -735,10 +772,15 @@ func _give_owner(b: Dictionary) -> void:
 
 
 ## Why a building can't stand at a new spot ("" if it can). Its own old tiles count as free.
+var _moving := false
+
+
 func check_move(b: Dictionary, origin: Vector2i, rot: int) -> String:
 	for t: Vector2i in b["tiles"]:
 		occupant.erase(t)
+	_moving = true
 	var why := check(b["type"], origin, rot)
+	_moving = false
 	for t: Vector2i in b["tiles"]:
 		occupant[t] = b
 	if why.is_empty() and island[origin] != b["island"]:

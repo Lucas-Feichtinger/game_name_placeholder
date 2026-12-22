@@ -30,8 +30,9 @@ func problem(b: Dictionary, kind: String) -> String:
 	var tier := int(Ship.KINDS[kind]["tier"])
 	if not sea.has_dock(b):
 		return "No open water next to this shipwright"
-	if not economy.sandbox and economy.reached < tier:
-		return "Unlocks when %s live on your islands" % economy.tiers[tier]["name"]
+	var side := world.region(b["island"])
+	if not economy.sandbox and economy.reached_in(side) < tier:
+		return "Unlocks when %s live on your islands" % economy.tiers[tier + 10 if side == "east" else tier]["name"]
 	if orders(b).size() >= MOST:
 		return "%d ships are ordered here already" % MOST
 	return economy.cost_problem_of(Ship.KINDS[kind]["cost"], b["island"])

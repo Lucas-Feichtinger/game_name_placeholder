@@ -56,29 +56,9 @@ func _islands(w: World, sea: Sea) -> void:
 	var docks: Array[Vector2i] = []
 	for i in w.islands.size():
 		var name: String = w.islands[i]["name"]
-		var land := w.island.keys().filter(func(h: Vector2i) -> bool: return w.island[h] == i)
-		var open := land.filter(func(h: Vector2i) -> bool: return w.terrain[h] in World.BUILDABLE).size()
-		check(open > land.size() * 0.75, "most of %s can be built on: %d of %d" % [name, open, land.size()])
-		check(land.any(func(h: Vector2i) -> bool: return w.terrain[h] == World.T.ROCK and w.level[h] >= 8), "%s has a mountain" % name)
-		check(land.any(func(h: Vector2i) -> bool: return w.shelf.get(h, 0) >= 3 and w.terrain[h] == World.T.GRASS), "%s has a plateau to build on" % name)
-		check(land.any(func(h: Vector2i) -> bool: return w.terrain[h] == World.T.SAND), "%s has a beach" % name)
-		# a harbour fits at its main bay, with the open sea in reach
-		var bay: Vector2 = w.harbours[i]
-		var best := INF
-		var dock := Vector2i.MAX
-		for h: Vector2i in land:
-			var d := Tile.to_plane(h).distance_to(bay)
-			if d < best and d < 45.0:
-				for r in 4:
-					if w.check("warehouse", h, r).is_empty():
-						var b := {"tiles": w.footprint("warehouse", h, r), "rot": r}
-						if sea.has_dock(b):
-							best = d
-							dock = sea.dock(b)
-		check(dock != Vector2i.MAX, "%s has room for a harbour at its bay" % name)
-		docks.append(dock)
-		var shore: String = "fishery"
-		check(land.any(func(h: Vector2i) -> bool: return range(4).any(func(r: int) -> bool: return w.check(shore, h, r).is_empty())), "%s has a place for a fishery" % name)
+		var wrong := IslandMaker.problems(w, i, sea)
+		check(wrong.is_empty(), "%s can be played on: %s" % [name, wrong])
+		docks.append(IslandMaker.dock_at_bay(w, i, sea))
 	for i in docks.size():
 		if docks[i] != Vector2i.MAX and docks[0] != Vector2i.MAX:
 			check(not sea.path(docks[0], docks[i]).is_empty(), "ships can sail from %s to %s" % [w.islands[0]["name"], w.islands[i]["name"]])

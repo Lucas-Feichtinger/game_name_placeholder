@@ -12,6 +12,7 @@ const BASICS := ["wood", "poros", "tools", "diagrammata"]  # building materials:
 const HoverCard := preload("res://scripts/hover_card.gd")
 const SelectionPanel := preload("res://scripts/selection_panel.gd")
 const Texts := preload("res://scripts/texts.gd")
+const TradeScreen := preload("res://scripts/trade_screen.gd")
 const GAP := 10.0          # between the panels and the edge of the screen
 const READ_FOR := 7000     # ms a piece of news stays while nothing is in hand
 
@@ -21,6 +22,7 @@ var menu := GameMenu.new()  # save, load, settings, quit (Esc)
 var bar := BottomBar.new()
 var store_panel := StoragePanel.new()
 var production := ProductionScreen.new()  # the ledger of what an island makes and uses (P)
+var trade := TradeScreen.new()  # what each ship takes and brings at every stop (T)
 var panel := SelectionPanel.new()
 var card := HoverCard.new()
 var buttons := {}  # building id -> Button in the open menu
@@ -84,6 +86,8 @@ func setup(g: Node) -> void:
 	play.add_child(drag_box)
 	production.setup(game, self)
 	play.add_child(production)
+	trade.setup(game, self)
+	play.add_child(trade)
 	menu.setup(game)
 	root.add_child(menu)
 	root.add_child(card)
@@ -111,6 +115,7 @@ func take_over(old: Hud) -> void:
 	bar.take_over(old.bar)
 	store_panel.take_over(old.store_panel)
 	production.visible = old.production.visible
+	trade.take_over(old.trade)
 	panel.route_open = old.panel.route_open
 	sandbox_button.set_pressed_no_signal(old.sandbox_button.button_pressed)
 	fps.visible = old.fps.visible
@@ -121,6 +126,11 @@ func take_over(old: Hud) -> void:
 	update_info()
 	if old.menu.visible:
 		menu.take_over(old.menu)
+
+
+## A big screen lies over the middle: the menus at the foot make room for it.
+func big_open() -> bool:
+	return production.visible or trade.visible
 
 
 # --- layout ----------------------------------------------------------------
@@ -184,8 +194,12 @@ func _top_bar(root: Control) -> void:
 
 func _tier_card() -> Dictionary:
 	var e: Economy = game.economy
-	var t := clampi(e.reached, 1, 5)
-	var out := HoverCard.plain("Tier %s" % UiTheme.ROMAN[t], "How far your people have come. It decides what you can build.")
+	var side: String = game.world.region(game.current_island())
+	var t := clampi(e.reached_in(side), 1, 5)
+	var numeral: String = UiTheme.ROMAN[t]
+	if side == "east":
+		t += 10
+	var out := HoverCard.plain("Tier %s" % numeral, "How far your people have come on this side of the sea. It decides what you can build.")
 	out["rows"] = [["Now", [["person%d" % t, "", e.tiers[t]["name"]]]]]
 	if e.tiers.has(t + 1):
 		out["rows"].append(["Next", [["person%d" % (t + 1), "", e.tiers[t + 1]["name"]]]])
@@ -320,7 +334,7 @@ func _build_button(id: String, px := 60) -> Button:
 	b.button_pressed = id == game.tool
 	b.pressed.connect(func() -> void: game.set_tool(id if b.button_pressed else ""))
 	card.on(b, func() -> Dictionary: return card.building(id))
-	var lock := UiTheme.icon("person%d" % game.economy.unlock_tier(id), 22)  # the people who unlock it, on locked buttons
+	var lock := UiTheme.icon("person%d" % game.economy.unlocker(id, bar.region()), 22)  # the people who unlock it, on locked buttons
 	lock.name = "Lock"
 	lock.position = Vector2(2, 2)
 	lock.visible = false
@@ -378,7 +392,7 @@ func update_stats() -> void:
 	var isl: Dictionary = game.world.islands[i]
 	var s: Economy.Isle = e.isle(i)
 	island_title.text = isl["name"]
-	tier_badge.get_node("Numeral").text = UiTheme.ROMAN[clampi(e.reached % 10, 0, 6)]
+	tier_badge.get_node("Numeral").text = UiTheme.ROMAN[clampi(e.reached_in(game.world.region(i)), 0, 6)]
 	fertility.text = ", ".join(PackedStringArray(isl["fertility"])).capitalize() if game.world.is_mine(i) else game.world.owner_text(i).capitalize()
 	_isle = i
 	_post = _outpost()
@@ -404,7 +418,7 @@ func update_stats() -> void:
 	for b: Dictionary in game.world.buildings:
 		var why := e.problem(b)
 		if why:
-			_lists["warn"].append([b, panel.standing(b)[0] if game.world.types[b["type"]].has("produce") else why])
+			_lists["warn"].append([b, panel.standing(b)[0] if game.world.types[b["type"]].has("produce") else "%s: %s" % [game.world.islands[b["island"]]["name"], why] if b["type"] == "warehouse" else why])
 		elif b.get("ready", false):
 			_lists["up"].append([b, "%s → %s" % [e.tiers[b["tier"]]["name"], e.tiers[b["tier"] + 1]["name"]] if e.tiers.has(b["tier"] + 1) else ""])
 	for kind: String in _lists:

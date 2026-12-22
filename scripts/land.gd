@@ -40,14 +40,14 @@ func _init(w: World) -> void:
 	world = w
 	cols = w.cols * RES
 	rows = w.rows * RES
+	var shore := []  # worked out on another core meanwhile
+	var job := WorkerThreadPool.add_task(func() -> void: shore.append(_shore()))
 	_raise()
 	_cut_rivers()
 	heights = natural.duplicate()
-	top = natural[0]
-	for v in natural:
-		top = maxf(top, v)
 	_settle_all(w.buildings)
-	_draw_maps()
+	WorkerThreadPool.wait_for_task_completion(job)
+	_draw_maps(shore[0])
 
 
 ## Where a height sample lies on the ground plane.
@@ -66,16 +66,26 @@ func _raise() -> void:
 		img.convert(Image.FORMAT_RF)
 		_crags = img.get_data().to_float32_array()
 	var up := {}
-	for k in ["coast", "ground", "high1", "ramp1", "high2", "ramp2", "bluff"]:
-		up[k] = _finer(world.fields[k], RES)
+	var lock := Mutex.new()
+	var names := ["coast", "ground", "high1", "ramp1", "high2", "ramp2", "bluff"]
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(k: int) -> void:
+		var fine := _finer(world.fields[names[k]], RES)
+		lock.lock()
+		up[names[k]] = fine
+		lock.unlock(), names.size()))
 	var blocks := rows / RES
 	var parts: Array = []
 	parts.resize(blocks)
-	var lock := Mutex.new()
+	top = SEABED
 	var work := func(block: int) -> void:
 		var part := _raise_rows(up, block * RES, (block + 1) * RES)
+		var highest := SEABED
+		for v in part:
+			if v > highest:
+				highest = v
 		lock.lock()
 		parts[block] = part
+		top = maxf(top, highest)
 		lock.unlock()
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, blocks))
 	natural = PackedFloat32Array()
@@ -130,21 +140,20 @@ func _raise_rows(up: Dictionary, from: int, to: int) -> PackedFloat32Array:
 func _cut_rivers() -> void:
 	banks.resize(natural.size())
 	banks.fill(FAR)
-	for r in world.rivers:
-		var line: PackedVector2Array = r["line"]
-		var level: PackedFloat32Array = r["level"]
-		var half: PackedFloat32Array = r["half"]
-		var nearest := {}  # sample -> [distance to the water's edge, water level, half width]
-		var reach := ceili(4.6 / CELL)
-		for n in line.size():
-			var mid := Vector2i(((line[n] - Vector2(FIRST, FIRST)) / CELL).round())
-			for j in range(maxi(0, mid.y - reach), mini(rows, mid.y + reach + 1)):
-				for i in range(maxi(0, mid.x - reach), mini(cols, mid.x + reach + 1)):
-					var d := place(i, j).distance_to(line[n]) - half[n]
-					var k := j * cols + i
-					if d < banks[k] and d < 3.6:
-						banks[k] = d
-						nearest[k] = Vector2(level[n], half[n])
+	var beds: Array = []
+	beds.resize(world.rivers.size())
+	var lock := Mutex.new()
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(n: int) -> void:
+		var bed := _bed(world.rivers[n])
+		lock.lock()
+		beds[n] = bed
+		lock.unlock(), beds.size()))
+	for bed: Dictionary in beds:
+		var nearest := {}
+		for k: int in bed:
+			if bed[k].x < banks[k]:
+				banks[k] = bed[k].x
+				nearest[k] = Vector2(bed[k].y, bed[k].z)
 		for k: int in nearest:
 			var d := banks[k]
 			var water: float = nearest[k].x
@@ -155,6 +164,26 @@ func _cut_rivers() -> void:
 			else:
 				var bank := smoothstep(0.0, 1.0 + clampf(was - water, 0.0, 2.5) * 0.5, d)  # higher land gets wider banks
 				natural[k] = lerpf(minf(was, water - 0.1), maxf(was, water + 0.05) if d < 1.2 and was > 0.0 else was, bank)
+
+
+## The samples near a river -> (distance to its water's edge, water level there, half its width there).
+func _bed(r: Dictionary) -> Dictionary:
+	var line: PackedVector2Array = r["line"]
+	var level: PackedFloat32Array = r["level"]
+	var half: PackedFloat32Array = r["half"]
+	var out := {}
+	for n in line.size():
+		var at := (line[n] - Vector2(FIRST, FIRST)) / CELL
+		var mid := Vector2i(at.round())
+		var reach := ceili((3.6 + half[n]) / CELL) + 1
+		for j in range(maxi(0, mid.y - reach), mini(rows, mid.y + reach + 1)):
+			for i in range(maxi(0, mid.x - reach), mini(cols, mid.x + reach + 1)):
+				var d := (Vector2(i, j) * CELL + Vector2(FIRST, FIRST)).distance_to(line[n]) - half[n]
+				if d < 3.6:
+					var k := j * cols + i
+					if not out.has(k) or d < out[k].x:
+						out[k] = Vector3(d, level[n], half[n])
+	return out
 
 
 # --- asking for heights --------------------------------------------------------------
@@ -348,12 +377,12 @@ func _show() -> void:
 
 # --- the maps the shaders read ------------------------------------------------------------
 
-func _draw_maps() -> void:
+func _draw_maps(shore: PackedFloat32Array) -> void:
 	height_map = ImageTexture.create_from_image(Image.create_from_data(cols, rows, false, Image.FORMAT_RF, heights.to_byte_array()))
 	var img := Image.create_from_data(cols, rows, false, Image.FORMAT_RF, banks.to_byte_array())
 	img.convert(Image.FORMAT_RH)
 	bank_map = ImageTexture.create_from_image(img)
-	img = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RF, _shore().to_byte_array())
+	img = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RF, shore.to_byte_array())
 	img.resize(world.cols * 2, world.rows * 2, Image.INTERPOLATE_CUBIC)
 	img.convert(Image.FORMAT_RH)
 	shore_map = ImageTexture.create_from_image(img)

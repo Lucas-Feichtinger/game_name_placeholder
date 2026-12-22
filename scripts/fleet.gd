@@ -134,6 +134,7 @@ func _pay_colony(isle: int) -> void:
 		return
 	economy.gold -= world.types["warehouse"]["cost"].get("gold", 0)
 	colony_ship.unload("wood", COLONY_WOOD)
+	economy.first_poles(isle)
 
 
 ## Every harbour with room for a ship and where ships lie at it: [[building, spot], ...]. Kept until a building changes:
@@ -534,18 +535,111 @@ func _set_stop(k: int) -> void:
 	game.hud.update_details()
 
 
-func add_stop(s: Ship) -> void:
-	s.add_stop()
-	game.hud.rebuild_actions()
-	game.hud.update_details()
+# Ships on the same route share its stops and plans: they hold the very same two arrays, so a change to one is a change
+# to all.
+
+## The ships that sail the route of this one, itself first.
+func mates(s: Ship) -> Array:
+	return [s] + ships.filter(func(o: Ship) -> bool: return o != s and is_same(o.stops, s.stops))
 
 
-func remove_stop(s: Ship) -> void:
-	s.remove_stop()
-	if s.wait <= 0.0:
+## A ship joins the route of another. It starts at the stop after the one the other is bound for, so that they don't
+## sail side by side, and sets off if the other is under way.
+func join_route(s: Ship, other: Ship) -> void:
+	s.stops = other.stops
+	s.plans = other.plans
+	s.stuck.clear()
+	s.wait = 0.0
+	s.leg = (other.leg + 1) % s.stops.size()
+	s.escort = null
+	if on_route(other):
+		s.goto = Vector2.INF
 		_sail(s)
+	else:
+		s.goto = s.plane_pos()
+		s.path = PackedVector2Array()
+	game.hud.rebuild_actions()
+
+
+func add_stop(s: Ship, harbour := {}) -> void:
+	s.add_stop(harbour)
 	game.hud.rebuild_actions()
 	game.hud.update_details()
+
+
+func remove_stop(s: Ship, k := s.stops.size() - 1) -> void:
+	if s.stops.size() <= 2:
+		return
+	var all := mates(s)
+	var bound := all.filter(func(o: Ship) -> bool: return k == o.leg and o.wait <= 0.0 and o.goto == Vector2.INF and not o.fighting and not o.escort)
+	s.remove_stop(k)
+	for o: Ship in all:
+		if o != s:
+			o.stop_gone(k)
+	for o: Ship in bound:
+		_sail(o)
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+## A stop of the route planned on the trading screen. A ship already on its way goes on, to the new harbour if it was
+## bound for the old one; any other waits where it is for "Set sail", so that it doesn't leave half planned.
+func plan_stop(s: Ship, k: int, harbour: Dictionary) -> void:
+	var all := mates(s)
+	var under_way := all.filter(on_route)
+	s.stops[k] = harbour
+	for o: Ship in all:
+		o.stuck.clear()
+		if o not in under_way:
+			if o.goto == Vector2.INF:
+				o.goto = o.plane_pos()
+				o.path = PackedVector2Array()
+		elif o.leg == k and o.wait <= 0.0 and not o.fighting:
+			_sail(o)
+	game.hud.rebuild_actions()
+
+
+## Off on its route, whatever it was told to do before.
+func set_sail(s: Ship) -> void:
+	s.escort = null
+	resume_route(s)
+
+
+## Whether it sails its route now, and is not anchored, sent elsewhere or guarding another ship.
+func on_route(s: Ship) -> bool:
+	return route_ok(s) and s.goto == Vector2.INF and s.escort == null
+
+
+## Takes the ship off its route; it stays where it is. Others on the same route keep it.
+func clear_route(s: Ship) -> void:
+	if s.goto == Vector2.INF:
+		s.path = PackedVector2Array()
+	s.stops = [{}, {}]
+	s.plans = [Ship.new_plan(), Ship.new_plan()]
+	s.stuck.clear()
+	s.leg = 0
+	s.wait = 0.0
+	game.hud.rebuild_actions()
+
+
+## What is wrong with a trade route, in a few words ("" if nothing).
+func route_problem(s: Ship) -> String:
+	if s.stops.all(func(b: Dictionary) -> bool: return b.is_empty()):
+		return "No route yet"
+	for k in s.stops.size():
+		if s.stops[k].is_empty() or not world.buildings.has(s.stops[k]):
+			return "Choose harbour %d" % (k + 1)
+	if not s.plans.any(func(p: Dictionary) -> bool: return not p["aboard"].is_empty()):
+		return "Nothing to carry yet"
+	for p: Dictionary in s.plans:
+		for g: String in p["aboard"]:
+			if not s.lands(g):
+				return "Never unloaded: %s" % game.hud.nice(g).to_lower()
+	for g: String in s.stuck:
+		return "No room for %s on %s" % [game.hud.nice(g).to_lower(), stop_name(s, s.stuck[g])]
+	if s.forecast().any(func(one: Dictionary) -> bool: return not one["short"].is_empty()):
+		return "The hold is too small for all of it"
+	return ""
 
 
 func stop_name(s: Ship, k: int) -> String:
@@ -562,7 +656,7 @@ func _berth(s: Ship) -> String:
 
 func ship_status(s: Ship) -> String:
 	if s.is_enemy():
-		return "Hunting ships in the Deep" if s.fighting else "Lurking in the Deep"
+		return "Hunting your ships" if s.fighting else "Lurking at sea"
 	if s.fighting:
 		return "Fighting!"
 	if s.escort and ships.has(s.escort):

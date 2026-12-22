@@ -77,6 +77,7 @@ func toggle() -> void:
 	visible = not visible
 	if visible:
 		hud.store_panel.shut()  # the ledger already lists the stock
+		hud.trade.visible = false
 		refresh(true)  # rows stay; only the numbers move when the same goods are listed
 	hud.bar._mark()
 

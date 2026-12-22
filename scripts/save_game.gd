@@ -131,8 +131,9 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 	for s: Ship in own:
 		var h := Tile.from_plane(Vector2(s.position.x, s.position.z))
 		ship_rows.append({"hex": [h.x, h.y], "stops": s.stops.map(func(b): return world.buildings.find(b) if not b.is_empty() else -1),
-			"transfers": s.transfers.duplicate(true), "cargo": s.cargo.duplicate(), "leg": s.leg, "kind": s.kind, "hp": s.hp, "escort": own.find(s.escort),
-			"pos": [s.position.x, s.position.z], "goto": [s.goto.x, s.goto.y] if s.goto != Vector2.INF else null, "name": s.title})
+			"plans": s.plans.duplicate(true), "cargo": s.cargo.duplicate(), "leg": s.leg, "kind": s.kind, "hp": s.hp, "escort": own.find(s.escort),
+			"pos": [s.position.x, s.position.z], "goto": [s.goto.x, s.goto.y] if s.goto != Vector2.INF else null, "name": s.title,
+			"with": own.find_custom(func(o: Ship) -> bool: return is_same(o.stops, s.stops))})  # the first ship on the same route
 	var squad_rows := []
 	if army:
 		for s: Squad in army.squads:
@@ -147,8 +148,8 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 			if at >= 0:
 				training.append({"at": at, "kind": q["kind"], "left": q["left"]})
 	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows, "training": training,
-		"version": VERSION, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
-		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached,
+		"version": VERSION, "map": world.map, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
+		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached, "reached_east": economy.reached_east, "most": economy.most.duplicate(), "poles": true,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
 		"gods_awake": economy.gods_awake, "favour": economy.favour.duplicate()}
 
@@ -234,10 +235,18 @@ static func _readable(version) -> bool:
 	return v == VERSION or v == 5
 
 
+## Whether a save was made on the map this world is.
+static func fits(d: Dictionary, world: World) -> bool:
+	return World.map_of(d.get("map", {})) == world.map and world.map_seed == int(d["seed"]) and world.cols == int(d["cols"]) and world.rows == int(d["rows"])
+
+
 ## Rebuild map, buildings and storage from saved data. Ships are rebuilt by the caller (they are scene nodes).
 static func restore(d: Dictionary, world: World, economy: Economy) -> void:
-	if world.fields.is_empty() or world.map_seed != int(d["seed"]) or world.cols != int(d["cols"]) or world.rows != int(d["rows"]):
-		world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))  # the same map otherwise: only what was built on it changes
+	if world.fields.is_empty() or not fits(d, world):  # the same map otherwise: only what was built on it changes
+		if d.get("map", {}):
+			world.make_map(d["map"])
+		else:
+			world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))
 	_restore_terrain(d["terrain"], world)
 	world.stand_outposts()
 	var owners: Array = d.get("owners", [])
@@ -266,6 +275,10 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 	economy.upgrades_on = d["upgrades_on"]
 	economy.sandbox = d.get("sandbox", false)  # older saves have none
 	economy.reached = int(d.get("reached", 1))
+	economy.reached_east = int(d.get("reached_east", 1))  # older saves have none: the houses that stand tell it
+	economy.most = {}
+	for t in d.get("most", {}):  # JSON keys are strings
+		economy.most[int(t)] = int(d["most"][t])
 	economy.gods_awake = d.get("gods_awake", false)
 	economy.favour = d.get("favour", {})
 	economy.isles.clear()
@@ -282,6 +295,35 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 	world.gen += 1
 	economy.start_figures()
 	world._drop_walk_grids()  # same map: generate is skipped, and the walk grids still hold the last game's terrain
+
+
+## Saves from before the Jade isles built with bamboo poles: the bamboo in store there becomes poles, at least as many
+## as a new harbour brings. Older ones still had fisheries and clay pits there: they go, for their full price. Returns what was taken away. Call once the ships are back:
+## they find their harbours by number.
+static func settle_east(d: Dictionary, world: World, economy: Economy) -> Array[Dictionary]:
+	var gone: Array[Dictionary] = []
+	if d.has("poles"):
+		return gone
+	for b in world.buildings.duplicate():
+		if world.region(b["island"]) != "east":
+			continue
+		if b["type"] == "warehouse" and world.is_mine(b["island"]):
+			var store := economy.isle(b["island"]).stock
+			if store.get("bamboo", 0.0) > 0.0:
+				store["poles"] = store.get("poles", 0.0) + store["bamboo"]
+				store.erase("bamboo")
+			economy.first_poles(b["island"])
+		if d.has("reached_east") or b["type"] not in ["fishery", "claypit"]:
+			continue
+		var stock := economy.isle(b["island"]).stock
+		for given: Dictionary in [b.get("held", {}), world.types[b["type"]]["cost"]]:
+			for g: String in given:
+				if g == "gold":
+					economy.gold += given[g]
+				else:
+					stock[g] = stock.get(g, 0.0) + given[g]
+		gone.append(world.remove_at(b["tiles"][0]))
+	return gone
 
 
 ## The squads in training back to their barracks. Call after restore().

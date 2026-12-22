@@ -9,6 +9,7 @@ Look at `before_after.png` first.
 - **Not cramped:** "the camp is still too cramped with things". A few work places with open, bare ground between them beat a full plot. The 55% and 65% below are replaced: every tile has its work place, but how much is covered depends on the trade (the camp: 31 to 71% a tile).
 - **The harbour is the standard** ("done same as the new harbour"): pale plaster walls on a foot of field stone, brick-red arches and window caps, red tile roofs in rows, brown timber, a few large goods, open ground. Look it up in old Greece first, then plan the layout, then build.
 - **No grey stones with dark joints on the ground** ("too much contrast"): yards and stone roads share one pattern of pale slabs (`slab_at` in `shaders/worked.gdshaderinc`).
+- **Never half house, half workstations** (user, 2026-12-22: "dont make them be half part of houses and half of workstations, i want them to be random but matching the production"). It holds for every model built from now on and goes before the tiles in `BUILDINGS.md`. See "The arrangement" below.
 - Thin things vanish: nothing under 0.045 thick; things lying on a deck or a yard need a tone clearly lighter or darker than it.
 - Smooth, flat, single-colour shapes read as low-poly, "not a pixel style". Pieces may and should carry the pixel textures of their stuff (`K.surface_of`), as leaf sprays carry their leaves.
 
@@ -16,7 +17,7 @@ Look at `before_after.png` first.
 
 | In a tree | In a model |
 |---|---|
-| 4 to 7 boughs make the outline | 3 to 5 **masses** make the outline: house, shed, stack, kiln, tree |
+| 4 to 7 boughs make the outline | 3 to 5 **masses** make the outline: whatever the trade needs, such as a kiln, a stack, a hall, a crane, a tree; a house only if it needs one |
 | Each bough has a dark inside | Each mass is closed or has a dark core, so gaps look deep |
 | Sprays of 0.25 to 0.4 cover it | **Pieces** of 0.25 to 0.4 cover it |
 | Five tones; the height in the crown decides half | Five tones; the height **in the mass** decides half |
@@ -71,13 +72,26 @@ Rules, all learned in the trial:
 - **Straight to the grid or turned by up to 12°,** walls slightly out of true. Nothing round is a perfect circle.
 - **Real.** Stairs lead somewhere, roofs rest on something, a person fits through the door and to the work.
 
+## The arrangement
+
+Not a house on one half and work places on the other, and not one plan used again. Before building, write down the steps of the trade, then pick the arrangement that suits **this** trade and that no neighbour in the building menu has. For example:
+
+- **No house at all:** the work in the open round one big thing (kiln, rock, press), at most a sail or a small roof over it.
+- **All under one roof:** a big open hall, the work seen between its posts.
+- **Work on and in the building:** on the roof, on a gallery, down a stair, against its walls.
+- **Built round the work:** walls or sheds on three sides, or a ring, the work in the middle.
+- **A line:** the goods travel through the plot from step to step, straight, bent or downhill.
+- **Scattered:** two or three small shelters of different size and turn, set unevenly, work between them.
+
+The list is a start, not a set to choose from in turn. Uneven is wanted: different sizes, distances and angles (up to the 12° above). Every thing still has its reason in the production; nothing is there only to fill a spot.
+
 ## Filling the plot
 
 The rule he gave: use **all** squares, not three of six.
 
 - (Replaced on 2026-12-22, see the top.) Every tile is at least **55%** covered by things higher than 0.12, the whole plot at least **65%**. (The trial: 59 to 88% per tile.) Paving and flat ground don't count.
 - Every tile has a mass or a workplace of its own. "Yard" alone is not enough: a yard has a stack, a bench, a pen, a tree.
-- **Never the same recipe:** not "house at the back, props in front" in two neighbours of the building menu. The entries in `BUILDINGS.md` take care of it; keep to their tiles.
+- **Never the same recipe:** not "house at the back, props in front" in two neighbours of the building menu. The entries in `BUILDINGS.md` say what each one needs; where things stand is decided as in "The arrangement".
 - Leave **one path of 0.4** from the front edge to the worker and to the door.
 - The ground under a plot is painted with rounded corners. Put a bush, a stone or a stack into the outer corners, nothing thin.
 - Keep 0.05 inside the edge all round. Only branches and roof edges may reach 0.1 beyond.
@@ -111,7 +125,7 @@ Trees in the yard count. The far version is the masses only: walls as one box, r
 | | Greek islands | Jade isles |
 |---|---|---|
 | Walls | whitewash, ochre and clay render, field stone | pale render between dark red posts |
-| Roofs | red clay in broad courses, straw, reed | slate blue, long, corners swung up |
+| Roofs | red clay in broad courses, straw, reed | tier 1 thick straw; tier 2 and up green glazed tiles, corners swung up (`scripts/grown_east.gd`) |
 | Wood | sun-bleached brown | red lacquer, black, bamboo |
 | Yard | paving, amphorae, olive, vine, fig | raked gravel, low fences, bamboo, lantern, pine |
 | Accents | terracotta, Aegean blue, ochre | jade green, gold, red |
@@ -127,6 +141,6 @@ Look at your pictures and answer honestly:
 3. Can you see the gradient on walls and roof, dark below, light above?
 4. Is anything burnt out to white, or dead black?
 5. Does something hide the main work?
-6. Would you mistake it for another building of the wave?
+6. Would you mistake it for another building of the wave? Can the plot be cut in two, house here and work there? Then arrange it anew.
 7. Beside a tree: does it look as if the same hand made it?
 8. Is there anything you could leave out without losing something? Then do.

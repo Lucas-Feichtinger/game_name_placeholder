@@ -6,7 +6,7 @@ const DIR := "res://scripts/models/grown/"
 const GrownKit := preload("res://scripts/grown_kit.gd")
 const MOST := {1: 150, 2: 1200, 4: 2000, 6: 2800, 8: 3500, 14: 4000}  # triangles close up, by tiles of the plot
 ## Exceptions an entry of BUILDINGS.md allows ("Check:"): model -> {what: value}
-const EXCEPT := {"lumberjack": {"tile": 0.2, "plot": 0.3}, "harbour": {"tile": 0.0, "plot": 0.2}, "house1": {"tile": 0.15, "plot": 0.4}, "house2": {"tile": 0.15, "plot": 0.4}, "house3": {"tile": 0.15, "plot": 0.4}, "agora": {"tile": 0.05, "plot": 0.25}, "barn": {"tile": 0.05, "plot": 0.25}, "mill": {"tile": 0.05, "plot": 0.25}, "bakery": {"tile": 0.05, "plot": 0.25}, "flaxhut": {"tile": 0.05, "plot": 0.25}, "weaver": {"tile": 0.05, "plot": 0.25}, "tailor": {"tile": 0.05, "plot": 0.25}, "sailmaker": {"tile": 0.05, "plot": 0.25}, "clayshed": {"tile": 0.05, "plot": 0.25}, "potter": {"tile": 0.05, "plot": 0.25, "specks": 0.6}, "limequarry": {"tile": 0.05, "plot": 0.25}, "stonemason": {"tile": 0.05, "plot": 0.25}, "shipwright": {"tile": 0.05, "plot": 0.25},
+const EXCEPT := {"lumberjack": {"tile": 0.2, "plot": 0.3}, "harbour": {"tile": 0.0, "plot": 0.2}, "house1": {"tile": 0.15, "plot": 0.4}, "house2": {"tile": 0.15, "plot": 0.4}, "house3": {"tile": 0.15, "plot": 0.4}, "agora": {"tile": 0.05, "plot": 0.25}, "barn": {"tile": 0.05, "plot": 0.25}, "mill": {"tile": 0.05, "plot": 0.25}, "bakery": {"tile": 0.05, "plot": 0.25}, "flaxhut": {"tile": 0.05, "plot": 0.25}, "weaver": {"tile": 0.05, "plot": 0.25}, "tailor": {"tile": 0.05, "plot": 0.25}, "sailmaker": {"tile": 0.05, "plot": 0.25}, "clayshed": {"tile": 0.05, "plot": 0.25}, "potter": {"tile": 0.05, "plot": 0.25, "specks": 0.6}, "limequarry": {"tile": 0.05, "plot": 0.25}, "stonemason": {"tile": 0.05, "plot": 0.25}, "shipwright": {"tile": 0.05, "plot": 0.25}, "bambooworks": {"tile": 0.1, "plot": 0.3}, "paddyhut": {"tile": 0.1, "plot": 0.3}, "bamboohut": {"tile": 0.1, "plot": 0.3}, "incensehut": {"tile": 0.1, "plot": 0.3}, "jadehouse": {"tile": 0.1, "plot": 0.35}, "shrine": {"tile": 0.1, "plot": 0.35}, "silkworms": {"tile": 0.1, "plot": 0.3}, "mulberryhut": {"tile": 0.1, "plot": 0.3}, "earthpit": {"tile": 0.1, "plot": 0.3}, "rammersyard": {"tile": 0.1, "plot": 0.3}, "shennong": {"tile": 0.1, "plot": 0.3}, "jiaodi": {"tile": 0.1, "plot": 0.3, "specks": 0.6}, "fort": {"tile": 0.1, "plot": 0.3}, "warworkshop": {"tile": 0.1, "plot": 0.3}, "mirrormaker": {"tile": 0.1, "plot": 0.3}, "pearlfishery": {"tile": 0.1, "plot": 0.3, "specks": 0.6},
 	 "storehouse": {"tile": 0.15, "plot": 0.4},
 	"temple": {"tile": 0.1, "plot": 0.4}, "fishery": {"tile": 0.1, "plot": 0.3}, "olivehut": {"tile": 0.15, "plot": 0.3}}  # user, 2026-12-22: "too cramped": open ground between the work places
 
@@ -48,15 +48,18 @@ func _initialize() -> void:
 			plot = plot.max(Vector2(c[0] + 1, c[1] + 1))
 		plot *= Tile.SIZE
 		_one(model, plot, foot.size(), Models.off_middle(foot))
+		if model == "jadehouse":  # its other looks, and those of tier 12
+			for look in range(1, 8):
+				_one(model, plot, foot.size(), Vector2.ZERO, 11 + look / 4, look % 4)
 	print("tests: %d failure(s)" % failures)
 	quit(1 if failures else 0)
 
 
-func _one(model: String, plot: Vector2, tiles: int, off := Vector2.ZERO) -> void:
+func _one(model: String, plot: Vector2, tiles: int, off := Vector2.ZERO, tier := 1, look := 0) -> void:
 	var b := Models.Builder.new()
-	load(DIR + model + ".gd").build(b, 1, 0, 0)
+	load(DIR + model + ".gd").build(b, tier, look, 0)
 	var again := Models.Builder.new()
-	load(DIR + model + ".gd").build(again, 1, 0, 0)
+	load(DIR + model + ".gd").build(again, tier, look, 0)
 	check(b.verts == again.verts and b.colors == again.colors, "%s: the same every time it is built" % model)
 	for k in b.verts.size():  # measured from the middle of the plot's rectangle
 		b.verts[k] -= Vector3(off.x, 0, off.y)
@@ -119,9 +122,9 @@ func _one(model: String, plot: Vector2, tiles: int, off := Vector2.ZERO) -> void
 	check(whole >= nx * nz * most_free, "%s: plot covered %d%%, at least %d%%" % [model, 100 * whole / (nx * nz), int(most_free * 100)])
 	check(absf(b.spot.x) < half.x - 0.1 and absf(b.spot.z) < half.y - 0.1, "%s: the worker stands on the plot" % model)
 	print("  %s: %d solid triangles, %d leaf cards, specks %d%%, lightest %.2f" % [model, solid, (b.green.verts.size() / 6 if b.green else 0), 100 * specks / maxi(solid, 1), lightest])
-	var mesh: ArrayMesh = Models.building(model, 1, 0, false, plot)["mesh"]
+	var mesh: ArrayMesh = Models.building(model, tier, look, false, plot)["mesh"]
 	check(mesh.get_surface_count() >= 1, "%s: the game makes a mesh of it" % model)
-	check(Models.building(model, 1, 0, true, plot)["mesh"].get_surface_count() >= 1, "%s: mirrored" % model)
+	check(Models.building(model, tier, look, true, plot)["mesh"].get_surface_count() >= 1, "%s: mirrored" % model)
 
 
 ## Recorded hashes of positions, normals, colours and UVs. Rows with no building mesh are skipped.
@@ -172,7 +175,7 @@ func _textures() -> void:
 		check(bare == 0, "the %s texture is painted all over: %d texels are not" % [name, bare])
 
 
-## Only houses of tier 1 and 2 have more than one look; every other model is made and kept once.
+## Only houses of tier 1 and 2, and those of the Jade isles, have more than one look; every other model is made and kept once.
 func _one_of_each() -> void:
 	var w := World.new()
 	w.load_types()
@@ -182,7 +185,7 @@ func _one_of_each() -> void:
 		var model: String = w.types[id]["model"]
 		var plot := w.plot_size(id)
 		for tier in ([1, 2, 3] if id == "house" else [1]):
-			var several: bool = id == "house" and tier < 3
+			var several: bool = (id == "house" and tier < 3) or id == "jadehouse"
 			for mirrored in [false, true]:
 				var kept := {}
 				for look in 4:
