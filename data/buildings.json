@@ -40,12 +40,12 @@
 	"potter": {"name": "Potter", "category": "crafts", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "domain": "craft", "model": "potter", "work": "stir"},
 	"stonequarry": {"name": "Limestone quarry", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "quarry", "requires": "rock", "model": "limequarry", "work": "dig"},
 	"stonemason": {"name": "Stonemason (Lithoxoos)", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "domain": "craft", "model": "stonemason", "work": "hammer"},
-	"coppermine": {"name": "Copper mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "requires": "rock", "fertility": "copper", "model": "coppermine", "work": "dig"},
+	"coppermine": {"name": "Copper mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "requires": "rock", "spots": true, "fertility": "copper", "model": "coppermine", "work": "dig"},
 	"smelter": {"name": "Copper smelter", "category": "mining", "footprint": [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], "ground": "paving", "domain": "craft", "model": "smelter", "work": "hammer"},
 	"toolsmith": {"name": "Toolsmith", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "domain": "craft", "model": "toolsmith", "work": "hammer"},
 	"quarry": {"name": "Marble quarry", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "quarry", "requires": "rock", "fertility": "marble", "model": "quarry", "work": "dig"},
 	"sculptor": {"name": "Sculptor", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "marble", "domain": "craft", "model": "sculptor", "work": "hammer"},
-	"tinmine": {"name": "Tin mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "requires": "rock", "fertility": "tin", "model": "tinmine", "work": "dig", "region": "any"},
+	"tinmine": {"name": "Tin mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "requires": "rock", "spots": true, "fertility": "tin", "model": "tinmine", "work": "dig", "region": "any"},
 	"foundry": {"name": "Bronze foundry", "category": "mining", "footprint": [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], "ground": "paving", "domain": "craft", "model": "foundry", "work": "hammer", "region": "any"},
 	"barracks": {"name": "Barracks (Strategeion)", "category": "army", "footprint": [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]], "ground": "drill", "reach": 14, "model": "barracks", "work": "wave", "region": "west"},
 	"armoury": {"name": "Armourer (Hoplopoieion)", "category": "army", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "domain": "craft", "model": "armoury", "work": "hammer", "region": "west"},
@@ -79,6 +79,6 @@
 	"mulberrypatch": {"name": "Mulberry bushes", "ground": "mulberries", "footprint": [[0, 0], [1, 0]], "region": "east", "module_of": "mulberry"},
 	"silkworms": {"name": "Silkworm house", "category": "cloth", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "region": "east", "model": "silkworms", "work": "stir"},
 	"silkweaver": {"name": "Silk weaver", "category": "cloth", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "region": "east", "model": "silkweaver", "work": "stir"},
-	"jademine": {"name": "Jade mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "region": "east", "model": "jademine", "requires": "rock", "fertility": "jade", "work": "dig"},
+	"jademine": {"name": "Jade mine", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "road", "region": "east", "model": "jademine", "requires": "rock", "spots": true, "fertility": "jade", "work": "dig"},
 	"jadecarver": {"name": "Jade carver", "category": "mining", "footprint": [[0, 0], [1, 0], [0, 1], [1, 1]], "ground": "paving", "region": "east", "model": "jadecarver", "work": "hammer"}
 }

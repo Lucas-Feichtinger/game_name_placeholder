@@ -64,7 +64,7 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
 
 **As built:** `scripts/archipelago.gd` makes the map, New game asks for it, `World.map` holds the choices and saves keep them.
 - **New game** (game menu): Islands (new ones · as now · the first eight), a map number to type or roll, Shape, Map size, Island size, Fertile land, Variety. The game still opens on the eight hand-made islands.
-- **The map is square** (user, 2026-12-22: "it should be more of a square with big islands in a shape selectable from the creation"). **Shape** is how the large islands lie, Thera among them: Ring · Crescent (open to the east, Thera in the middle of the bow) · Star (Thera in the middle) · Chain (corner to corner) · Scattered. The medium and small ones fill the sea between. The Jade isles lie one above the other in the east. Medium is about 650 to 700 tiles a side.
+- **The map is square** (user, 2026-12-22: "it should be more of a square with big islands in a shape selectable from the creation"). **Shape** is how the large islands lie, Thera among them: Ring · Crescent (open to the east, Thera in the middle of the bow) · Star (Thera in the middle) · Chain (corner to corner) · Scattered · Center (user, 2026-12-22: "add a center option": all large ones close together in the middle, the others round them). The medium and small ones fill the sea between. The Jade isles lie one above the other in the east. Medium is about 650 to 700 tiles a side.
 - **Sizes** (user, same message: "large islands should be as big as thera", medium "between the current medium size and the old large size", small "between the current small size and the old medium"): large 7,000–8,600 buildable tiles, medium 1,900–3,000, small 700–1,200. These replace the numbers in the spec below. The Jade isles keep theirs (4,517 and 2,509).
 - **Each island is made alone** on a small world on a thread: plan, shape, measure, resize until its buildable tiles fit its class, then checked (`IslandMaker.problems`: harbour, beach, fishery, mountain, plateau, town room). After 6 failed plans it takes a hand-made one. Then it is set into the sea.
 - **Shapes:** highland, twin bays, crescent, long, gentle, fortress, rock. A plan can be drawn out (`stretch`), bent and frayed more than the hand-made ones. Thera is tile for tile the old one.
@@ -216,17 +216,18 @@ Tiers 4-5 are unchanged and will be reworked later.
 **Planned:**
 - **Postponed:** fires that break out in houses and spread, and a **fire watch** in reach that puts them out.
 
-Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes, marble · **Kythos** tin, murex. Mines and quarries must stand next to rock: a mountain, or the foot of an inland cliff. Placing a quarry or mine **snaps** it to the best spot against the rock (within a tile of the mouse) and turns its cut face or tunnel heap to the rock. A cliff behind a quarry shows freshly cut stone with blocks at its foot.
+Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes, marble · **Kythos** tin, murex. Mines and quarries must stand next to rock: a mountain, or the foot of an inland cliff; mines only on their marked spots (see Mine spots). Placing a quarry or mine **snaps** it to the best spot against the rock (within a tile of the mouse) and turns its cut face or tunnel heap to the rock. A cliff behind a quarry shows freshly cut stone with blocks at its foot.
 
 ### 5.2 Jade-isle tiers (3)
-**The new start** (user, 2026-12-22): the whole plan is in `plans/jade-isles.md`. Built so far is everything that works with the models and icons there are (user: "start building everything where nothing new like models have to be created"). The bamboo workshop followed the same day. Then (user: "create the workplaces that I planned but don't exist yet") rammed earth, the Hall of Shennong, the wrestling ring, fort, war workshop with its machines, mirror maker and pearl fishery. Still to come: the junk.
+**The new start** (user, 2026-12-22): the whole plan is in `plans/jade-isles.md`. Built so far is everything that works with the models and icons there are (user: "start building everything where nothing new like models have to be created"). The bamboo workshop followed the same day. Then (user: "create the workplaces that I planned but don't exist yet") rammed earth, the Hall of Shennong, the wrestling ring, fort, war workshop with its machines, mirror maker and pearl fishery. The junk came last (section on ships).
 
 | Tier | Needs | Unlocks |
 |---|---|---|
-| 1. Rice farmers | rice, salt, incense | paddy, salt works, bamboo cutter and workshop, incense garden and maker, earth pit, rammer's yard; from 300 people the Hall of Shennong |
-| 2. Artisans & monks | tier 1's needs, silk, porcelain, shrine, wrestling ring | silk chain, porcelain kiln, shrine, wrestling ring, fort, war workshop, tin mine, foundry, woodcutter, shipyard, stone road |
-| 3. Nobles & scholars | silk, jade, lacquerware, bronze mirrors, pearls, **Greek wine**, **Greek olive oil** | jade mine and carver, lacquer plantation and workshop, mirror maker, pearl fishery |
+| 1. Nong (farmers) | rice, salt, incense | paddy, salt works, bamboo cutter and workshop, incense garden and maker, earth pit, rammer's yard; from 300 people the Hall of Shennong |
+| 2. Gong (craftsmen) | tier 1's needs, silk, porcelain, shrine, wrestling ring | silk chain, porcelain kiln, shrine, wrestling ring, fort, war workshop, tin mine, foundry, woodcutter, shipyard, stone road |
+| 3. Shi (scholars and gentry) | silk, jade, lacquerware, bronze mirrors, pearls, **Greek wine**, **Greek olive oil** | jade mine and carver, lacquer plantation and workshop, mirror maker, pearl fishery |
 
+- **Names** (user, 2026-12-22: "use the classic classes"): Nong, Gong and Shi, the classes of old China, as the Greek tiers carry the words of their time. Older parts of this document still say rice farmers, artisans and nobles.
 - Two Jade isles in the east: **Lianhua** (rice, mulberry, incense, tin) and **Yushan** (rice, lacquer, jade, tin). More islands come later (user).
 - **Each side of the sea makes its own way:** `Economy.reached` for the Greek islands, `reached_east` for the Jade isles. Greek Spartiates unlock nothing in the east.
 - Tiers are 11-13 internally. Buildings belong to the Greek islands, the Jade isles, or both (roads, harbour, warehouse, shipwright, woodcutter, tin mine, foundry). `unlock_east` and `worker_tier_east` in the rules sheet say where a shared one differs in the east. A building's worker level maps to the local society.
@@ -248,6 +249,19 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
   - jade mine (rock) → jade carver → **jade**
 - **Old saves:** eastern fisheries and clay pits are taken away and paid back in full, the bamboo in store becomes poles, and every eastern harbour of the player has at least 30 of them (`SaveGame.settle_east`).
 - The Greek gods don't act in the east.
+- **The Greek islands got the same care** (2026-12-22; user: "improve the amount of detail to the greek islands as well", "i am missing animals on the main island"), in `scripts/wild_west.gd` and `scripts/wild_things.gd`:
+  - **Stone** by island (`WildWest.stone`): limestone with thin beds, rust and lichen; whiter and veined where marble is found; black, red and pale layers with dark sand on Kythos and a few small islands.
+  - **Plants:** lavender, rockrose, asphodel, poppies, thistles, acanthus, capers on the cliffs, sea daffodils; fig, Judas tree, date palm and tamarisk; daisies in the grass when one looks closely.
+  - **Things:** remains of old temples, driftwood, wrecks, pebbles, sea grass and shells on the beaches.
+  - **Animals:** wild goats, hares, boars, tortoises, storks, gulls, an eagle over each large island's summit, dolphins off the coast.
+- **Ore veins** (user, 2026-12-22: "add vains for the ores on islands"): the rock of an island shows what is in it. Copper is green and blue in a rusty halo, tin dark with a metal glint, marble white, jade green (`vein()` in `shaders/stone.gdshaderinc`, `Wild.stone_code`). Where there are several, each keeps to its own part of the island. Lumps of marble lie at the foot of the rocks.
+- **Mine spots** (user, 2026-12-22: "add spots for mines on the islands, so the mines cannot go anywhere except for limestone and marble"): copper, tin and jade mines stand only on fixed spots, 5 of each ore on a large island, 3 on a medium and 2 on a small one (`mine_spots` in the rules sheet; fewer where there is no room). Limestone and marble quarries still go to any rock. A spot shows as a small trial shaft with a red rag and lumps of its ore; it lies against rock, open to the front, with a way there from the bay. With a mine in hand the free spots of the island light up and the mine jumps to the nearest within 6 tiles; the card counts them. They follow from the map (`World.find_mine_spots`), so saves don't hold them, and mines from before stay where they are. An island without spots of an ore (sandbox, where all land has everything) takes its mines at any rock.
+- **Calm shores** (user, 2026-12-22: "beaches get built too swirly"): `IslandMaker._calm` draws the coasts out into long easy lines, without hooks, spits and slits. Saves from before keep their old shores (`World.coast` 1, map maker 2).
+- **The land** (2026-12-22; user: "start building the map design for asian islands, they should have asian fauna and flora as well as stone and beach adapted"). East of `Land.east_x`, a line drawn through the Deep, everything natural is different; heights, tiles and building rules are the same, so old saves only look different.
+  - **Stone:** blue-grey karst with upright ribs, dark wet and rusty streaks and moss (`karst()` in `shaders/stone.gdshaderinc`). The planned towers and the sea stacks are pillars with round heads and crooked pines on them (`Rocks.KARST`), boulders are round and mossy.
+  - **Beach:** pale silver sand, drifts of dark round shingle, shells, fan palms; the sea is a shade greener.
+  - **Plants** (`scripts/wild_east.gd`, `scripts/trees.gd`): bamboo groves, camphor, cedar, cloud pine, maple, ginkgo, plum, willow, fan palm; ferns, silver grass, azaleas, iris, lotus on the rivers. An island with jade is highland (pines, cedars, maples), the others lowland (camphor, bamboo).
+  - **Animals** (`scripts/fauna.gd`, both sides of the sea): red-crowned cranes by the water, pandas in the bamboo, sika deer, golden monkeys on the highland, golden pheasants, turtles on the beaches, egrets in flight. Only to look at. They keep three tiles' distance from buildings, stand still while the game is paused, and only those near the camera exist.
 
 **Numbers on the Greek scale** (2026-12-22; shipped goods count as there, their cost in the west is not in it). `tests/test_balance.gd` keeps them:
 
@@ -327,7 +341,7 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 
 **Routes you can read (2026-12-22)**
 - **On the sea:** from zoom 85 on, and at any zoom while the trading screen is open, every stretch between two harbours is a line with the goods that go along it, there above the line and back below. The picked ship's route is gold, one with a problem red (`scripts/lanes.gd`).
-- **Running out:** a harbour gets the red ! when a good its island has had will last less than 6 minutes (`warn_minutes`) and no ship brings it, or when there is none left (`scripts/supply.gd`).
+- **Running out:** a harbour gets the red ! when a good its island has had will last less than 6 minutes (`warn_minutes`) and no ship brings it, or when there is none left (`scripts/supply.gd`). A good that only the island's own workshops pass on to each other (flour, herbs, cocoons) is no alarm: mills that could grind more than the farms grow always run dry, and if it matters, the bread runs out.
 - **Worth trading:** under the ships on the trading screen, up to 5 goods one island has too much of and another lacks. A click plans it for a ship that calls at both or has no route.
 - **Several ships on one route:** "+ Ship". They share stops and plans, so a change counts for all.
 - **No buying or selling yet** (user, 2026-12-22: "no buying yet"): Kythera and other peoples do not trade for now.
@@ -357,10 +371,12 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 |---|---|---|---|---|---|
 | Trireme | 3 | | | | |
 | Gaulos (round merchant ship) | 6 | 160 | 0.85 | 600 gold, 16 wood, 8 sails, 2 tools | tier 3 |
+| Junk (Jade isles only) | 8 | 180 | 0.8 | 700 gold, 24 poles | eastern tier 2 |
 | War trireme | 1 | | | | |
 
 - **Building ships takes time** (user, 2026-12-21: "this should not be instant"; `scripts/shipyard.gd`):
-  - A trireme takes 1:30, a war trireme 2:30, a gaulos 3:00 with all 20 workers; with half of them twice as long, with none nothing moves, and the yard gets its red !. The times are under `[ships]` in the rules sheet.
+  - **Each side builds its own ships** (2026-12-22): a shipwright on the Jade isles builds only the junk, one on the Greek islands everything else. Ships sail and trade everywhere.
+  - A trireme takes 1:30, a war trireme 2:30, a gaulos 3:00, a junk 3:30 with all 20 workers; with half of them twice as long, with none nothing moves, and the yard gets its red !. The times are under `[ships]` in the rules sheet.
   - An order is paid at once. A yard takes up to four and works them off one after the other. Its panel shows the ship on the slip with its time, and those that wait; ✕ takes one back and the whole price with it, and so does pulling the yard down.
   - The ship grows on the slip: keel, ribs, planks, deck and mast (`scripts/slip.gd`, laid at `Slip.AT` in the shipwright's model, so a new model of the yard has to leave room there). An empty slip means nothing is ordered.
   - A finished ship lies in the water by the yard, the news line says so, and V goes to it. Orders are saved and move with the building. In sandbox a ship is there at once.
@@ -477,11 +493,14 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
   - One material (`shaders/world.gdshader`) covers models and plants. The pixel textures are made in code (`pixel_art.gd`) at 16 texels per world unit: plaster, masonry, barrel roof tiles, planks, thatch, grass, sand, rock, cliff, cobbles, dirt, field, marble and flagstones.
   - Trees are grown meshes covered with small leaf sprays (`scripts/trees.gd`, see **Trees**). Low plants (bushes, grass tufts, flowers, vines) are sprite cards.
   - **The sea** is drawn on its own grid of 8 pixels per unit:
-    - Depth bands meet in ordered dithering, from water over pale sand through turquoise and teal to navy, with slow patches far out. The dither, the caustic sparkle and the sun glints fade when Grow makes the picture pixels large, so close water stays in bands and does not break into blocks (2026-12-22).
-    - In the shallows you see rippled sand and moving caustic light.
-    - At the shore there is a foam line, a wet sheen, and waves rolling in and breaking.
+    - Depth bands meet in ordered dithering, from water over pale sand through turquoise and teal to navy, with slow patches far out. The bed is uneven: shoals reach out from the coasts and channels cut in, so the colours don't lie round an island like rings; none out at sea, where they would look like land (2026-12-22). The dither, the caustic sparkle and the sun glints fade when Grow makes the picture pixels large, so close water stays in bands and does not break into blocks (2026-12-22).
+    - In the shallows you see rippled sand, dark meadows of seagrass and moving caustic light.
+    - At the shore a lace of foam laps up and runs back, and broken waves roll in, none as long as the bay. Where a river runs out there is no foam.
+    - Gusts of wind run over the open water: darker, with more crests, and paler calm lanes between them.
+    - Cliffs, piers and ships throw their shadows on the water, lighter than on land.
     - Out at sea, thin broken lines of light drift where swells meet, with the odd sun glint. These lines fade out when zoomed far out.
-  - Rivers have their own flowing shader, with white waterfalls.
+  - Rivers have their own flowing shader: thin lines of current, white waterfalls, and a mouth that takes on the colours of the bay.
+  - **Clouds and wind** (2026-12-22, user: "start working on shader improvements"): shadows of clouds drift over land, houses and sea, in four steps of shade, drawn in the last pass over the picture (`shaders/outline.gdshader`), with a setting to switch them off. Gusts run through grass, flowers and crops, which bow by whole picture pixels (`bend` in `world.gdshader`). No cost could be measured on the laptop's graphics.
   - **The ground is painted, not tiled** (`shaders/land.gdshader`), pixel for pixel on the picture's own grid:
     - Meadow lies in flat dabs of colour with ragged grassy borders, from lush green by the water over straw and gold to bare earth, with tufts of tall grass. Colours are written as they should look in full sun.
     - Sand, wet sand and foam follow the shore; needle litter lies under the woods; scree and bare earth lie round the rocks; gravel lies along the rivers.

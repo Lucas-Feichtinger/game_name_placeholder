@@ -152,7 +152,8 @@ func _init() -> void:
 			flat.append(h)
 	check(by_rock.size() > 0, "tin mine fits next to rock on Kythos")
 	if by_rock:
-		check(g.check("tinmine", by_rock[0], 0) == "", "tin mine check passes next to rock")
+		var spot: Dictionary = g.spots_for("tinmine", 2)[0]
+		check(g.check("tinmine", spot["origin"], spot["rot"]) == "", "a tin mine fits on its spot")
 		check(g.check("coppermine", by_rock[0], 0).ends_with("has no copper"), "no copper on Kythos")
 	check(g.check("coppermine", flat[0], 0) == "Must be built next to rock or at the foot of a cliff", "mines need rock")
 

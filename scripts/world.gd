@@ -35,6 +35,7 @@ const REGION_NAMES := {"west": "the Greek islands", "east": "the Jade isles"}
 var map := {}
 static var next := {}  # the game to make once the scene is loaded again (Main.go_to)
 var map_seed := 0
+var coast := 2  # how the shores are drawn: 1 as in saves from before 2026-12-22, frayed; 2 in long easy lines
 var noise_from := Vector2.ZERO  # where this world's corner lies on the noise: islands made one by one on small worlds
 var posts: Array = []           # the OUTPOSTS of this map
 var free_land := false          # sandbox: everything grows and is found everywhere
@@ -157,6 +158,9 @@ func fill(c_: int, r_: int, t: T, region := "west") -> void:
 	outposts.clear()
 	posts = []
 	harbours.clear()
+	mine_spots = []
+	spot_at = {}
+	spot_clear = {}
 	land = null
 	island.clear()
 	islands = [{"name": "Testos", "center": Vector2.ZERO, "radius": 1.0, "region": region,
@@ -183,6 +187,7 @@ func generate(seed_: int, c_: int, r_: int) -> void:
 	posts = OUTPOSTS.duplicate(true)
 	map = {}
 	IslandMaker.make(self, seed_)
+	find_mine_spots()
 	_drop_walk_grids()
 
 
@@ -190,6 +195,7 @@ func generate(seed_: int, c_: int, r_: int) -> void:
 func make_map(choices: Dictionary) -> void:
 	Archipelago.make(self, choices)
 	map = map_of(choices)
+	find_mine_spots()
 	_drop_walk_grids()
 
 
@@ -287,6 +293,12 @@ func by_rock(h: Vector2i) -> bool:
 ## water. Of the spots and turns that fit within a tile or two, the closest, and for rock the one facing it best.
 ## [origin, rot], or [] if none fits.
 func snap(id: String, h: Vector2i, mirrored: bool) -> Array:
+	if types[id].has("spots") and not _finding and spots_for(id, island.get(h, -1)):  # the nearest free spot
+		var near := {}
+		for s: Dictionary in spots_for(id, island[h], true):
+			if Tile.distance(s["origin"], h) <= 6 and (near.is_empty() or Tile.distance(s["origin"], h) < Tile.distance(near["origin"], h)):
+				near = s
+		return [near["origin"], near["rot"]] if near else []
 	var rocky: bool = types[id].get("requires") == "rock"
 	var best := 0.0 if rocky else -INF
 	var out := []
@@ -435,6 +447,10 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 		"rock":
 			if not fp.any(by_rock):
 				return "Must be built next to rock or at the foot of a cliff"
+			if types[id].has("spots") and not _finding and spots_for(id, island[fp[0]]):  # an island without any (sandbox: all ores everywhere) takes them at any rock
+				var s: Dictionary = spot_at.get(fp[0], {})
+				if s.is_empty() or s["ore"] != types[id]["fertility"] or not fp.all(func(t: Vector2i) -> bool: return t in s["tiles"]):
+					return "Only on the marked spots with %s in the rock" % types[id]["fertility"]
 	if types[id].has("module_of"):
 		var parent: String = types[id]["module_of"]
 		var radius: int = types[parent]["area"]["radius"]
@@ -773,6 +789,119 @@ func _give_owner(b: Dictionary) -> void:
 
 ## Why a building can't stand at a new spot ("" if it can). Its own old tiles count as free.
 var _moving := false
+var mine_spots: Array[Dictionary] = []  # the places for mines: {ore, island, tiles, origin, rot}
+var spot_at := {}                       # tile -> its mine spot
+var spot_clear := {}                    # tiles round them where no wild tree or bush hides them
+var _finding := false
+
+
+## Looks for the places where mines can stand (user, 2026-12-22: "the mines cannot go anywhere except for limestone and
+## marble"): against rock, with a way there from the island's harbour bay, well apart. Always the same for the same land.
+func find_mine_spots() -> void:
+	mine_spots = []
+	spot_at = {}
+	spot_clear = {}
+	if fields.is_empty():
+		return  # a test map: mines go to any rock there
+	var many: Array = rules().get_value("islands", "mine_spots")
+	var bounds: Array = [rules().get_value("islands", "medium_tiles")[1], rules().get_value("islands", "small_tiles")[1]]
+	var mines := {}  # ore -> building
+	for id: String in types:
+		if types[id].has("spots"):
+			mines[types[id]["fertility"]] = id
+	var stood := occupant  # what stands on the land now doesn't matter
+	occupant = {}
+	_finding = true
+	var by_island := {}
+	var room := {}
+	for h: Vector2i in island:
+		if terrain[h] in BUILDABLE:
+			var i: int = island[h]
+			room[i] = room.get(i, 0) + 1
+			if by_rock(h):
+				if not by_island.has(i):
+					by_island[i] = []
+				by_island[i].append(h)
+	for i in islands.size():
+		var ores: Array = islands[i]["fertility"].filter(func(f: String) -> bool: return mines.has(f))
+		if ores.is_empty() or not by_island.has(i):
+			continue
+		var way := _walkable_from(i)
+		var size: int = 0 if room[i] > bounds[0] else 1 if room[i] > bounds[1] else 2
+		var taken: Array[Vector2i] = []
+		for ore: String in ores:
+			var salt := 650 + hash(ore) % 1000
+			var places: Array = by_island[i].duplicate()
+			var worth := {}
+			for h: Vector2i in places:
+				worth[h] = _spot_worth(h) + Wild.pick(h, salt)
+			places.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return worth[a] > worth[b])
+			var got := 0
+			for strict: int in [2, 1, 0]:  # with a way there and far apart; else closer together; else anywhere
+				for h: Vector2i in places:
+					if got >= (many[size] if strict else 1):
+						break
+					if strict and not way.has(h) or taken.any(func(o: Vector2i) -> bool: return Tile.distance(o, h) < [4, 5, 11][strict]):
+						continue
+					var at := snap(mines[ore], h, false)
+					if at.is_empty():
+						continue
+					var tiles := footprint(mines[ore], at[0], at[1])
+					if tiles.any(func(t: Vector2i) -> bool: return spot_at.has(t)):
+						continue
+					var spot := {"ore": ore, "island": i, "tiles": tiles, "origin": at[0], "rot": at[1]}
+					mine_spots.append(spot)
+					for t in tiles:
+						spot_at[t] = spot
+						for y in range(-1, 4):
+							for x in range(-1, 2):
+								spot_clear[t + Vector2i(x, y)] = true
+					taken.append(h)
+					got += 1
+	_finding = false
+	occupant = stood
+
+
+## How good a place by the rock is for a mine to be seen and reached: the rock behind it, and open ground before it.
+func _spot_worth(h: Vector2i) -> float:
+	var out := 1.5 if range(-1, 2).any(func(x: int) -> bool: return terrain.get(h + Vector2i(x, -1), T.DEEP) == T.ROCK) else 0.0
+	for y in range(-1, 6):
+		for x in range(-2, 4):
+			var n := h + Vector2i(x, y)
+			var t: int = terrain.get(n, T.DEEP)
+			if y < 0:
+				out += 0.35 if t == T.ROCK or (level.get(n, 0) > level.get(h, 0) + 1) else 0.0
+			elif t == T.ROCK or level.get(n, 0) > level.get(h, 0) + 1:
+				out -= 0.3
+			elif t == T.FOREST:
+				out -= 0.12
+	return out
+
+
+## The tiles one gets to on foot from the island's main bay; bridges will cross the rivers.
+func _walkable_from(i: int) -> Dictionary:
+	var seen := {}
+	if i >= harbours.size():
+		return seen
+	var from := Tile.from_plane(harbours[i])
+	for d in 14:
+		for h in Tile.within(from, d):
+			if seen.is_empty() and island.get(h, -1) == i and terrain[h] in BUILDABLE:
+				seen[h] = true
+	var todo: Array = seen.keys()
+	while todo:
+		var h: Vector2i = todo.pop_back()
+		for d in Tile.EDGES:
+			var n := h + d
+			if not seen.has(n) and island.get(n, -1) == i and (terrain[n] in BUILDABLE or terrain[n] == T.RIVER) and not cliff(h, n):
+				seen[n] = true
+				todo.append(n)
+	return seen
+
+
+## The places for a kind of mine on an island; `free`: only those nothing stands on.
+func spots_for(id: String, i: int, free := false) -> Array:
+	return mine_spots.filter(func(s: Dictionary) -> bool: return s["island"] == i and s["ore"] == types[id]["fertility"] and (not free or not s["tiles"].any(func(t: Vector2i) -> bool: return occupant.has(t))))
 
 
 func check_move(b: Dictionary, origin: Vector2i, rot: int) -> String:

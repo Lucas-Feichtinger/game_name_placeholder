@@ -9,7 +9,7 @@ const PARTS := 14                    # along the hull
 const STRAKES := 6                   # planks from the keel to the rail
 const WOOD: Array[Color] = [Color("6f4a2e"), Color("7e5636"), Color("8c623f"), Color("996d47"), Color("a6794f"), Color("b38658")]
 const RIB := Color("a87c50")
-const PAINT := {"trade": Color("b4593b"), "warship": Color("b8432e"), "gaulos": Color("e9d9b0")}
+const PAINT := {"trade": Color("b4593b"), "warship": Color("b8432e"), "gaulos": Color("e9d9b0"), "junk": Color("983630")}
 
 static var _made := {}
 
@@ -28,7 +28,7 @@ static func hull(kind: String, step: int) -> ArrayMesh:
 
 ## A point of the hull's skin: u along it (-1 stern, 1 bow), v from the keel (0) to the rail (1), on side -1 or 1.
 static func _skin(kind: String, u: float, v: float, side: float, out := 0.0) -> Vector3:
-	var fat := kind == "gaulos"
+	var fat := kind in ["gaulos", "junk"]
 	var half := (0.4 if fat else 0.29) * pow(maxf(0.0, 1.0 - pow(absf(u), 2.4 if fat else 3.0)), 0.6)
 	var keel := 0.1 + 0.2 * pow(absf(u), 5.0)
 	var rail := (0.62 if fat else 0.5) + 0.2 * u * u + (0.12 * u * u if u < 0.0 else 0.0)

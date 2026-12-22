@@ -9,6 +9,11 @@ extends RefCounted
 
 enum L { NEEDLE, ROUND = 3, OLIVE = 6, UPRIGHT = 9, BROAD = 12, FIR = 15, BLOSSOM = 18, FRUIT = 20 }  # three pictures each, but two of blossom and one of fruit
 
+## The trees of the Jade isles have a set of leaf pictures of their own: the same numbers, with these three in other places.
+const BAMBOO := L.OLIVE
+const FAN := L.BROAD
+const WILLOW := L.FIR
+
 const CARD := 16
 const MOST: Array[int] = [600, 140, 24]  # triangles a tree may have, per version
 
@@ -33,11 +38,39 @@ const KINDS := {
 		"tones": [Color("2d5232"), Color("3f6a38"), Color("568440"), Color("71994a"), Color("8dae57")], "dots": [16, Color("d8452c"), Color("f0902f"), Color("d8452c")]},
 	"almond": {"leaf": L.BLOSSOM, "size": Vector2(0.26, 0.23), "span": 0.86, "bark": Color("5f4a44"), "inside": Color("9a6b7c"),
 		"tones": [Color("b98296"), Color("d09fae"), Color("e3bcc5"), Color("f0d4d7"), Color("faeae6")]},
+	"fig": {"leaf": L.BROAD, "size": Vector2(0.34, 0.3), "span": 0.86, "bark": Color("a89a86"), "inside": Color("35562f"),
+		"tones": [Color("3a6036"), Color("4c783c"), Color("629044"), Color("7ea650"), Color("9cba62")], "dots": [9, Color("5a3a5c"), Color("7a8a44")]},
+	"judas": {"leaf": L.BLOSSOM, "size": Vector2(0.25, 0.22), "span": 0.86, "bark": Color("4e3e3a"), "inside": Color("7a3a68"),
+		"tones": [Color("984880"), Color("b45e98"), Color("ce78b0"), Color("e09ac6"), Color("eebcda")]},
+	"datepalm": {"second": true, "leaf": FAN, "size": Vector2(0.66, 0.6), "span": 0.8, "bark": Color("7a6248"), "inside": Color("3c5a34"),
+		"tones": [Color("436438"), Color("567a40"), Color("6e904c"), Color("8ca65c"), Color("aebf76")], "dots": [8, Color("d08a30"), Color("b86a28")]},
+	"tamarisk": {"second": true, "leaf": WILLOW, "size": Vector2(0.3, 0.46), "span": 0.8, "bark": Color("6e564a"), "inside": Color("5e7058"),
+		"tones": [Color("64785c"), Color("7c906c"), Color("98a880"), Color("c0b094"), Color("dcb4ac")]},
+	# the Jade isles
+	"bamboo": {"east": true, "leaf": BAMBOO, "size": Vector2(0.36, 0.34), "span": 0.95, "bark": Color("8fa84c"), "inside": Color("44682f"),
+		"tones": [Color("446c38"), Color("578340"), Color("70994a"), Color("8fae58"), Color("b0c270")]},
+	"cloudpine": {"east": true, "leaf": L.NEEDLE, "size": Vector2(0.3, 0.2), "span": 0.6, "bark": Color("8a5a48"), "inside": Color("1c3a34"),
+		"tones": [Color("1f403a"), Color("2b5646"), Color("3c6c50"), Color("54845a"), Color("759c68")]},
+	"camphor": {"east": true, "leaf": L.ROUND, "size": Vector2(0.29, 0.25), "span": 0.86, "bark": Color("6b5a48"), "inside": Color("22442c"),
+		"tones": [Color("284d34"), Color("37623c"), Color("4b7843"), Color("66904c"), Color("88a85a")]},
+	"cedar": {"east": true, "leaf": L.UPRIGHT, "size": Vector2(0.24, 0.3), "span": 0.9, "bark": Color("7c4c38"), "inside": Color("1c3c34"),
+		"tones": [Color("21463a"), Color("2f5a42"), Color("42704a"), Color("5a8652"), Color("7a9c5e")]},
+	"maple": {"east": true, "leaf": L.ROUND, "size": Vector2(0.24, 0.2), "span": 0.84, "bark": Color("5e4a40"), "inside": Color("6a2420"),
+		"tones": [Color("842c24"), Color("a83c28"), Color("c8522c"), Color("e07438"), Color("f09c4c")]},
+	"ginkgo": {"east": true, "leaf": L.ROUND, "size": Vector2(0.25, 0.22), "span": 0.9, "bark": Color("7a6a58"), "inside": Color("8c6c20"),
+		"tones": [Color("a8842a"), Color("c49e30"), Color("dcb83c"), Color("ecce54"), Color("f6e280")]},
+	"plum": {"east": true, "leaf": L.BLOSSOM, "size": Vector2(0.25, 0.22), "span": 0.84, "bark": Color("4a3a38"), "inside": Color("8c3f5c"),
+		"tones": [Color("ac4c70"), Color("c86688"), Color("de88a2"), Color("eeaabc"), Color("f8d0d6")]},
+	"willow": {"east": true, "leaf": WILLOW, "size": Vector2(0.27, 0.78), "span": 0.62, "bark": Color("6e5e4a"), "inside": Color("4a6a34"),
+		"tones": [Color("4a6e3a"), Color("5c8242"), Color("74994c"), Color("90b05a"), Color("aec472")]},
+	"palm": {"east": true, "leaf": FAN, "size": Vector2(0.52, 0.44), "span": 0.8, "bark": Color("6a5240"), "inside": Color("2c5230"),
+		"tones": [Color("345e34"), Color("46783a"), Color("5f9042"), Color("7ea84e"), Color("a2c062")]},
 }
 
 static var _forms := {}
 static var _meshes := {}
 static var _mat: ShaderMaterial
+static var _mat_east: ShaderMaterial
 
 
 ## How many forms a kind has; the last one is the young tree.
@@ -59,19 +92,23 @@ static func mesh(kind: String, form: int, far := 0) -> ArrayMesh:
 
 
 ## The same light and the same shader as for everything else, with leaf pictures of their own.
-static func material() -> ShaderMaterial:
-	if _mat == null:
+static func material(east := false) -> ShaderMaterial:
+	if (_mat_east if east else _mat) == null:
 		var images: Array[Image] = []
 		for id in 21:
-			images.append(_picture(id))
+			images.append(_picture(id, east))
 		var leaves := Texture2DArray.new()
 		leaves.create_from_images(images)
-		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://shaders/world.gdshader")
-		_mat.set_shader_parameter("surfaces", PixelArt.surfaces())
-		_mat.set_shader_parameter("cards", leaves)
-		_mat.set_shader_parameter("sway", 0.022)
-	return _mat
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/world.gdshader")
+		mat.set_shader_parameter("surfaces", PixelArt.surfaces())
+		mat.set_shader_parameter("cards", leaves)
+		mat.set_shader_parameter("sway", 0.022)
+		if east:
+			_mat_east = mat
+		else:
+			_mat = mat
+	return _mat_east if east else _mat
 
 
 # --- the forms -----------------------------------------------------------------------------
@@ -168,7 +205,120 @@ static func _all_forms() -> Dictionary:
 			{"wood": [[[v.call(0, 0, 0), v.call(0.01, 0.34, 0)], 0.04, 0.03]],
 				"boughs": [[v.call(0, 0.72, 0), 0.24, 0.19], [v.call(0.2, 0.56, 0.05), 0.18, 0.12], [v.call(-0.18, 0.56, 0.06), 0.18, 0.12]]},
 		],
+		"fig": [
+			{"wood": [[[v.call(-0.05, 0, 0), v.call(-0.2, 0.3, 0), v.call(-0.46, 0.66, 0)], 0.1, 0.05], [[v.call(0.06, 0, 0), v.call(0.18, 0.36, 0), v.call(0.44, 0.7, 0.04)], 0.09, 0.05]],  # low and wide
+				"boughs": [[v.call(0.0, 1.18, -0.08), 0.46, 0.28], [v.call(-0.58, 0.88, 0.08), 0.42, 0.26], [v.call(0.6, 0.92, 0.04), 0.42, 0.26], [v.call(0.04, 0.76, 0.46), 0.38, 0.22]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.08, 0.4, 0), v.call(-0.06, 0.74, 0)], 0.12, 0.06]],
+				"boughs": [[v.call(-0.1, 1.3, 0), 0.44, 0.3], [v.call(0.44, 0.98, 0.1), 0.4, 0.26], [v.call(-0.52, 0.86, 0.16), 0.36, 0.22]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.28, 0)], 0.045, 0.035]],
+				"boughs": [[v.call(0, 0.64, 0), 0.26, 0.2], [v.call(0.2, 0.44, 0.06), 0.22, 0.15], [v.call(-0.2, 0.46, 0.04), 0.22, 0.15]]},
+		],
+		"judas": [
+			{"wood": [[[v.call(0, 0, 0), v.call(-0.08, 0.4, 0), v.call(0.06, 0.8, 0)], 0.085, 0.05]],
+				"boughs": [[v.call(0.04, 1.42, -0.05), 0.42, 0.3], [v.call(-0.46, 1.12, 0.06), 0.36, 0.25], [v.call(0.5, 1.16, 0.04), 0.36, 0.26], [v.call(0.02, 0.98, 0.42), 0.32, 0.22]]},
+			{"wood": [[[v.call(-0.08, 0, 0), v.call(-0.24, 0.6, 0)], 0.07, 0.045], [[v.call(0.06, 0, 0), v.call(0.26, 0.66, 0)], 0.07, 0.045]],
+				"boughs": [[v.call(-0.34, 1.08, 0), 0.38, 0.28], [v.call(0.36, 1.22, 0), 0.4, 0.3], [v.call(0.02, 0.9, 0.34), 0.3, 0.2], [v.call(0.0, 1.32, -0.24), 0.3, 0.22]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.02, 0.34, 0)], 0.04, 0.03]],
+				"boughs": [[v.call(0, 0.72, 0), 0.24, 0.2], [v.call(0.18, 0.54, 0.05), 0.18, 0.13], [v.call(-0.18, 0.56, 0.05), 0.18, 0.13]]},
+		],
+		"datepalm": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0.08, 0.9, 0), v.call(0.02, 1.9, 0)], 0.1, 0.075]], "boughs": [[v.call(0.02, 2.06, 0), 0.54, 0.32]]},
+			{"wood": [[[v.call(-0.14, 0, 0), v.call(-0.24, 0.8, 0), v.call(-0.42, 1.44, 0)], 0.09, 0.07], [[v.call(0.14, 0, 0.05), v.call(0.26, 1.0, 0.03), v.call(0.34, 2.06, 0)], 0.095, 0.07]],
+				"boughs": [[v.call(-0.42, 1.6, 0), 0.46, 0.28], [v.call(0.34, 2.22, 0), 0.5, 0.3]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.4, 0)], 0.07, 0.06]], "boughs": [[v.call(0, 0.58, 0), 0.32, 0.2]]},
+		],
+		"tamarisk": [
+			{"wood": [[[v.call(-0.1, 0, 0), v.call(0.04, 0.4, 0), v.call(-0.14, 0.8, 0)], 0.09, 0.05]],
+				"boughs": [[v.call(-0.12, 1.24, 0), 0.42, 0.28], [v.call(0.38, 1.02, 0.05), 0.36, 0.26], [v.call(-0.56, 0.94, 0.08), 0.34, 0.26], [v.call(0.0, 0.84, 0.4), 0.32, 0.22]]},
+			{"wood": [[[v.call(0.2, 0, 0), v.call(0.06, 0.4, 0), v.call(-0.34, 0.78, 0)], 0.085, 0.045]],  # bent by the sea wind
+				"boughs": [[v.call(-0.42, 1.14, 0), 0.4, 0.24], [v.call(0.04, 1.2, 0), 0.36, 0.24], [v.call(-0.82, 0.92, 0.06), 0.32, 0.22]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.3, 0)], 0.04, 0.03]],
+				"boughs": [[v.call(0, 0.64, 0), 0.24, 0.2], [v.call(0.18, 0.46, 0.04), 0.19, 0.16], [v.call(-0.18, 0.48, 0.02), 0.19, 0.16]]},
+		],
+		"bamboo": [_canes(5, 2.5, 1), _canes(6, 2.75, 2), _canes(4, 2.2, 3), _canes(3, 0.85, 4)],
+		"cloudpine": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0.18, 0.5, 0), v.call(-0.02, 1.05, 0.02), v.call(0.16, 1.7, 0)], 0.1, 0.04]],  # clouds one over the other
+				"boughs": [[v.call(0.16, 1.92, 0), 0.4, 0.13], [v.call(-0.5, 1.5, 0.08), 0.42, 0.11], [v.call(0.72, 1.36, 0.04), 0.44, 0.11], [v.call(-0.62, 0.98, 0.1), 0.38, 0.1], [v.call(0.34, 0.98, 0.42), 0.32, 0.09]]},
+			{"wood": [[[v.call(-0.2, 0, 0), v.call(0.06, 0.4, 0), v.call(0.5, 0.86, 0), v.call(0.7, 1.24, 0)], 0.11, 0.045]],  # leaning out over the drop
+				"boughs": [[v.call(0.78, 1.46, 0), 0.42, 0.12], [v.call(1.3, 1.12, 0.06), 0.42, 0.1], [v.call(0.16, 1.12, 0.1), 0.36, 0.1], [v.call(0.96, 0.8, 0.3), 0.32, 0.09]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(-0.14, 0.7, 0), v.call(0.06, 1.4, 0), v.call(-0.04, 2.1, 0)], 0.1, 0.035]],
+				"boughs": [[v.call(-0.04, 2.32, 0), 0.32, 0.12], [v.call(0.44, 1.98, 0.04), 0.36, 0.1], [v.call(-0.56, 1.72, 0.06), 0.4, 0.1], [v.call(0.56, 1.36, 0.08), 0.42, 0.1], [v.call(-0.42, 1.12, 0.2), 0.34, 0.09]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.08, 0.3, 0), v.call(0.0, 0.6, 0)], 0.05, 0.03]],
+				"boughs": [[v.call(0.0, 0.8, 0), 0.26, 0.09], [v.call(0.24, 0.56, 0.04), 0.24, 0.08], [v.call(-0.22, 0.5, 0.06), 0.22, 0.07]]},
+		],
+		"camphor": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0.04, 0.5, 0), v.call(-0.1, 0.95, 0)], 0.17, 0.1]],  # broad, many-headed
+				"boughs": [[v.call(-0.06, 1.86, -0.05), 0.62, 0.44], [v.call(-0.76, 1.42, 0.1), 0.52, 0.36], [v.call(0.74, 1.46, 0.02), 0.54, 0.38], [v.call(0.1, 1.28, 0.7), 0.5, 0.33], [v.call(0.04, 1.44, -0.7), 0.5, 0.34]]},
+			{"wood": [[[v.call(-0.05, 0, 0), v.call(-0.2, 0.6, 0.02), v.call(-0.4, 1.0, 0)], 0.12, 0.07], [[v.call(0.08, 0, 0), v.call(0.26, 0.6, 0), v.call(0.42, 1.1, 0)], 0.12, 0.07]],
+				"boughs": [[v.call(-0.5, 1.42, 0.02), 0.52, 0.38], [v.call(0.5, 1.62, -0.05), 0.54, 0.4], [v.call(0.02, 1.2, 0.5), 0.44, 0.3], [v.call(0.0, 1.4, -0.52), 0.44, 0.32], [v.call(0.96, 1.2, 0.14), 0.38, 0.27]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.36, 0)], 0.055, 0.04]],
+				"boughs": [[v.call(0, 0.76, 0), 0.31, 0.27], [v.call(0.19, 0.55, 0.1), 0.24, 0.18], [v.call(-0.2, 0.57, 0.04), 0.24, 0.18]]},
+		],
+		"cedar": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 1.1, 0)], 0.11, 0.07]],  # straight, its red trunk bare below
+				"boughs": [[v.call(0, 1.02, 0), 0.4, 0.34], [v.call(0.04, 1.44, 0), 0.38, 0.38], [v.call(-0.03, 1.9, 0), 0.31, 0.4], [v.call(0.02, 2.34, 0), 0.22, 0.38], [v.call(0, 2.7, 0), 0.11, 0.3]]},
+			{"wood": [[[v.call(-0.24, 0, 0), v.call(-0.24, 0.9, 0)], 0.085, 0.055], [[v.call(0.28, 0, 0.1), v.call(0.28, 0.7, 0.1)], 0.07, 0.05]],
+				"boughs": [[v.call(-0.24, 0.96, 0), 0.34, 0.34], [v.call(-0.23, 1.46, 0), 0.3, 0.4], [v.call(-0.25, 1.98, 0), 0.21, 0.42], [v.call(-0.24, 2.4, 0), 0.1, 0.3], [v.call(0.28, 0.78, 0.1), 0.3, 0.32], [v.call(0.29, 1.22, 0.1), 0.24, 0.38], [v.call(0.28, 1.62, 0.1), 0.12, 0.3]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.24, 0)], 0.04, 0.03]],
+				"boughs": [[v.call(0, 0.4, 0), 0.19, 0.24], [v.call(0, 0.7, 0), 0.14, 0.26], [v.call(0, 0.94, 0), 0.07, 0.18]]},
+		],
+		"maple": [
+			{"wood": [[[v.call(-0.02, 0, 0), v.call(-0.12, 0.4, 0), v.call(-0.4, 0.8, 0)], 0.075, 0.04], [[v.call(0.04, 0, 0), v.call(0.12, 0.45, 0), v.call(0.42, 0.9, 0.02)], 0.07, 0.04]],
+				"boughs": [[v.call(0.02, 1.36, -0.05), 0.46, 0.2], [v.call(-0.58, 1.08, 0.06), 0.4, 0.17], [v.call(0.6, 1.14, 0.04), 0.42, 0.17], [v.call(0.04, 0.94, 0.46), 0.36, 0.15], [v.call(0.1, 1.14, -0.5), 0.36, 0.16]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.1, 0.4, 0), v.call(-0.04, 0.8, 0), v.call(0.06, 1.2, 0)], 0.085, 0.04]],
+				"boughs": [[v.call(0.06, 1.6, 0), 0.38, 0.2], [v.call(-0.4, 1.28, 0.08), 0.38, 0.16], [v.call(0.48, 1.18, 0.06), 0.4, 0.16], [v.call(-0.06, 0.96, 0.38), 0.34, 0.14]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.03, 0.34, 0)], 0.04, 0.028]],
+				"boughs": [[v.call(0, 0.72, 0), 0.26, 0.14], [v.call(0.2, 0.54, 0.06), 0.21, 0.11], [v.call(-0.2, 0.56, 0.02), 0.21, 0.11]]},
+		],
+		"ginkgo": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0.02, 0.8, 0), v.call(0, 1.4, 0)], 0.11, 0.05]],  # tall and upright
+				"boughs": [[v.call(0, 1.02, 0.04), 0.42, 0.34], [v.call(-0.24, 1.42, 0), 0.38, 0.38], [v.call(0.26, 1.54, 0), 0.38, 0.38], [v.call(0, 2.0, 0), 0.32, 0.38], [v.call(0.02, 2.4, 0), 0.17, 0.26]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(-0.05, 0.7, 0), v.call(-0.2, 1.2, 0)], 0.12, 0.06], [[v.call(-0.02, 0.5, 0), v.call(0.3, 1.0, 0)], 0.06, 0.04]],
+				"boughs": [[v.call(-0.26, 1.66, 0), 0.44, 0.42], [v.call(0.42, 1.32, 0.05), 0.42, 0.36], [v.call(-0.54, 1.18, 0.1), 0.36, 0.28], [v.call(0.04, 1.06, 0.4), 0.36, 0.27], [v.call(0.1, 1.96, -0.1), 0.28, 0.3]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.4, 0)], 0.045, 0.03]],
+				"boughs": [[v.call(0, 0.56, 0), 0.22, 0.22], [v.call(0.02, 0.86, 0), 0.17, 0.24]]},
+		],
+		"plum": [
+			{"wood": [[[v.call(0.1, 0, 0), v.call(-0.12, 0.36, 0), v.call(0.08, 0.66, 0), v.call(-0.1, 1.0, 0)], 0.09, 0.04]],  # crooked with age
+				"boughs": [[v.call(-0.14, 1.26, 0), 0.34, 0.2], [v.call(0.4, 1.02, 0.06), 0.36, 0.18], [v.call(-0.52, 0.92, 0.08), 0.32, 0.17], [v.call(0.06, 0.8, 0.36), 0.26, 0.14]]},
+			{"wood": [[[v.call(-0.1, 0, 0), v.call(0.12, 0.34, 0), v.call(0.36, 0.72, 0)], 0.085, 0.045], [[v.call(0.04, 0.2, 0), v.call(-0.24, 0.72, 0.02)], 0.05, 0.03]],
+				"boughs": [[v.call(0.5, 1.08, 0), 0.38, 0.2], [v.call(-0.32, 1.06, 0.02), 0.36, 0.2], [v.call(0.1, 1.22, -0.2), 0.3, 0.18], [v.call(0.12, 0.84, 0.36), 0.26, 0.14]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0.05, 0.34, 0)], 0.04, 0.03]],
+				"boughs": [[v.call(0.02, 0.72, 0), 0.24, 0.17], [v.call(0.22, 0.54, 0.05), 0.18, 0.12], [v.call(-0.18, 0.56, 0.06), 0.18, 0.12]]},
+		],
+		"willow": [
+			{"wood": [[[v.call(-0.1, 0, 0), v.call(0.02, 0.6, 0), v.call(-0.05, 1.15, 0)], 0.14, 0.07]],
+				"boughs": [[v.call(-0.04, 1.6, 0), 0.52, 0.3], [v.call(-0.62, 1.24, 0.06), 0.42, 0.42], [v.call(0.6, 1.26, 0.04), 0.44, 0.44], [v.call(0.0, 1.06, 0.56), 0.42, 0.42], [v.call(0.04, 1.2, -0.52), 0.4, 0.4]]},
+			{"wood": [[[v.call(0.16, 0, 0), v.call(0.0, 0.5, 0), v.call(-0.34, 1.0, 0)], 0.13, 0.06]],  # leaning over the water
+				"boughs": [[v.call(-0.4, 1.46, 0), 0.5, 0.28], [v.call(-0.96, 1.08, 0.06), 0.42, 0.42], [v.call(0.14, 1.1, 0.12), 0.42, 0.4], [v.call(-0.4, 0.94, 0.48), 0.38, 0.38]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.42, 0)], 0.045, 0.035]],
+				"boughs": [[v.call(0, 0.7, 0), 0.26, 0.2], [v.call(0.16, 0.52, 0.06), 0.2, 0.2], [v.call(-0.17, 0.52, 0.02), 0.2, 0.2]]},
+		],
+		"palm": [
+			{"wood": [[[v.call(0, 0, 0), v.call(0.06, 0.7, 0), v.call(0.0, 1.44, 0)], 0.085, 0.075]], "boughs": [[v.call(0.0, 1.62, 0), 0.4, 0.32]]},
+			{"wood": [[[v.call(-0.16, 0, 0), v.call(-0.2, 0.6, 0), v.call(-0.32, 1.1, 0)], 0.075, 0.065], [[v.call(0.18, 0, 0.06), v.call(0.26, 0.8, 0.04), v.call(0.22, 1.6, 0)], 0.08, 0.065]],
+				"boughs": [[v.call(-0.32, 1.26, 0), 0.36, 0.29], [v.call(0.22, 1.78, 0), 0.38, 0.3]]},
+			{"wood": [[[v.call(0, 0, 0), v.call(0, 0.4, 0)], 0.055, 0.05]], "boughs": [[v.call(0, 0.56, 0), 0.26, 0.22]]},
+		],
 	}
+
+
+## A clump of bamboo: canes from one root, leaning apart, their leaves in tufts along the upper half.
+static func _canes(n: int, tall: float, salt: int) -> Dictionary:
+	var wood := []
+	var boughs := []
+	for i in n:
+		var a := i * 2.39996 + salt
+		var out := Vector3(cos(a), 0, sin(a))
+		var h := tall * (0.74 + _r(i, 300 + salt) * 0.26)
+		var foot := out * (0.1 + 0.16 * _r(i, 310 + salt)) * minf(1.0, tall)
+		var top := foot + out * h * 0.14 + Vector3(0, h, 0)
+		var mid := foot.lerp(top, 0.5) - out * h * 0.03
+		wood.append([[Vector3(foot.x, 0, foot.z), mid, top], 0.034, 0.016])
+		boughs.append([top + out * 0.06 - Vector3(0, h * 0.05, 0), 0.2 * minf(1.0, tall), h * 0.13])
+		if i % 2 == 0 and tall > 1.0:
+			boughs.append([foot.lerp(top, 0.66) + out * 0.1, 0.2, h * 0.12])
+	return {"wood": wood, "boughs": boughs}
 
 
 # --- building them -------------------------------------------------------------------------
@@ -181,7 +331,7 @@ static func _build(kind: String, form: int, far: int) -> ArrayMesh:
 	var b := Models.Builder.new()
 	_grow(b, kind, form, far)
 	var m := b.commit()
-	m.surface_set_material(0, material())
+	m.surface_set_material(0, material(KINDS[kind].has("east") or KINDS[kind].has("second")))
 	return m
 
 
@@ -208,7 +358,10 @@ static func _grow(b: Models.Builder, kind: String, form: int, far: int) -> void:
 	var boughs: Array = f["boughs"]
 	if far < 2:
 		for w: Array in f["wood"]:
-			_tube(b, w[0], w[1], w[2], k["bark"], 6 if far == 0 else 3)
+			if kind == "bamboo":  # many thin canes: spare them, the leaves need the triangles
+				_tube(b, w[0] if far == 0 else [w[0][0], w[0][-1]], w[1], w[2], k["bark"], 4 if far == 0 else 3)
+			else:
+				_tube(b, w[0], w[1], w[2], k["bark"], 6 if far == 0 else 3)
 		if far == 0:
 			for i in boughs.size():  # a limb from the nearest end of the wood to every bough
 				var to: Vector3 = boughs[i][0] - Vector3(0, boughs[i][2] * 0.3, 0)
@@ -218,7 +371,7 @@ static func _grow(b: Models.Builder, kind: String, form: int, far: int) -> void:
 						from = w[0][-1]
 				if Vector2(to.x - from.x, to.z - from.z).length() > 0.12:
 					_tube(b, [from, from.lerp(to, 0.5) - Vector3(0, 0.06, 0), to], 0.042, 0.02, (k["bark"] as Color).lightened(0.05 * (i % 2)), 3)
-		for i in boughs.size():
+		for i in boughs.size() if kind != "bamboo" or far == 0 else 0:
 			_inside(b, boughs[i], k["inside"], 6 if far == 0 else 4, kind == "fir")
 	var low := INF
 	var high := -INF
@@ -330,13 +483,16 @@ static func _tube(b: Models.Builder, points: Array, r0: float, r1: float, c: Col
 # --- the leaf pictures ---------------------------------------------------------------------
 
 ## One spray of leaves. The leaves at the back are painted first and dark, those in front last and light.
-static func _picture(id: int) -> Image:
+static func _picture(id: int, east := false) -> Image:
 	var img := Image.create(CARD, CARD, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	if id == L.FRUIT:
 		_dab(img, Vector2(7.5, 7.5), 6.5, 1.0)
 		return img
 	var leaf: int = L.BLOSSOM if id >= L.BLOSSOM else id / 3 * 3
+	if east and leaf in [BAMBOO, FAN, WILLOW]:
+		_eastern(img, leaf, id)
+		return img
 	var s := 500 + id * 10
 	var many: int = {L.NEEDLE: 9, L.ROUND: 15, L.OLIVE: 26, L.UPRIGHT: 13, L.BROAD: 9, L.FIR: 13, L.BLOSSOM: 19}[leaf]
 	for i in many:
@@ -374,6 +530,34 @@ static func _picture(id: int) -> Image:
 				if i % 3 == 0:
 					_dot(img, Vector2i(p), v * 0.72)
 	return img
+
+
+## Bamboo: long narrow leaves in threes, hanging from their twigs. A fan palm: one leaf, its fingers spread. A willow:
+## strands of small leaves falling straight down.
+static func _eastern(img: Image, leaf: int, id: int) -> void:
+	var s := 900 + id * 10
+	match leaf:
+		BAMBOO:
+			for i in 9:
+				var v := lerpf(0.76, 1.14, i / 8.0)
+				var p := Vector2(3.0 + _r(i, s) * 10.0, 2.0 + _r(i, s + 1) * 7.0)
+				for n in 3:
+					_stroke(img, p, Vector2.from_angle(PI * 0.5 + (n - 1) * 0.62 + (_r(i, s + 2) - 0.5) * 0.5), 6.0 - absf(n - 1), v * (1.06 if n == 0 else 0.94))
+		FAN:
+			var foot := Vector2(8, 13)
+			for n in 11:
+				var a := -PI * 0.5 + (n - 5) * 0.33
+				var long := 8.6 - absf(n - 5) * 0.35 + (_r(n, s) - 0.5) * 1.5
+				_stroke(img, foot + Vector2.from_angle(a) * 1.5, Vector2.from_angle(a), long, 1.12 if n % 2 == 0 else 0.8)
+		WILLOW:
+			for n in 8:
+				var x := 1.0 + n * 1.9 + _r(n, s)
+				var from := int(_r(n, s + 1) * 4.0)
+				var v := 0.78 + _r(n, s + 2) * 0.38
+				for y in range(from, 16 - int(_r(n, s + 3) * 5.0)):
+					_dot(img, Vector2i(int(x + sin(y * 0.5 + n) * 0.6), y), v)
+					if y % 3 != 2:
+						_dot(img, Vector2i(int(x + sin(y * 0.5 + n) * 0.6) + (1 if y % 2 else -1), y), v * 0.88)
 
 
 static func _dot(img: Image, p: Vector2i, v: float) -> void:

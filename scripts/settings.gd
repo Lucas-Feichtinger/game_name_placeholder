@@ -21,6 +21,9 @@ const ROWS := {
 	"outlines": {"page": "Graphics", "name": "Dark outlines", "first": true,
 		"about": "The dark line round houses, people and rocks.",
 		"choices": [[false, "Off"], [true, "On"]]},
+	"clouds": {"page": "Graphics", "name": "Cloud shadows", "first": true,
+		"about": "The shade of clouds drifting over land and sea.",
+		"choices": [[false, "Off"], [true, "On"]]},
 	"full_screen": {"page": "Screen", "name": "Window", "first": false,
 		"about": "F11 switches too.",
 		"choices": [[false, "Window"], [true, "Full screen"]]},
@@ -113,7 +116,7 @@ static func apply(game: Node) -> void:
 	rig.ui_scale = of("ui_scale")
 	rig.pan_speed = of("pan_speed")
 	rig.zoom_step = of("zoom_speed")
-	rig.show_outlines(of("outlines"))
+	rig.show_outlines(of("outlines"), of("clouds"))
 	rig.resize()
 	var shadows: int = of("shadows")
 	game.sun.shadow_enabled = shadows > 0

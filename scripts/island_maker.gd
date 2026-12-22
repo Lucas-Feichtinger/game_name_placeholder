@@ -224,6 +224,8 @@ static func make(w: World, seed_: int, with_rivers := true) -> void:
 	w.summits.clear()
 	for i in w.islands.size():
 		_island(w, i, seed_, f, who)
+	if w.coast > 1:
+		_calm(w, f["coast"])
 	_fill_ponds(w, f)
 	_tidy(w, f["high1"])
 	_tidy(w, f["high2"])
@@ -380,6 +382,11 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 		highs.append([Vector2(h[0], h[1]), Vector2(1.0 / h[2], 1.0 / h[3]), -turn, minf(h[2], h[3]) * R, h[5], ramps])
 	var bend: float = plan.get("bend", 0.17)         # how far the noise bends the plan ...
 	var rough: float = plan.get("ragged", 1.0) * 0.16  # ... and frays its coast
+	var nibbled := 0.55
+	if w.coast > 1:  # long sweeps of beach, no curls ("beaches get built too swirly", user, 2026-12-22)
+		bend *= 0.62
+		rough *= 0.6
+		nibbled = 0.25
 	var to_world := func(q: Vector2) -> Vector2:  # a place in the plan, bent as the island is
 		return mid + _drawn(plan, q - Vector2(bend_x.get_noise_2dv(q), bend_y.get_noise_2dv(q)) * bend) * R
 	var rng := RandomNumberGenerator.new()
@@ -449,7 +456,7 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 				continue
 			var e := 1.0 - d + ragged.get_noise_2dv(q0) * rough * _smooth((d - 0.3) / 0.5)
 			var shelter := 0.0  # 1 in and round a bay: low, sandy, open
-			var bite := 1.0 + nibble.get_noise_2dv(q0) * 0.55  # no bay is a circle
+			var bite := 1.0 + nibble.get_noise_2dv(q0) * nibbled  # no bay is a circle
 			for b: Array in bays:
 				var o: Vector2 = q - b[0]
 				var r := o.length() / float(b[1])
@@ -513,6 +520,42 @@ static func _island(w: World, index: int, seed_: int, f: Dictionary, who: Packed
 				clearing = maxf(clearing, _smooth((1.25 - q.distance_to(Vector2(o[0], o[1])) / float(o[2])) / 0.5))
 			wood[k] = woods.get_noise_2dv(p) - 0.12 + 0.12 * _smooth(m1 / 8.0) + 0.16 * _smooth(mt / 1.5) - clearing * 0.45 - shelter * 0.3
 			wet[k] = clampf((0.36 if isle["region"] == "west" else 0.58) + damp.get_noise_2dv(p) * 0.55 + shelter * 0.3 - _smooth(m1 / 6.0) * 0.26 - _smooth(mt) * 0.2, 0.0, 1.0)
+
+
+## Draws the coast out into long, easy lines: what is narrower than a few tiles, a hook, a spit or a slit, melts away.
+## Only the strip along the shore is worked on.
+static func _calm(w: World, coast: PackedFloat32Array) -> void:
+	const FAR := 4
+	var strip := PackedInt32Array()
+	for y in range(FAR, w.rows - FAR):
+		for x in range(FAR, w.cols - FAR):
+			var k := y * w.cols + x
+			if absf(coast[k]) < 9.0:
+				strip.append(k)
+	for step: int in [1, w.cols, 1, w.cols]:  # twice across, twice down
+		var was := coast.duplicate()
+		for k in strip:
+			var sum := was[k] * 1.4
+			for o in range(1, FAR + 1):
+				sum += (clampf(was[k - o * step], -14.0, 14.0) + clampf(was[k + o * step], -14.0, 14.0)) * (1.3 - o * 0.22)
+			coast[k] = sum / 7.4
+	var seen := {}  # what is left standing alone in the sea, a few tiles of it, sinks
+	for k in strip:
+		if coast[k] <= 0.0 or seen.has(k):
+			continue
+		var lot := PackedInt32Array([k])
+		seen[k] = true
+		var at := 0
+		while at < lot.size() and lot.size() < 90:
+			for o: int in [-1, 1, -w.cols, w.cols]:
+				var n := lot[at] + o
+				if n >= 0 and n < coast.size() and coast[n] > 0.0 and not seen.has(n):
+					seen[n] = true
+					lot.append(n)
+			at += 1
+		if at == lot.size():
+			for n in lot:
+				coast[n] = -3.0
 
 
 ## Water the sea can't reach is a hole in the plan, not a lake: it is filled up to the land around it.

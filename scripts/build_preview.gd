@@ -139,6 +139,10 @@ func refresh() -> void:
 			if why_not.is_empty():
 				color = OK_COLOR
 			var def: Dictionary = world.types[tool]
+			if def.has("spots"):  # where such a mine can go on this island
+				for s: Dictionary in world.spots_for(tool, world.island.get(hover, -1), true):
+					for h: Vector2i in s["tiles"]:
+						_fill(im, h, SELECT_COLOR)
 			var r: int = def.get("area", {}).get("radius", def.get("reach", 0))
 			if r:
 				for h in Tile.within(Tile.from_plane(Tile.center(tiles)), r):

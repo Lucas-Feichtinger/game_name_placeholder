@@ -41,6 +41,7 @@ def dolphin(i):
 ship('_trade','ship_trade',lambda i:(dolphin(i),rope(i,16,35,11,42),rope(i,48,36,53,38),eye(i,-19,3.6,4),pennant(i,32,5,'FB',9,2)),oars=((9,-14,3.5),{}))
 ship('_gaul','ship_gaulos',lambda i:(rope(i,13,33,10,38),rope(i,45,34,51,37),eye(i,-16.6,3.4,7)),gl={G['GD']:(20,1.2)})
 ship('_war','ship_warship',lambda i:(rope(i,15,35,9,40),rope(i,49,37,53,39),eye(i,-21,3.2,3.6),pennant(i,32,4,'LR',10,3)),gl={G['BZ']:(18,1.4),G['GD']:(20,1.2)},oars=((11,-16,3.3),{}))
+ship('_junk','ship_junk',lambda i:(eye(i,-19.6,3.6,6.4),pennant(i,29,1,'LR',9,3)))
 def flag(i,x,y,ramp='CH',w=12,h=6.4):
     """flies to the bow, with the wind that fills the sail"""
     m=(X<=x)&(X>=x-w)&(Y-np.sin((x-X)*.55)*1>=y)&(Y-np.sin((x-X)*.55)*1<=y+h); i.put(m,ramp,1.6+np.cos((x-X)*.55)*.8)

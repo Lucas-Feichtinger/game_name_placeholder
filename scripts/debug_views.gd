@@ -238,7 +238,7 @@ func run() -> void:
 		if world.types[id].has("water"):  # a fishery: the nearest shore it snaps to
 			for d in 60:
 				for n in Tile.within(c, d):
-					if one.is_empty() and Tile.distance(n, c) == d and world.island.get(n, -1) == 0:
+					if one.is_empty() and Tile.distance(n, c) == d and world.island.get(n, -1) == (3 if east else 0):
 						var s := world.snap(id, n, false)
 						if s:
 							one = world.place(id, s[0], s[1])
@@ -257,7 +257,8 @@ func run() -> void:
 			preview.refresh()
 		if "--slip" in args:  # a shipwright with a ship this far, 0 to 1, and another ordered
 			var share := float(args[args.find("--slip") + 1])
-			one["orders"] = [{"kind": "trade", "left": Ship.build_time("trade") * (1.0 - share)}, {"kind": "gaulos", "left": Ship.build_time("gaulos")}]
+			var two := ["junk", "junk"] if east else ["trade", "gaulos"]
+			one["orders"] = [{"kind": two[0], "left": Ship.build_time(two[0]) * (1.0 - share)}, {"kind": two[1], "left": Ship.build_time(two[1])}]
 			game._show_slip(one)
 			if "--bare" not in args:  # without its panel and the tint over its tiles
 				game.selected = one
@@ -292,7 +293,11 @@ func run() -> void:
 		game.look(Tile.to_plane(spot), 10.0 if "--close" in args else 14.0)
 	elif "--overview" in args:
 		rig.set_view(world.plane_size() / 2, 600.0)
-	elif "--ship" in args:
+	elif "--ship" in args:  # --ship [kind]
+		var of := args.find("--ship") + 1
+		if of < args.size() and Ship.KINDS.has(args[of]):
+			ship.set_kind(args[of])
+			(ship.get_child(0) as MeshInstance3D).mesh = Models.ship(ship.kind)
 		rig.set_view(ship.plane_pos(), 18.0)
 		fleet.selected_ship = ship
 	elif "--close" in args or east:

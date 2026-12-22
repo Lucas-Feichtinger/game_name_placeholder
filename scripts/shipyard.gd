@@ -6,7 +6,7 @@ extends RefCounted
 
 signal news(text: String)
 
-const KINDS := ["trade", "gaulos", "warship"]  # what a shipwright builds
+const KINDS := ["trade", "gaulos", "warship", "junk"]  # what shipwrights build, each side of the sea its own
 const MOST := 4                                 # orders a yard takes, the one on the slip included
 
 var world: World
@@ -21,6 +21,11 @@ func _init(w: World, e: Economy, s: Sea) -> void:
 	sea = s
 
 
+## What this yard builds: Greek ships in the west, junks on the Jade isles.
+func kinds(b: Dictionary) -> Array:
+	return KINDS.filter(func(k: String) -> bool: return Ship.KINDS[k].get("region", "west") == world.region(b["island"]))
+
+
 static func orders(b: Dictionary) -> Array:
 	return b.get("orders", [])
 
@@ -30,6 +35,8 @@ func problem(b: Dictionary, kind: String) -> String:
 	var tier := int(Ship.KINDS[kind]["tier"])
 	if not sea.has_dock(b):
 		return "No open water next to this shipwright"
+	if kind not in kinds(b):
+		return "Only on " + World.REGION_NAMES[Ship.KINDS[kind].get("region", "west")]
 	var side := world.region(b["island"])
 	if not economy.sandbox and economy.reached_in(side) < tier:
 		return "Unlocks when %s live on your islands" % economy.tiers[tier + 10 if side == "east" else tier]["name"]

@@ -11,7 +11,7 @@ const LOAD_TIME := 2.0
 const MAX_STOPS := 4
 const ALL := 0  # in a plan: all of a good that is aboard
 ## hp, damage per second, attack range, how far it spots prey, speed factor, hold slots; cost and the house tier
-## that unlocks it for the ones the player builds.
+## that unlocks it for the ones the player builds, and the side of the sea that builds it ("west" if not said).
 const KINDS := {
 	"trade": {"name": "Trireme", "hp": 100, "attack": 0, "range": 0, "aggro": 0, "speed": 1.0, "slots": 3,
 		"cost": {"gold": 300, "wood": 10, "sails": 4}, "tier": 1},
@@ -19,6 +19,8 @@ const KINDS := {
 		"cost": {"gold": 600, "wood": 16, "sails": 8, "tools": 2}, "tier": 3},
 	"warship": {"name": "War trireme", "hp": 180, "attack": 14, "range": 7, "aggro": 18, "speed": 1.2, "slots": 1,
 		"cost": {"gold": 700, "wood": 12, "sails": 6, "tools": 4}, "tier": 2},
+	"junk": {"name": "Junk", "hp": 180, "attack": 0, "range": 0, "aggro": 0, "speed": 0.8, "slots": 8,
+		"cost": {"gold": 700, "poles": 24}, "tier": 2, "region": "east"},
 	"raider": {"name": "Pirate raiders' ship", "hp": 120, "attack": 0, "range": 0, "aggro": 0, "speed": 1.0, "slots": 2, "bounty": 100},
 	"pirate": {"name": "Pirates", "hp": 90, "attack": 9, "range": 6, "aggro": 22, "speed": 1.1, "slots": 2, "bounty": 150},
 	"kraken": {"name": "The Kraken", "hp": 900, "attack": 30, "range": 8, "aggro": 18, "speed": 0.35, "slots": 0, "bounty": 2000},
@@ -27,7 +29,7 @@ const COST: Dictionary = KINDS["trade"]["cost"]
 const NAMES := ["Argo", "Nike", "Thalassa", "Eos", "Alkyone", "Delphis", "Zephyros", "Aura", "Galene", "Thetis",
 	"Kymothoe", "Euploia", "Pontia", "Selene", "Halia", "Aktaia"]
 
-const SECONDS := {"trade": ["trireme", 90.0], "gaulos": ["gaulos", 180.0], "warship": ["war_trireme", 150.0]}  # its name in the rules sheet, and the time to build one if that says nothing
+const SECONDS := {"trade": ["trireme", 90.0], "gaulos": ["gaulos", 180.0], "warship": ["war_trireme", 150.0], "junk": ["junk", 210.0]}  # its name in the rules sheet, and the time to build one if that says nothing
 
 static var _rules := World.rules()
 static var SLOT := maxi(1, int(_rules.get_value("ships", "slot", 40)))  # a hold slot carries up to this much of one good, or one squad of soldiers

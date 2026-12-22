@@ -404,7 +404,10 @@ func _raids(dt: float) -> void:
 					raids.erase(r)
 				elif ship.path.is_empty():
 					for k in 2:
-						var s: Squad = make_squad.call("raiders", r["land"] + Vector2(k * 0.8, 0), "pirates")
+						var side: Vector2 = r["land"] + Vector2(k * 0.8, 0)
+						if not world.island.has(Tile.from_plane(side)):  # not into the water beside a narrow landing
+							side = r["land"]
+						var s: Squad = make_squad.call("raiders", side, "pirates")
 						s.path = world.march_route(s.plane_pos(), world.gate(r["harbour"]))
 						s.ordered = false
 						crew.append(s)

@@ -83,7 +83,7 @@ func _init() -> void:
 	check(econ.reached_east == 2 and econ.reached == 1, "artisans open tier 2 in the east only (%d, %d)" % [econ.reached_east, econ.reached])
 	econ.reached = 3
 	econ.reached_east = 1
-	check(econ.lock_problem("silkweaver") == "Unlocks when Artisans & monks live on your islands", "Greek Spartiates unlock nothing on the Jade isles")
+	check(econ.lock_problem("silkweaver") == "Unlocks when Gong live on your islands", "Greek Spartiates unlock nothing on the Jade isles")
 	check(econ.lock_problem("incensemaker") == "", "incense is there from the start")
 	for id: String in ["tinmine", "foundry", "lumberjack"]:
 		check(econ.lock_problem(id, "west") == "" and econ.lock_problem(id, "east") != "", "%s: open in the west, waiting for artisans in the east" % id)
@@ -111,7 +111,7 @@ func _init() -> void:
 
 	# tin on both isles, with room for a mine
 	for i: int in [3, 4]:
-		check(w.island.keys().any(func(h: Vector2i) -> bool: return w.island[h] == i and w.check("tinmine", h, 0) == ""), "%s has a place for a tin mine" % w.islands[i]["name"])
+		check(w.spots_for("tinmine", i).any(func(s: Dictionary) -> bool: return w.check("tinmine", s["origin"], s["rot"]) == ""), "%s has a place for a tin mine" % w.islands[i]["name"])
 
 	_old_save()
 	check(not econ.gods_awake, "eastern houses don't wake the Greek gods")

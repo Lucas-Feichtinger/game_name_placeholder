@@ -207,7 +207,7 @@ func _dress(s: Ship) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = Models.ship(s.kind)
 	s.add_child(m)
-	var bar := _health_bar(Vector2(2.0, 0.22), 5.0 if s.kind == "kraken" else 2.4, s.is_enemy())
+	var bar := _health_bar(Vector2(2.0, 0.22), {"kraken": 5.0, "junk": 3.3}.get(s.kind, 2.4), s.is_enemy())
 	s.add_child(bar)
 	s.bar = bar
 	s.game_speed = game.speed

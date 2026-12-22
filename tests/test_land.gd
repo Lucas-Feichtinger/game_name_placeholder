@@ -35,6 +35,7 @@ func _run() -> void:
 	_rivers(w)
 	_surface(w)
 	_plots(w)
+	_shores()
 	_paint(w)
 	_order(w)
 	_bridges(w)
@@ -139,6 +140,33 @@ func _plots(w: World) -> void:
 
 ## The marks on the ground under what stands there: a loaded game has those of everything in it, a harbour's water too,
 ## and none of what stood there before.
+func _shores() -> void:
+	var old := World.new()
+	old.load_types()
+	old.coast = 1
+	old.generate(42, 502, 135)
+	var now := World.new()
+	now.load_types()
+	now.generate(42, 502, 135)
+	check(_rim(now) < _rim(old) * 0.9, "the shores are calmer: %.2f of the length before" % (_rim(now) / _rim(old)))
+	var d: Dictionary = JSON.parse_string(JSON.stringify(SaveGame.pack(old, Economy.new(old), [])))
+	d.erase("coast")  # as in a save from before
+	check(not SaveGame.fits(d, now) and SaveGame.fits(d, old), "a save from before fits its own shores only")
+	var back := World.new()
+	back.load_types()
+	SaveGame.restore(d, back, Economy.new(back))
+	check(back.coast == 1 and back.fields["coast"] == old.fields["coast"], "and gets them back")
+
+
+## How many edges of tiles lie between land and sea.
+func _rim(w: World) -> float:
+	var n := 0.0
+	for h: Vector2i in w.island:
+		for d in Tile.EDGES:
+			n += float(not w.island.has(h + d))
+	return n
+
+
 func _paint(w: World) -> void:
 	var open := [w.land._cover.get_data(), w.land._tiles.get_data()]
 	var quay: Array = []

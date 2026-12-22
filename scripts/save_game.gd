@@ -148,7 +148,7 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 			if at >= 0:
 				training.append({"at": at, "kind": q["kind"], "left": q["left"]})
 	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows, "training": training,
-		"version": VERSION, "map": world.map, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
+		"version": VERSION, "map": world.map, "coast": world.coast, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
 		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached, "reached_east": economy.reached_east, "most": economy.most.duplicate(), "poles": true,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
 		"gods_awake": economy.gods_awake, "favour": economy.favour.duplicate()}
@@ -237,7 +237,7 @@ static func _readable(version) -> bool:
 
 ## Whether a save was made on the map this world is.
 static func fits(d: Dictionary, world: World) -> bool:
-	return World.map_of(d.get("map", {})) == world.map and world.map_seed == int(d["seed"]) and world.cols == int(d["cols"]) and world.rows == int(d["rows"])
+	return World.map_of(d.get("map", {})) == world.map and (not world.map.is_empty() or int(d.get("coast", 1)) == world.coast) and world.map_seed == int(d["seed"]) and world.cols == int(d["cols"]) and world.rows == int(d["rows"])
 
 
 ## Rebuild map, buildings and storage from saved data. Ships are rebuilt by the caller (they are scene nodes).
@@ -246,6 +246,7 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 		if d.get("map", {}):
 			world.make_map(d["map"])
 		else:
+			world.coast = int(d.get("coast", 1))
 			world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))
 	_restore_terrain(d["terrain"], world)
 	world.stand_outposts()

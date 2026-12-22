@@ -26,10 +26,12 @@ var height_map: ImageTexture   # every height
 var bank_map: ImageTexture     # every river distance
 var shore_map: ImageTexture    # two per tile: distance from the shore, + inland, - out to sea
 var cover_map: ImageTexture    # one per tile, read smoothly: R open to grow, G near rock, B lushness, A woods
-var tile_map: ImageTexture     # one per tile, read exactly: R built ground, G the eight road links, B road kind
+var tile_map: ImageTexture     # one per tile, read exactly: R built ground, G the eight road links, B road kind, A 255 less the stone
 var _cover: Image
+var _stones := PackedByteArray()  # Wild.stone_code, one per tile
 var _tiles: Image
 var _open_cover: Image  # the cover map before anything stood on it
+var east_x := 1e9        # plane x from which on the Jade isles lie; their ground, stone and sea have colours of their own
 var gates := {}  # grove tile -> its grove's gate, as Crops.regated last found them
 
 static var _crags: PackedFloat32Array  # tiling noise for the cliff lines and small bumps
@@ -40,6 +42,7 @@ func _init(w: World) -> void:
 	world = w
 	cols = w.cols * RES
 	rows = w.rows * RES
+	east_x = _find_east(w)
 	var shore := []  # worked out on another core meanwhile
 	var job := WorkerThreadPool.add_task(func() -> void: shore.append(_shore()))
 	_raise()
@@ -48,6 +51,19 @@ func _init(w: World) -> void:
 	_settle_all(w.buildings)
 	WorkerThreadPool.wait_for_task_completion(job)
 	_draw_maps(shore[0])
+
+
+## Halfway between the easternmost land of the west and the first of the Jade isles.
+static func _find_east(w: World) -> float:
+	var west := -1.0
+	var east := 1e9
+	for h: Vector2i in w.island:
+		var x := h.x * Tile.SIZE
+		if w.region(w.island[h]) == "east":
+			east = minf(east, x)
+		else:
+			west = maxf(west, x)
+	return east if east > 1e8 or west < 0.0 or west > east else lerpf(west, east, 0.6)
 
 
 ## Where a height sample lies on the ground plane.
@@ -449,6 +465,19 @@ func _shore() -> PackedFloat32Array:
 
 ## The marks of every tile, begun afresh. What stands out on the water (a harbour) is marked too.
 func _draw_all() -> void:
+	if _stones.is_empty():  # the stone of every tile, and of the shallows round it
+		_stones.resize(world.cols * world.rows)
+		var of := {}
+		for h: Vector2i in world.island:
+			var i: int = world.island[h]
+			if not of.has(i):
+				of[i] = Wild.stone_code(world, i)
+			if of[i]:
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var o := h + Vector2i(dx, dy)
+						if o.x >= 0 and o.y >= 0 and o.x < world.cols and o.y < world.rows:
+							_stones[o.y * world.cols + o.x] = of[i]
 	_cover = _open_cover.duplicate()
 	_tiles = Image.create(world.cols, world.rows, false, Image.FORMAT_RGBA8)
 	for h: Vector2i in world.island:
@@ -456,6 +485,12 @@ func _draw_all() -> void:
 	for h: Vector2i in world.occupant:
 		if not world.island.has(h):
 			_draw_tile(h)
+	for k in _stones.size():  # the shallows that carry nothing else
+		if _stones[k] and not world.island.has(Vector2i(k % world.cols, k / world.cols)):
+			var h := Vector2i(k % world.cols, k / world.cols)
+			var m := _tiles.get_pixelv(h)
+			m.a8 = 255 - _stones[k]
+			_tiles.set_pixelv(h, m)
 
 
 ## One tile's marks on the cover and tile maps.
@@ -464,7 +499,8 @@ func _draw_tile(h: Vector2i) -> void:
 	var o: Dictionary = world.occupant.get(h, {})
 	if o.is_empty() and not world.island.has(h):  # open water is as it was
 		_cover.set_pixelv(h, _open_cover.get_pixelv(h))
-		_tiles.set_pixelv(h, Color(0, 0, 0, 0))
+		var s := _stones[h.y * world.cols + h.x]
+		_tiles.set_pixelv(h, Color(0, 0, 0, 1.0 - s / 255.0 if s else 0.0))
 		return
 	var ground: String = world.types[o["type"]]["ground"] if not o.is_empty() else ""
 	var wood: float = (world.fields["wood"] as PackedFloat32Array)[h.y * world.cols + h.x]
@@ -476,7 +512,7 @@ func _draw_tile(h: Vector2i) -> void:
 	elif not o.is_empty() or t == World.T.RIVER or (t == World.T.GRASS and wood > 0.0):  # ... or the woods were cleared
 		c.r = 0.0
 	_cover.set_pixelv(h, c)
-	var m := Color(0, 0, 0, 1)
+	var m := Color(0, 0, 0, 1.0 - _stones[h.y * world.cols + h.x] / 255.0)
 	if world.is_road(h):
 		var links := 0
 		var dirs := TerrainChunk.road_links(world, h)

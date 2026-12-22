@@ -102,6 +102,7 @@ The main session keeps it. States: open, building, to check, sent back, done.
 | the 13 tier 2 workplaces | main session | done | 2026-12-22, wave 2 complete |
 | the Jade isles, tiers 1 and 2: jadehouse (8 looks), paddyhut, saltpans, bamboohut, incensehut, incensemaker, mulberryhut, silkworms, silkweaver, porcelainkiln, shrine | main session | to check | 2026-12-22, picture `jade_isles.png`; still old: jademine, jadecarver, lacquerhut, lacquerworks and the house of tier 13 |
 | the Jade isles, the later workplaces: earthpit, rammersyard, shennong, jiaodi, fort, warworkshop, mirrormaker, pearlfishery; the five eastern fields; warriors, crossbow cart, trebuchet | main session | to check | 2026-12-22, picture `jade_workplaces.png`; `tests/test_jadework.gd` |
+| the land of the Jade isles: 9 trees, 4 plants, karst pillars, round boulders, 6 animals and egrets | main session | to check | 2026-12-22, picture `jade_land.png`; `tests/test_eastland.gd` |
 | wheat | | open | stage 1 |
 
 ## Done when

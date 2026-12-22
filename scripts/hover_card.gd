@@ -401,6 +401,9 @@ func ground(id: String, i: int) -> Array:
 	var out := []
 	if d.has("water") or d.has("quay"):
 		out.append(["Half on the shore, half on the water", 0])
+	elif d.has("spots") and game.world.spots_for(id, i):
+		var free: int = game.world.spots_for(id, i, true).size()
+		out.append(["On a marked spot: %d free of %d" % [free, game.world.spots_for(id, i).size()], 0 if free else -1])
 	elif d.has("requires"):
 		out.append([{"coast": "At a low shore", "rock": "Against a mountain or a cliff", "forest": "Near forest"}.get(d["requires"], ""), 0])
 	if d.has("fertility"):

@@ -17,7 +17,7 @@ func _init() -> void:
 
 
 func _run() -> void:
-	check(Trees.forms().keys().size() == 9 and Trees.KINDS.keys().all(func(k: String) -> bool: return Trees.forms().has(k)), "nine kinds, all with forms")
+	check(Trees.forms().keys().size() == 22 and Trees.KINDS.keys().all(func(k: String) -> bool: return Trees.forms().has(k)), "thirteen kinds for the Greek islands and nine for the Jade isles, all with forms")
 	for kind: String in Trees.KINDS:
 		check(Trees.count(kind) >= 3, "%s has three forms or more" % kind)
 		for form in Trees.count(kind):
@@ -82,7 +82,7 @@ func _on_the_land() -> void:
 			if name.begins_with("tree:"):
 				kinds[name.get_slice(":", 1).rstrip("0123456789")] = true
 				check(chunk._things[name].size() == 3, "%s has its three versions" % name)
-	check(kinds.size() == 9, "all nine kinds grow on the islands: %s" % [kinds.keys()])
+	check(kinds.size() == 22, "all twenty-two kinds grow on the islands: %s" % [kinds.keys()])
 	# a house in the middle of a wood
 	for chunk: TerrainChunk in g.chunks.values():
 		for h in chunk.tiles:

@@ -12,23 +12,31 @@ varying vec3 wp;
 varying vec3 wn;
 varying float bare;
 varying float big;
+varying flat float kind;
+varying flat float lump;  // of which ore, 1 for copper; 0: whatever runs through here
+varying flat float rich;  // 1: a lump of ore
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	bare = INSTANCE_CUSTOM.x;
+	kind = INSTANCE_CUSTOM.y;
+	rich = INSTANCE_CUSTOM.z;
+	lump = INSTANCE_CUSTOM.w;
 	big = clamp(length(MODEL_MATRIX[0].xyz) * 0.28, 1.0, 3.0);
 }
 
 void fragment() {
 	vec3 n = normalize(wn);
 	vec3 p = (floor(wp * 16.0) + 0.5) / 16.0;
-	vec3 c = limestone(p, n, COLOR.r, big);
+	vec3 c = stone_at(p, n, COLOR.r, big, int(kind + 0.5), rich, int(lump + 0.5));
+	bool east = p.x > east_x;
 	float tuft = vn(p.xz * 1.3 + 5.0) * 0.7 + vn(p.xz * 5.0) * 0.3;
 	if (n.y > 0.72 && tuft > 0.58 + bare * 0.4) {
 		c = tuft > 0.66 + bare * 0.4 ? vec3(0.776, 0.694, 0.365) : vec3(0.690, 0.604, 0.325);  // dry grass on the ledges
+		if (east) c = tuft > 0.66 + bare * 0.4 ? vec3(0.549, 0.655, 0.329) : vec3(0.420, 0.545, 0.286);  // moss and fern
 	} else if (COLOR.g < 0.16 + tuft * 0.16 && n.y < 0.8) {
-		c = mix(c, vec3(0.541, 0.427, 0.314), 0.42);  // earth at the foot
+		c = mix(c, east ? vec3(0.306, 0.376, 0.263) : vec3(0.541, 0.427, 0.314), 0.42);  // earth at the foot
 	}
 	ALBEDO = lin(c) / sun_gain;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

@@ -1,10 +1,11 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled, specular_disabled;
 // Pixel-art sea, drawn on a grid of 8 pixels per world unit:
 // - colour by depth, from sunlit water over sand to navy, with ordered dithering where bands meet;
-// - in the shallows: the sandy bed showing through, with rippled sand and moving caustic light;
-// - at the shore: a foam line hugging the land, wet sheen, and waves rolling in and breaking;
-// - out at sea: short wave crests that rise, drift and fade, and the odd glint of sun.
+// - in the shallows: the sandy bed showing through, with rippled sand, meadows of seagrass and moving caustic light;
+// - at the shore: a lace of foam that laps up and runs back, and broken waves rolling in; none where a river runs out;
+// - out at sea: short wave crests that rise, drift and fade, thicker and darker where a gust of wind runs over the water;
+// - whatever stands by the water or sails on it throws its shadow there.
 // The shore map (Land.shore_map) holds the distance from the shoreline, + inland and - out to sea, two values to a tile;
 // the bank map (Land.bank_map) the distance to the rivers, so the sea runs into their mouths.
 
@@ -19,6 +20,10 @@ uniform vec3 teal : source_color = vec3(0.16, 0.55, 0.68);
 uniform vec3 mid : source_color = vec3(0.12, 0.44, 0.63);
 uniform vec3 deep : source_color = vec3(0.10, 0.35, 0.56);
 uniform vec3 deeper : source_color = vec3(0.08, 0.27, 0.48);
+
+uniform vec3 sun_gain = vec3(1.55, 1.25, 0.92);  // what full sun makes of a colour: the colours here are as they look in it
+uniform float east_x = 1e9;  // round the Jade isles the sea is greener (Land.east_x)
+const vec3 EAST[7] = vec3[7](vec3(0.392, 0.647, 0.510), vec3(0.212, 0.565, 0.455), vec3(0.106, 0.463, 0.396), vec3(0.063, 0.365, 0.361), vec3(0.039, 0.271, 0.322), vec3(0.031, 0.196, 0.275), vec3(0.027, 0.141, 0.212));  // from the sand to the deep, linear
 
 varying vec3 wp;
 
@@ -63,14 +68,20 @@ void fragment() {
 	float out_ = -texture(shore_map, (on_map + 0.8) / 0.8 / size_).r + distance(q, on_map);  // how far out to sea, past the map's edge too
 	float mouth = -texture(bank_map, ((q + 0.6) / 0.4 + 0.5) / vec2(textureSize(bank_map, 0))).r;
 	if (out_ < 1.5) out_ = max(out_, min(mouth, 1.5));
+	float river = smoothstep(-1.3, 0.2, mouth);  // where a river runs out nothing breaks
 	float d = clamp(out_ / 10.0, 0.0, 1.0);
-	float shelf = 1.0 - smoothstep(5.0, 11.0, out_ + (noise(q * 0.06) - 0.5) * 9.0);  // shallows, reaching out unevenly
+	// the bed is no even slope: banks reach out and channels cut in, so the colours don't lie round an island like rings
+	vec2 turned = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;  // off the grid, or the wide patches show its straight lines
+	float near_land = 1.0 - smoothstep(8.0, 11.5, out_);  // the map counts no further than 14 out (Land._shore): beyond that shoals would lie all over the sea
+	float bank = (noise(turned * 0.045 + 31.0) - 0.5) * 0.6 + (noise(turned.yx * 0.12 + 5.0) - 0.5) * 0.4;
+	float bed_out = max(out_ + bank * 19.0 * smoothstep(0.8, 7.0, out_) * near_land, min(out_, 1.2));
+	float shelf = 1.0 - smoothstep(5.0, 11.0, out_ + (noise(turned * 0.045 + 31.0) - 0.5) * 16.0 * near_land);  // shallows, reaching out unevenly
 	float wobble = noise(q * 0.35 + vec2(t * 0.05, 0.0)) - 0.5;  // irregular shore lines
 
 	// depth: shallow shelves stay light far out, open water darkens more quickly
-	float far = clamp(out_ / 13.5, 0.0, 1.0);
+	float far = clamp(bed_out / 13.5, 0.0, 1.0);
 	float depth = mix(smoothstep(0.0, 0.85, far), min(far * 1.3, 0.42), shelf);
-	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.07 * (1.0 - smoothstep(0.22, 0.42, pxw)) * fine_keep;  // far out, or close with grown pixels, the dither would only make specks
+	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.045 * (1.0 - smoothstep(0.22, 0.42, pxw)) * fine_keep;  // far out, or close with grown pixels, the dither would only make specks
 	depth += (noise(q * 0.05 + vec2(t * 0.01, 0.0)) - 0.5) * 0.22 * smoothstep(0.45, 0.8, depth);  // slow patches out at sea
 	vec3 c = deeper;
 	if (depth < 0.86) c = deep;
@@ -79,6 +90,20 @@ void fragment() {
 	if (depth < 0.3) c = shallow;
 	if (depth < 0.16) c = bright;
 	if (depth < 0.07) c = sand;
+	float jade = smoothstep(east_x - 90.0, east_x + 10.0, q.x);
+	if (jade > 0.0) {
+		int k = depth < 0.07 ? 0 : depth < 0.16 ? 1 : depth < 0.3 ? 2 : depth < 0.48 ? 3 : depth < 0.66 ? 4 : depth < 0.86 ? 5 : 6;
+		c = mix(c, EAST[k], jade);
+	}
+
+	// seagrass: dark meadows with frayed edges on the shelf
+	if (depth > 0.09 && depth < 0.5) {
+		float grass = noise(q * 0.19 + 60.0) * 0.62 + noise(q * 0.7 + vec2(sin(t * 0.5 + q.y * 0.4) * 0.12, 0.0)) * 0.26 + noise(q * 2.3) * 0.12;
+		float thick = smoothstep(0.09, 0.17, depth) * (1.0 - smoothstep(0.38, 0.5, depth));
+		float blades = noise(vec2(q.x * 5.0 + sin(t * 0.7 + q.y * 0.5) * 0.4, q.y * 1.6));  // tufts, leaning with the swell
+		if (grass * thick > 0.57) c = mix(c, vec3(0.018, 0.165, 0.150), blades > 0.55 ? 0.62 : 0.44);
+		else if (grass * thick > 0.535 && blades > 0.45) c = mix(c, vec3(0.018, 0.165, 0.150), 0.34);
+	}
 
 	// the bed in the shallows: rippled sand and caustic light moving over it
 	if (depth < 0.48) {
@@ -86,10 +111,14 @@ void fragment() {
 		if (ripple > 0.82) c *= 1.06;
 		float n1 = noise(q * 1.7 + vec2(t * 0.35, t * 0.2));
 		float n2 = noise(q * 1.7 * 1.31 + vec2(-t * 0.25, t * 0.31) + 7.0);
-		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.35 * (1.0 - smoothstep(0.12, 0.26, pxw)) * fine_keep);
+		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.20 * (1.0 - smoothstep(0.10, 0.20, pxw)) * fine_keep);
 	}
 
 	// the surface: low wave crests lying across the picture, each rising, drifting a little and fading again
+	float gust = noise(q * 0.045 + vec2(-t * 0.055, t * 0.03)) * 0.7 + noise(q * 0.17 + vec2(-t * 0.13, t * 0.07)) * 0.3;
+	float open_ = smoothstep(0.3, 0.55, depth);
+	if (gust > 0.6) c *= mix(1.0, 0.9, open_);  // roughened water is darker, a calm lane between the gusts paler
+	else if (gust < 0.37) c = mix(c, c * 1.12 + 0.004, open_);
 	if (depth > 0.14 && pxw < 0.42) {
 		float fine = min(8.0, 1.7 / pxw);  // how many rows of pixels to a unit
 		vec3 right3 = INV_VIEW_MATRIX[0].xyz;
@@ -102,7 +131,7 @@ void fragment() {
 			vec2 cell = floor(g);
 			float pick = hash(cell + 11.0 * float(k + 1));
 			float life = fract(t * 0.085 + hash(cell + 5.0)) * 1.7;
-			if (pick < 0.62 && life < 1.0) {
+			if (pick < 0.30 + 0.55 * smoothstep(0.35, 0.68, gust) && life < 1.0) {
 				vec2 o = (fract(g) - vec2(0.5, 0.35 + 0.3 * hash(cell + 23.0))) * size;
 				float half_ = size.x * (0.16 + 0.22 * hash(cell + 41.0)) * sin(life * 3.14159);
 				float bow = 0.16 * cos(o.x / size.x * 6.0 + pick * 9.0) - 0.05 * sin(o.x * 2.3);
@@ -117,15 +146,27 @@ void fragment() {
 	// sun glints
 	if (depth > 0.15 && pxw < 0.3 && fine_keep > 0.45 && hash(px + floor(t * 2.5) * 17.0) > 0.9985) c = foam;
 
-	// shore: wet sheen, waves rolling in and breaking, and the foam line against the land
-	float edge = 0.03 + wobble * 0.025;
-	if (d < 0.14) {
-		float phase = fract(d * 7.0 + t * 0.16 + wobble * 0.6);  // lines moving toward the land
-		float fade = 1.0 - d / 0.14;
-		if (phase > 0.9 && hash(px * 0.5 + floor(t * 3.0)) < fade + 0.2) c = mix(c, foam, 0.75 * fade + 0.15);
+	// shore: broken waves rolling in, and a lace of foam that laps up the beach and runs back
+	float lace = noise(q * 2.6 + vec2(t * 0.12, -t * 0.09)) * 0.6 + noise(q * 5.3 - vec2(t * 0.1, 0.0)) * 0.4;
+	float calm = 1.0 - river;
+	if (out_ < 2.6 && calm > 0.05) {
+		float along = noise(q * 0.28 + 17.0);  // no wave is as long as the bay
+		float roll = out_ * 0.62 + t * 0.17 + along * 1.6;
+		float phase = fract(roll);
+		float near = 1.0 - out_ / 2.6;
+		float strong = near * (0.35 + 0.65 * smoothstep(0.32, 0.6, noise(q * 0.33 + floor(roll) * 3.7))) * calm;
+		if (phase > 0.86) c = mix(c, foam, clamp(strong * 1.25, 0.0, 0.85));                        // the crest
+		else if (phase < 0.42 && lace > 0.5 + phase * 0.55) c = mix(c, foam, strong * 0.55);        // and what it leaves behind
 	}
-	if (d < edge + 0.035) c = mix(c, foam, 0.45);
-	float surge = 0.012 * sin(t * 1.3 + q.x * 0.4 + q.y * 0.3);
-	if (d < edge + surge) c = foam;
-	ALBEDO = c;
+	float lap = 0.30 + 0.16 * sin(t * 0.9 + q.x * 0.35 + q.y * 0.27) + wobble * 0.3;  // how far out the foam lies now
+	if (out_ < lap * calm) c = mix(c, foam, 0.92);
+	else if (out_ < (lap + 0.55) * calm) c = mix(c, foam, lace > 0.47 ? 0.72 : 0.26);
+	ALBEDO = c / sun_gain;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	// the shade on water is lighter than on land, for the sky lies in it
+	DIFFUSE_LIGHT += mix(0.22, 1.0, step(0.5, ATTENUATION)) * LIGHT_COLOR / PI;
 }

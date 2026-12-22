@@ -29,11 +29,11 @@ So the building game is far along. What is missing is a beginning, an end, a thr
 Each ends with something he can play. The order puts what could change the design first, and what only polishes it last.
 
 ### Stage 1: The two towns hold together
-1. All tests green again, everything committed.
-2. The **four-town test** (`shipping-tier-2.md`, section 6): four full tier 2 towns for 30 minutes, and one route taken away has to show on the red !.
-3. A test player that starts from nothing on a generated map and builds up to tier 3 and to the east. It gives the time each tier takes and finds dead ends.
-4. The **junk** (new model), the last piece of the eastern tier 2.
-5. Copper for the east: today bronze there waits for Greek tier 3. Decide whether that stays.
+1. DONE All tests green again, everything committed.
+2. DONE The **four-town test** (`shipping-tier-2.md`, section 6): four full tier 2 towns for 30 minutes, and one route taken away has to show on the red !. `tests/test_four_towns.gd`: 30 minutes, nothing missing, about +1,950 gold a minute; without the clay ship the red ! comes 6 minutes before the clay is gone.
+3. DONE A test player that starts from nothing on a generated map and builds up to tier 3 and to the east. It gives the time each tier takes and finds dead ends. `tests/test_player.gd`, five maps on 2026-12-22, no dead end. Minutes at normal speed: first Perioikoi 11, trireme 52-62, clay island 54-65, first Spartiates 66-74, Jade isles 72-89, first artisans 93-111, an artisan house with everything 118-135. It doesn't play on through Greek tier 3.
+4. DONE The **junk** (new model), the last piece of the eastern tier 2.
+5. Copper for the east: today bronze there waits for Greek tier 3. Decide whether that stays. **Recommended: it stays.** First Spartiates take 66-74 minutes. From landing on the Jade isles to an artisan house with everything takes about 46, and a player can't land before the first trireme at 52-62, so even one who sails east at once has Spartiates before the artisans are ready for war machines. (The test player itself waits for Spartiates before it sails, and it never digs copper.) OPEN: the user decides.
 
 **Done when** he has played from the first harbour to eastern tier 2 without getting stuck or bored.
 

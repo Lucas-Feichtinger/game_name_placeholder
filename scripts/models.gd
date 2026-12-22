@@ -13,6 +13,7 @@ const Rustic := preload("res://scripts/models/rustic.gd")
 const Town := preload("res://scripts/models/town.gd")
 const Country := preload("res://scripts/models/country.gd")
 const GrownCrops := preload("res://scripts/grown_crops.gd")
+const WildThings := preload("res://scripts/wild_things.gd")
 const East := preload("res://scripts/models/east.gd")
 
 
@@ -184,6 +185,8 @@ static func decor(kind: String) -> ArrayMesh:
 		var b := Builder.new()
 		if GrownCrops.has(kind):  # what grows on the Jade isles
 			GrownCrops.build(b, kind)
+		if WildThings.has(kind):
+			WildThings.build(b, kind)
 		match kind:
 			"tuft":
 				b.card(Vector3(0, 0.14, 0), Vector2(0.4, 0.34), Color.WHITE, C.TUFT, Vector3.UP)
@@ -204,6 +207,17 @@ static func decor(kind: String) -> ArrayMesh:
 			"reeds":
 				b.card(Vector3(0, 0.42, 0), Vector2(0.85, 0.98), Color.WHITE, C.REED, Vector3(0, 1, 0.3))
 				b.card(Vector3(0.36, 0.32, 0.14), Vector2(0.7, 0.8), Color.WHITE, C.REED, Vector3(0, 1, 0.3))
+			"fern":
+				b.card(Vector3(0, 0.24, 0), Vector2(0.72, 0.6), Color.WHITE, C.FERN, Vector3(-0.2, 1, 0.3))
+				b.card(Vector3(0.3, 0.16, 0.12), Vector2(0.5, 0.4), Color.WHITE, C.FERN, Vector3(-0.2, 1, 0.3))
+			"plume":  # silver grass
+				b.card(Vector3(0, 0.44, 0), Vector2(0.95, 0.98), Color.WHITE, C.PLUME, Vector3(-0.2, 1, 0.3))
+				b.card(Vector3(0.36, 0.34, 0.14), Vector2(0.75, 0.76), Color.WHITE, C.PLUME, Vector3(-0.2, 1, 0.3))
+			"azalea":
+				b.card(Vector3(0, 0.34, 0), Vector2(0.95, 0.76), Color.WHITE, C.AZALEA, Vector3(-0.3, 1, 0.4))
+				b.card(Vector3(0.38, 0.24, 0.12), Vector2(0.66, 0.54), Color.WHITE, C.AZALEA, Vector3(-0.3, 1, 0.4))
+			"lotus":
+				b.card(Vector3(0, 0.16, 0), Vector2(0.9, 0.72), Color.WHITE, C.LOTUS, Vector3(-0.2, 1, 0.3))
 			"thyme":
 				b.card(Vector3(0, 0.1, 0), Vector2(0.62, 0.56), Color.WHITE, C.THYME, Vector3(-0.2, 1, 0.3))
 			"drywall0", "drywall1", "drywall2", "drywall3":  # a short piece of wall, so it can follow a curve
@@ -261,6 +275,8 @@ static func decor(kind: String) -> ArrayMesh:
 				for p in [Vector3(-0.14, 0, -0.06), Vector3(0.14, 0, 0.06)]:
 					b.box(Vector3(0.05, 0.18, 0.05), p, Color("6b4a2b"), 0.0, S.PLAIN)
 		_cache[key] = b.commit(LATER_FLAT if kind in TerrainChunk.LOW else LATER)
+		if WildThings.HERBS.has(kind):
+			_cache[key].surface_set_material(0, WildThings.material())
 	return _cache[key]
 
 
@@ -284,6 +300,8 @@ static func ship(kind: String) -> ArrayMesh:
 				b.ball(0.42 - f * 0.28, dir * (1.4 + f * 3.0) + Vector3(0, sin(f * PI) * 2.2, 0), skin.lightened(f * 0.15), 1.0, 8)
 	elif kind == "gaulos":
 		_gaulos(b)
+	elif kind == "junk":
+		load("res://scripts/grown_ships.gd").junk(b)
 	else:
 		var hull: Color = {"trade": Color("6e4a2e"), "warship": Color("5a3a26"), "pirate": Color("2e2a2a"), "raider": Color("3a2e26")}[kind]
 		var sail: Color = {"trade": Color("f2ead6"), "warship": Color("b8432e"), "pirate": Color("26221f"), "raider": Color("6a2a22")}[kind]

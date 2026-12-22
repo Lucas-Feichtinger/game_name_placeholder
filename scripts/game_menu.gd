@@ -22,7 +22,7 @@ const KEYS := {
 }
 
 const MAP_ROWS := [
-	["shape", "Shape", "How the large islands lie in the sea.", ["Ring", "Crescent", "Star", "Chain", "Scattered"]],  # the choices for a new map: key, name, what it does, the three choices (numbers in [islands] of the rules sheet)
+	["shape", "Shape", "How the large islands lie.", ["Ring", "Crescent", "Star", "Chain", "Scattered", "Center"]],  # the choices for a new map: key, name, what it does, the three choices (numbers in [islands] of the rules sheet)
 	["size", "Map size", "How many Greek islands there are besides Thera.", ["Small", "Medium", "Large"]],
 	["island_size", "Island size", "How much room there is to build on each.", ["Smaller", "Normal", "Larger"]],
 	["fertile", "Fertile land", "How many crops grow on an island.", ["Scarce", "Normal", "Rich"]],

@@ -109,8 +109,11 @@ func hud_factor(win: Vector2) -> float:
 	return minf(wanted, minf(win.x / HUD_ROOM.x, win.y / HUD_ROOM.y)) / stretch
 
 
-func show_outlines(on: bool) -> void:
-	_lines.visible = on
+## What the last pass over the picture draws: the dark edges and the shadows of the clouds.
+func show_outlines(on: bool, clouds := true) -> void:
+	_lines.visible = on or clouds
+	_outline.set_shader_parameter("lines", 1.0 if on else 0.0)
+	_outline.set_shader_parameter("clouds", 1.0 if clouds else 0.0)
 
 
 ## Screen pixels per picture pixel at a distance: a whole number, about `rows` rows up close, finer the further out.
@@ -210,7 +213,10 @@ func _apply() -> void:
 	cam.global_transform = Transform3D(basis, pos)
 	_rect.position = Vector2(-1.0 - fx, -1.0 + fy) * _px_logical
 	_outline.set_shader_parameter("px_world", ws)
-	Models.Trees.material().set_shader_parameter("px_world", ws)
+	for m: ShaderMaterial in [Models.Trees.material(), TerrainChunk._low_material(), TerrainChunk._low_material(true), Models.WildThings.low_material()]:
+		m.set_shader_parameter("px_world", ws)
+		if m != Models.Trees.material():
+			m.set_shader_parameter("bend", 0.34)
 	_tell_sea()
 	away = lens_distance()
 	TerrainChunk.seen_from(away, get_tree())

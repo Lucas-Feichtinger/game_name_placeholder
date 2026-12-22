@@ -34,7 +34,7 @@ func _run() -> void:
 	first.load_types()
 	types = first.types
 	var side: Array[Thread] = []
-	for m: Array in [[1, 1, 1, 1, 1, 0], [2, 1, 1, 1, 1, 1], [3, 1, 1, 1, 2, 2], [4, 0, 0, 0, 0, 3], [5, 2, 2, 2, 2, 4]]:
+	for m: Array in [[1, 1, 1, 1, 1, 0], [2, 1, 1, 1, 1, 1], [3, 1, 1, 1, 2, 2], [4, 0, 0, 0, 0, 3], [5, 2, 2, 2, 2, 4], [6, 1, 1, 1, 1, 5]]:
 		var t := Thread.new()
 		t.start(_map.bind({"seed": m[0], "size": m[1], "island_size": m[2], "fertile": m[3], "variety": m[4], "shape": m[5]}))
 		side.append(t)
@@ -55,6 +55,10 @@ func _made(map: Dictionary) -> World:
 func _map(map: Dictionary) -> void:
 	var w := _made(map)
 	var name := "map %s" % [map.values()]
+	for i in w.islands.size():
+		for id: String in ["coppermine", "tinmine", "jademine"]:
+			if w.types[id]["fertility"] in w.islands[i]["fertility"]:
+				check(not w.spots_for(id, i).is_empty(), "%s: %s has a spot for a %s" % [name, w.islands[i]["name"], id])
 	var sea := Sea.new(w)
 	var home := IslandMaker.dock_at_bay(w, 0, sea)
 	var size: int = map["size"]
@@ -70,7 +74,7 @@ func _map(map: Dictionary) -> void:
 			break
 		if w.terrain[h] in World.BUILDABLE:
 			open[w.island[h]] = open.get(w.island[h], 0) + 1
-	check(open[0] == 7803, "%s: Thera is as it always was: %d" % [name, open[0]])
+	check(open[0] == 7595, "%s: Thera is as it always was: %d" % [name, open[0]])
 	var names := {}
 	var all := {}
 	var at := 1

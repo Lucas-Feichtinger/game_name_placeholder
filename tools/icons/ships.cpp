@@ -11,7 +11,7 @@ static bool eye(Smp&c,V q,F x,F y,F k=1){F a=(q.x-x)/(3.6f*k),b=(q.y-y+ (q.x-x)*
 static void fan(V q,S&s,F L,F h,int mat){for(int k=0;k<3;k++){static Tube f0({v(0,0,0),v(3.6f,5,0),v(2.6f,11,0),v(-3.4f,14.6f,0)},1.9f,.9f),f1({v(0,0,0),v(2.2f,5,0),v(.6f,9.4f,0),v(-4.4f,11.4f,0)},1.7f,.8f),f2({v(0,0,0),v(.6f,4.6f,0),v(-1.4f,7.4f,0),v(-5,8,0)},1.5f,.7f);V o=q-v(L-1.4f,h,0);s(mn(f0(o),mn(f1(o),f2(o))),mat,33);}}
 int main(){
   const Opt O{.e=13,.oy=0,.k=1};
-  static const Hull T{25,5.6f,7.5f,3.2f,5,7},G{23,9.6f,10.5f,5.2f,6,9},W{26.5f,5.4f,7.5f,3.4f,4.6f,7.4f};
+  static const Hull T{25,5.6f,7.5f,3.2f,5,7},G{23,9.6f,10.5f,5.2f,6,9},W{26.5f,5.4f,7.5f,3.4f,4.6f,7.4f},JK{26.5f,9.4f,10.5f,5.4f,5,8};
   // trireme: cream sail with an orange stripe
   render("_trade",GEO{V q=sl(p);s(T(q),WD,1);s(box(q-v(0,.6f,0),v(19,.5f,4)),WD,2);fan(q,s,25,10,WD);s(cap(q,v(-24,6,0),v(-27,14.6f,0),1.9f,1.5f),WD,3);s(sph(q-v(-27,15.4f,0),2.1f),GD,4);s(cap(q,v(-23,-3.4f,0),v(-30,-3.8f,0),2,1.1f),BZ,5);rig(p,s,1,7.5f,16.5f,12.5f,6,LN);},
     PNT{V q=sl(c.p);if(c.part==1){c.mat=BK;c.dt+=.4f;planks(c,q,T,RF,-4.2f);}if(c.part==31){V w=wl(c.p,1,7.5f,0);if(w.y>4.4f&&w.y<8.4f){c.mat=RF;c.dt+=.6f;}else if(fr((w.x+16.5f)/8.25f)<.07f)c.dt-=.7f;}if(c.mat==WD&&c.part!=1)wood(c,c.part==30?v(0,1,0):v(1,0,.1f),.7f);},O);
@@ -25,6 +25,14 @@ int main(){
       for(int i=0;i<7;i++){F x=-15+i*5.4f;V o=q-v(x,4.4f,W.W(x)+.4f);F r=len2(o.x,o.y);s(mx(len(v(o.x,o.y,o.z*2.2f))-2.7f,-o.z-.8f)*.7f,i%2?GD:LN,10+i);}rig(p,s,1,8,17.5f,12.5f,6.5f,LR);},
     PNT{V q=sl(c.p);if(c.part==1){c.mat=BK;c.dt+=.1f;planks(c,q,W,LR,-4);}if(c.part>=10&&c.part<20){F x=-15+(c.part-10)*5.4f;V o=q-v(x,4.4f,0);if(len2(o.x,o.y)<1.1f){c.mat=LR;}}
       if(c.part==31){V w=wl(c.p,1,8,0);c.dt+=.35f;F x=w.x,y=w.y+.8f;F l=fabsf(fabsf(x)*.92f+(y-8)*.42f);if(y<8.4f&&y>-8&&l<1.7f){c.mat=SL;c.dt+=.1f;}else if(fr((w.x+17.5f)/8.75f)<.06f)c.dt-=.7f;}},O);
+  // junk: square bow, high stern with a cabin, ribbed sails that open like fans
+  render("_junk",GEO{V q=sl(p)-v(0,-1,0);s(JK(q),WD,1);s(box(q-v(0,2.6f,0),v(20,.5f,7)),WD,2);
+      s(box(q-v(20.4f,11.4f,0),v(4.6f,3.6f,5.6f),.4f),LN,3);{V o=q-v(20.4f,15,0);F h=cl(o.y/5.2f);s(mx(mx(fabsf(o.x)-mix(7.4f,2.2f,powf(h,.6f)),fabsf(o.z)-mix(8.2f,.8f,powf(h,.6f))),mx(-o.y,o.y-5.2f))*.55f,JD,4);}
+      s(cap(q,v(-3,3,0),v(-3,43,0),1.4f,.9f),WD,30);s(cap(q,v(-19,4,0),v(-21,30,0),1.2f,.8f),WD,30);
+      auto fan=[&](V c,F hw,F hh,int part){V w=wl(p,c.x,c.y,c.z);F t=w.y/hh;F hx=hw*(1-.16f*(t+1)*(t+1)*.5f);F y=w.y-(w.x/hw)*mix(.5f,4.6f,(t+1)*.5f);F k=(y/hh+1)*.5f*6;F z=2.6f*(1-cl(fabsf(w.x)/hw)*cl(fabsf(w.x)/hw))+.9f*fabsf(sinf(k*PI));s(mx(fabsf(w.z-z)-.8f,mx(fabsf(w.x)-hx-.8f*fabsf(sinf(k*PI)),fabsf(y)-hh))*.5f,SW,part);
+        for(int i=0;i<7;i++){F yy=-hh+hh*2*i/6;F tt=yy/hh;F sl_=mix(.5f,4.6f,(tt+1)*.5f);F hw2=hw*(1-.16f*(tt+1)*(tt+1)*.5f)+1.4f;s(cap(w,v(-hw2,yy-sl_*hw2/hw,3.2f),v(hw2,yy+sl_*hw2/hw,3.2f),.72f),i==0||i==6?LR:WD,33);}};
+      fan(v(-1,13.5f,2),13.6f,14.5f,31);fan(v(-20.5f,9.6f,4),7.2f,9.4f,32);},
+    PNT{V q=sl(c.p)-v(0,-1,0);if(c.part==1){planks(c,q,JK,LR,-4.6f);}if(c.part==31||c.part==32){c.dt+=.2f+(ns(v(c.p.x*.9f,c.p.y*.35f,5))-.5f)*1.6f;}if(c.part==4&&fr(q.x/2.2f)<.28f)c.dt-=1;if(c.part==3&&fabsf(q.x-20.4f)<1.6f&&q.y<13)c.mat=LR;},O);
   // raiders: dark red sail with black bars
   render("_raidship",GEO{V q=sl(p);s(T(q),OW,1);s(box(q-v(0,.6f,0),v(19,.5f,4)),OW,2);fan(q,s,25,10,OW);s(cap(q,v(-24,6,0),v(-26.6f,14,0),1.9f,1.1f),OW,3);s(cap(q,v(-23,-3.4f,0),v(-30,-3.8f,0),2,1.1f),IR,5);rig(p,s,1,7,16,12,6,WN,1.1f);},
     PNT{V q=sl(c.p);if(c.part==1){c.mat=BK;c.dt-=.3f;planks(c,q,T,CH,-4.2f);if(c.mat==WD)c.mat=OW;}if(c.part==31){V w=wl(c.p,1,7,0);c.dt+=.3f;if((w.y>6.4f&&w.y<8.8f)||(w.y<-5&&w.y>-7.4f)){c.mat=CH;c.dt-=.2f;}}if(c.mat==OW)c.dt-=.6f;},O);

@@ -5,6 +5,8 @@ extends SceneTree
 
 const SHIPPED := ["clay", "copper", "wine", "oil"]  # what the Jade isles get from the Greek islands
 
+const TownPlan := preload("res://tests/town_plan.gd")
+
 var failures := 0
 
 
@@ -104,71 +106,6 @@ func town(houses: Dictionary, make: Dictionary, temple := true, east := false) -
 	return [net, upkeep, people, room]
 
 
-## A town sized from the rules sheet, so edits to the sheet don't break the test: `top_houses` houses of tier `top`,
-## enough producers (and their suppliers) for every good the houses need, its services, and enough lower-tier houses
-## to staff every workplace. Optional needs (pottery, agora, statues) are left out. Returns [houses, make].
-func sized(top: int, top_houses: int) -> Array:
-	var region := "east" if top > 10 else "west"
-	var w := World.new()
-	w.load_types()
-	var e := Economy.new(w)
-	var maker := {}  # good -> the building that makes it there
-	for id in w.types:
-		var p: Dictionary = w.types[id].get("produce", {})
-		if w.types[id].get("region", "west") not in ["any", region]:
-			continue
-		for g in p.get("out", {}):
-			if not maker.has(g):
-				maker[g] = id
-	var houses := {top: top_houses}
-	var make := {}
-	for round in 8:
-		var want := {}  # good -> units a minute
-		make = {}
-		for t in houses:
-			for g in e.tiers[t]["needs"]:
-				var n: Dictionary = e.tiers[t]["needs"][g]
-				if n.get("optional", false):
-					continue
-				if n.get("service", false):
-					if g != "temple":  # town() always builds the temple
-						make[g] = 1
-					continue
-				want[g] = want.get(g, 0.0) + houses[t] * n["per_min"] * 1.1  # 10% headroom: a well-supplied town, not one on the edge
-		var exact := {}  # building -> how many are needed, not yet rounded
-		var todo: Array = want.keys()
-		while todo:
-			var g: String = todo.pop_front()
-			if not maker.has(g) or want[g] <= 0.0:
-				continue
-			var id: String = maker[g]
-			var p: Dictionary = w.types[id]["produce"]
-			var n: float = want[g] / (60.0 / p["cycle"] * p["out"][g])
-			exact[id] = exact.get(id, 0.0) + n
-			want[g] = 0.0
-			for i in p.get("in", {}):
-				want[i] = want.get(i, 0.0) + n * 60.0 / p["cycle"] * p["in"][i]
-				todo.append(i)
-		for id in exact:
-			make[id] = ceili(exact[id] - 0.001)
-		var jobs := {}
-		var staffed: Array = make.keys() + (["lumberjack"] if region == "west" else [])  # town() adds a lumberjack
-		for id in staffed:
-			var wk: Dictionary = w.types[id].get("workers", {})
-			if not wk.is_empty():
-				var wt := int(wk["tier"]) if region == "west" else int(wk.get("tier_east", wk["tier"])) + 10
-				jobs[wt] = jobs.get(wt, 0) + int(wk["count"]) * (1 if id == "lumberjack" else make[id])
-		var changed := false
-		for wt in jobs:
-			var need := ceili(jobs[wt] / e.max_residents(wt, false) - 0.001)
-			if need > houses.get(wt, 0):
-				houses[wt] = need
-				changed = true
-		if not changed:
-			break
-	return [houses, make]
-
-
 func _init() -> void:
 	var w := World.new()
 	w.load_types()
@@ -202,8 +139,8 @@ func _init() -> void:
 	print("tier 1 without its fishery: net %+.1f gold/min" % under[0])
 	check(under[0] < full[0], "too few producers leave gold on the table")
 
-	# tier 2: 24 villas, sized from the rules sheet (see `sized`): producers for every need, tier-1 houses to staff them
-	var plan2 := sized(2, 24)
+	# tier 2: 24 villas, sized from the rules sheet (see town_plan.gd): producers for every need, tier-1 houses to staff them
+	var plan2 := TownPlan.sized(2, 24)
 	var t2: Dictionary = plan2[0]
 	var chains: Dictionary = plan2[1]
 	print("tier 2 town: houses %s, buildings %s" % [t2, chains])
@@ -226,7 +163,7 @@ func _init() -> void:
 	check(over2[0] < full2[0], "an extra chiton chain costs more than it brings")
 
 	# tier 3: 24 citizens' houses, sized the same way (villas and tier-1 houses staff the workshops)
-	var plan3 := sized(3, 24)
+	var plan3 := TownPlan.sized(3, 24)
 	var t3: Dictionary = plan3[0]
 	var chains3: Dictionary = plan3[1]
 	print("tier 3 town: houses %s, buildings %s" % [t3, chains3])
@@ -262,7 +199,7 @@ func _init() -> void:
 	print("Jade isles, tier 1 with 2 paddies too many: net %+.1f gold/min" % ricey[0])
 	check(ricey[0] < jade1[0], "paddies beyond the need cost more than they bring")
 	for top: int in [12, 13]:
-		var plan := sized(top, 24)
+		var plan := TownPlan.sized(top, 24)
 		print("Jade isles, tier %d town: houses %s, buildings %s" % [top - 10, plan[0], plan[1]])
 		var rich := town(plan[0], plan[1], false, true)
 		print("Jade isles, tier %d full town: net %+.1f gold/min on %.0f upkeep, %d people" % ([top - 10] + rich.slice(0, 3)))
@@ -286,7 +223,7 @@ func _init() -> void:
 
 
 ## Sixty economy ticks of a fixed town, compared with the numbers recorded before the lookup caches.
-const RULES_HASH := 638933237
+const RULES_HASH := 1626888395
 
 
 func _golden(path: String, gold: float, residents: float, state_hash: int, building_hash: int, tick_limit_ms: float) -> void:

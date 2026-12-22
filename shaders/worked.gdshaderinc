@@ -21,6 +21,12 @@ vec3 tile_at(ivec2 h) {
 	return round(texelFetch(tile_map, clamp(h, ivec2(0), textureSize(tile_map, 0) - 1), 0).rgb * 255.0);
 }
 
+// The stone of the island a point lies on and its ores (Wild.stone_code): 0 limestone, 1 volcanic, 2 marble, + 4 x the ores.
+int stone_kind(vec2 p) {
+	float a = texelFetch(tile_map, clamp(ivec2(floor(p / 1.6 + 0.5)), ivec2(0), textureSize(tile_map, 0) - 1), 0).a;
+	return a < 0.5 ? 0 : int(round(255.0 - a * 255.0));
+}
+
 // Which built ground a point lies on (x) and how deep in it (y: 0.5 at its border, 1 in the middle of it):
 // the four tiles around it vote, the nearer ones louder. 0 for open land.
 vec2 plot_at(vec2 p) {

@@ -51,12 +51,13 @@ const DECOR := {
 }
 
 ## Low plants and crops: they cast no shadow but stand in the shade of others, and drop out when zoomed far out.
-const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "wheat", "flax", "ricebank0", "ricebank1", "shoots0", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]
+const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "fern", "plume", "lotus", "lavender", "asphodel", "poppies", "thistle", "acanthus", "daffodil", "wheat", "flax", "ricebank0", "ricebank1", "shoots0", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]
 const SOWN := ["wheat", "flax", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]  # those of them that are crops
 ## How far from the camera small things are still drawn (the camera stands 80 + 0.83 x its zoom away), and from where
 ## on trees are drawn in their simpler versions (about zoom 50 and 205).
-const SEEN := {"chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "block": 420.0, "cliff": 520.0}
+const SEEN := {"chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "azalea": 420.0, "rockrose": 420.0, "caper": 300.0, "driftwood": 260.0, "round": 420.0, "block": 420.0, "cliff": 520.0}
 const Trees := preload("res://scripts/trees.gd")
+const WildThings := preload("res://scripts/wild_things.gd")
 ## The crops of all fields go at once, by the camera's zoom and not by each block's own distance, or fields would change
 ## in pieces. Before that, from CROP_PAINT on, their colour is painted on the ground below them, so nobody sees them go.
 const CROP_PAINT := 180.0
@@ -139,6 +140,7 @@ static func land_material(world_: World, gain := Vector3(1.55, 1.25, 0.92)) -> S
 	var land := world_.land
 	for m in ["height_map", "bank_map", "shore_map", "cover_map", "tile_map"]:
 		_land_mat.set_shader_parameter(m, land.get(m))
+	_land_mat.set_shader_parameter("east_x", land.east_x)
 	return _land_mat
 
 
@@ -163,6 +165,7 @@ static func seen_from(away: float, tree: SceneTree) -> void:
 ## A setting: of the low plants that grow wild only every `every`-th is drawn. Fields stay as they are.
 static func thin_out(every: int) -> void:
 	_low_material().set_shader_parameter("every", every)
+	WildThings.low_material().set_shader_parameter("every", every)
 
 
 ## A flat grid over one chunk, `cells` to a tile's side, with its corner at the chunk's first height.
@@ -239,7 +242,7 @@ func rebuild(changed: Array = []) -> void:
 		var gone := 0
 		for k in batch.on.size():
 			var h := batch.on[k]
-			if (name.begins_with("tree:") and _beside(h) and not _is_young(name)) or _taken(h, room) or (name.begins_with("tree:") and _felled(h)) or (name.begins_with("rock:") and _cut(h)) or (kind in ["reeds", "oleander"] and _by_bridge(h)):
+			if (name.begins_with("tree:") and _beside(h) and not _is_young(name)) or _taken(h, room) or (name.begins_with("tree:") and _felled(h)) or (name.begins_with("rock:") and _cut(h)) or (kind in ["reeds", "oleander", "lotus"] and _by_bridge(h)):
 				gone += 1
 			else:
 				stays[k] = 1
@@ -292,7 +295,7 @@ func _mark_worked(changed: Array) -> void:
 ## How far the ground under a wild thing has been moved since it was put there: bushes and rocks beside a plot go with
 ## it. A piece of cliff stands in the face, from its foot to its top, and stays.
 func _lift(batch: Wild.Batch, k: int, kind: String) -> float:
-	if kind in ["cliff", "spire"]:
+	if kind in ["cliff", "spire", "karst"]:
 		return 0.0
 	return world.land.height_at(Vector2(batch.floats[k * Wild.FLOATS + 3], batch.floats[k * Wild.FLOATS + 11])) - batch.under[k]
 
@@ -389,7 +392,7 @@ func _show(name: String, buffer: PackedFloat32Array) -> void:
 		var mmi: MultiMeshInstance3D = _things[name][0]
 		mmi.visibility_range_end = SEEN.get(kind.rstrip("0123456789"), 0.0)
 		if kind in LOW:
-			mmi.material_override = _low_material(kind in SOWN)
+			mmi.material_override = WildThings.low_material() if WildThings.HERBS.has(kind) else _low_material(kind in SOWN)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_end = 230.0
 			if kind in SOWN:

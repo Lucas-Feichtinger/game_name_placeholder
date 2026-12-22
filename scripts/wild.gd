@@ -4,9 +4,11 @@ class_name Wild
 ## worked out on several threads at once. Everything follows from the place, so the same land always looks the same.
 
 const Trees := preload("res://scripts/trees.gd")
+const West := preload("res://scripts/wild_west.gd")  # and what the Greek islands have besides
+const East := preload("res://scripts/wild_east.gd")  # what differs on the Jade isles
 const FLOATS := 20  # per thing: a transform (12), a colour (4), a custom value (4), as MultiMesh takes them
 ## kind -> how far round its middle (in tiles) a building has to stay away for it to remain
-const ROOM := {"slab": 1, "block": 1, "cliff": 0, "chips": 0}
+const ROOM := {"slab": 1, "block": 1, "cliff": 0, "chips": 0, "round": 1, "karst": 0, "ruin": 1, "wreck": 1, "ore": 0, "minespot": 0}
 
 var world: World
 var land: Land
@@ -31,12 +33,22 @@ static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
 		if w.island.has(h):
 			me.r.seed = hash(h)
 			if w.stacks.has(h):
-				me._stack(Tile.to_plane(h), h)
+				if w.region(w.island[h]) == "east":
+					East.stack(me, Tile.to_plane(h), h)
+				else:
+					me._stack(Tile.to_plane(h), h)
+				continue
+			if w.spot_at.has(h):
+				if h == w.spot_at[h]["tiles"][0]:
+					me._mine_spot(w.spot_at[h])
 				continue
 			me._rocks(h)
-			me._plants(h)
+			me._marble(h)
+			if not w.spot_clear.has(h) or w.terrain[h] == World.T.FOREST:
+				me._plants(h)
 	for o: Dictionary in w.posts:
 		me._round_outpost(o, tiles)
+	East.towers(me, tiles)
 	for river in w.rivers:
 		me._spring(river["line"], tiles)
 	for batch: Batch in me.found.values():
@@ -116,12 +128,82 @@ static func chief(h: Vector2i, n: int, salt: int) -> bool:
 func put(mesh: String, at: Vector3, turn: float, size: float, tile: Vector2i, tint := Color.WHITE, custom := Color(0, 0, 0, 0), tall := 1.0) -> void:
 	if not found.has(mesh):
 		found[mesh] = Batch.new()
+	if mesh.begins_with("rock:"):  # its stone is that of its island
+		custom.g = _stone_of(world.island.get(tile, -1))
+		custom.b = _rich
+		custom.a = _ore
 	var batch: Batch = found[mesh]
 	var c := cos(turn) * size
 	var s := sin(turn) * size
 	batch.floats.append_array([c, 0.0, s, at.x, 0.0, size * tall, 0.0, at.y, -s, 0.0, c, at.z,
 		tint.r, tint.g, tint.b, tint.a, custom.r, custom.g, custom.b, custom.a])
 	batch.on.append(tile)
+
+
+const ORES := ["copper", "tin", "marble", "jade"]  # in the order of their bits, as in shaders/stone.gdshaderinc
+var _stones := {}
+var _rich := 0.0  # 1: the rock being put down is a lump of ore ...
+var _ore := 0.0   # ... of this kind, 1 for the first of ORES
+
+
+## The stone of an island and the ores in it as one number: West.Stone, and 4, 8, 16, 32 for copper, tin, marble, jade.
+static func stone_code(w: World, i: int) -> int:
+	var code: int = West.stone(w, i)
+	for k in ORES.size():
+		if ORES[k] in w.islands[i]["fertility"]:
+			code += 4 << k
+	return code
+
+
+## A place for a mine: lumps of the ore against the rock, and the trial shaft somebody has dug there.
+func _mine_spot(spot: Dictionary) -> void:
+	var keep := r.state
+	var h: Vector2i = spot["tiles"][0]
+	r.seed = hash(h) + 41
+	var mid := Tile.center(spot["tiles"])
+	var back := Vector2.ZERO  # to the rock
+	for t: Vector2i in spot["tiles"]:
+		for n in Tile.neighbors(t):
+			if world.terrain.get(n) == World.T.ROCK or (world.cliff(t, n) and world.level.get(n, 0) > world.level.get(t, 0)):
+				back += (Tile.to_plane(n) - mid).normalized()
+	back = back.normalized() if back.length() > 0.1 else Vector2(0, -1)
+	var at := mid + back * 0.55
+	put("plant:minespot", Vector3(at.x, land.height_at(at) - 0.03, at.y), atan2(-back.x, -back.y), 1.0, Tile.from_plane(at) if Tile.from_plane(at) in spot["tiles"] else h)
+	_rich = 1.0
+	_ore = ORES.find(spot["ore"]) + 1.0
+	for k in 6:
+		var p := mid + back.rotated([-1.0, 1.0, -1.7, 1.5, 2.6, -2.7][k]) * r.randf_range(0.75, 1.15)
+		var on := Tile.from_plane(p)
+		rock("ore" if k < 4 else "chips", p, r.randf_range(0.75, 1.2) if k < 2 else r.randf_range(0.4, 0.7), 0.1, on if on in spot["tiles"] else h, r.randf() * TAU, 0.95)
+	_rich = 0.0
+	_ore = 0.0
+	r.state = keep
+
+
+## Lumps of marble at the foot of the rocks, where a quarry could stand: that one goes to any rock.
+func _marble(h: Vector2i) -> void:
+	if world.terrain[h] not in World.BUILDABLE or "marble" not in world.islands[world.island[h]]["fertility"] or not chief(h, 3, 640) or pick(h, 641) > 0.62:
+		return
+	if not Tile.neighbors(h).any(func(n: Vector2i) -> bool: return world.terrain.get(n, -1) == World.T.ROCK):
+		return
+	var keep := r.state
+	r.seed = hash(h) + 41
+	_rich = 1.0
+	_ore = ORES.find("marble") + 1.0
+	var p := near(Tile.to_plane(h), 0.4)
+	for n in r.randi_range(2, 4):
+		rock("chips" if n > 1 else "ore", p + Vector2.from_angle(r.randf() * TAU) * (r.randf_range(0.6, 0.9) if n else 0.0), r.randf_range(0.4, 1.0), 0.08, h, r.randf() * TAU, 0.9)
+	_rich = 0.0
+	_ore = 0.0
+	r.state = keep
+
+
+func _stone_of(i: int) -> float:
+	if i < 0:
+		return 0.0
+	if not _stones.has(i):
+		_stones[i] = float(stone_code(world, i))
+	return _stones[i]
 
 
 func plant(kind: String, p: Vector2, size: float, tile: Vector2i, tint := Color.WHITE) -> void:
@@ -188,6 +270,9 @@ func _rocks(h: Vector2i) -> void:
 	_cliff(h, mid, coast)
 	if t == World.T.ROCK or t == World.T.RIVER:
 		return
+	if world.region(world.island[h]) == "east":
+		East.boulders(self, h, mid, coast)
+		return
 	var stony := drift("stony", mid) + (0.16 if world.shelf.get(h, 0) >= 4 else 0.0) + clampf(peak, 0.0, 1.0) * 0.2
 	if coast < 5.0 or world.fields["wet"][k] > 0.62:
 		stony -= 0.16
@@ -219,7 +304,7 @@ func _cliff(h: Vector2i, mid: Vector2, coast: float) -> void:
 		var down := -(c[2] as Vector2).normalized()
 		var low := land.height_at(q + down * 0.95)
 		var high := land.height_at(q - down * 0.95)
-		if high - low < 0.85 or land.bank_at(q) < 0.5:
+		if high - low < 0.85 or land.bank_at(q) < 0.5 or (high - low > 3.2 and world.region(world.island[h]) == "east"):  # there a pillar stands
 			continue
 		used.append(q)
 		low = maxf(low, -0.4)
@@ -250,6 +335,10 @@ func _plants(h: Vector2i) -> void:
 	var peak: float = world.fields["peak"][k]
 	var coast: float = world.fields["coast"][k]
 	var east: bool = world.region(world.island[h]) == "east"
+	if east:
+		East.plants(self, h)
+		return
+	West.more(self, h)
 	var bank := land.bank_at(mid)
 	if bank < 2.6:
 		_riverside(mid, h)
@@ -258,7 +347,7 @@ func _plants(h: Vector2i) -> void:
 	var slope := land.rise_at(mid, 0.7).length()
 	if t == World.T.ROCK:
 		if peak > 1.1 and peak < 7.0 and r.randf() < 0.16:
-			tree(("pine" if east else "fir") if r.randf() < 0.75 else "pine", near(mid), h, 0)
+			tree("fir" if r.randf() < 0.75 else "pine", near(mid), h, 0)
 		if r.randf() < 0.3:
 			plant("scrub" if r.randf() < 0.6 else "broom", near(mid), r.randf_range(0.55, 0.9), h)
 		if r.randf() < 0.35:
@@ -291,9 +380,9 @@ func _plants(h: Vector2i) -> void:
 				continue
 			if n == 1 and r.randf() < 0.15:
 				continue
-			var kind := _tree(wet, high, east)
+			var kind := _tree(wet, high)
 			var edge := pick(h, 50 + n) if deep < 0.07 else 1.0
-			if edge < 0.3 and not east and high < 0.5:
+			if edge < 0.3 and high < 0.5:
 				kind = "strawberry"
 			tree(kind, p, h, n, edge > 0.3 and edge < 0.55)
 		if r.randf() < 0.3:
@@ -303,8 +392,8 @@ func _plants(h: Vector2i) -> void:
 	if wood > -0.09 and r.randf() < 0.34:  # scrub and young trees along the edge of the woods
 		plant("scrub" if r.randf() < 0.75 else "broom", near(mid), r.randf_range(0.6, 1.05), h)
 		if r.randf() < 0.22:
-			tree(_tree(wet, peak, east), near(mid), h, 0, true)
-	if not east and bank > 0.9 and bank < 3.6 and slope < 0.5 and chief(h, 1, 7):  # by the rivers
+			tree(_tree(wet, peak), near(mid), h, 0, true)
+	if bank > 0.9 and bank < 3.6 and slope < 0.5 and chief(h, 1, 7):  # by the rivers
 		if pick(h, 8) < 0.4:
 			tree("plane", near(mid, 0.4), h, 3)
 		elif pick(h, 8) < 0.7:
@@ -321,10 +410,10 @@ func _plants(h: Vector2i) -> void:
 	elif chief(h, 3, 5):  # trees standing alone: olives in the open, a cypress here and there
 		var pick_ := r.randf()
 		if pick_ < 0.62:
-			tree("olive" if not east else "oak", near(mid, 0.5), h, 4)
+			tree("olive", near(mid, 0.5), h, 4)
 		elif pick_ < 0.76:
 			tree("cypress", near(mid, 0.5), h, 4)
-		elif pick_ < 0.86 and not east:
+		elif pick_ < 0.86:
 			tree("almond", near(mid, 0.5), h, 4)
 	var golden := drift("golden", mid) - wet * 0.22 + 0.06
 	if golden > 0.55:
@@ -343,11 +432,11 @@ func _plants(h: Vector2i) -> void:
 				plant("bloom", near(mid), r.randf_range(0.9, 1.3), h, tint if r.randf() < 0.85 else Color("f4f0e2"))
 
 
-func _tree(wet: float, peak: float, east: bool) -> String:
+func _tree(wet: float, peak: float) -> String:
 	var pick_ := r.randf()
-	if peak > 0.5 and not east:
+	if peak > 0.5:
 		return "fir" if pick_ < 0.72 else "pine" if pick_ < 0.92 else "cypress"
-	if wet > 0.5 or east:
+	if wet > 0.5:
 		return "oak" if pick_ < 0.66 else "pine" if pick_ < 0.9 else "cypress"
 	return "pine" if pick_ < 0.52 else "oak" if pick_ < 0.84 else "cypress" if pick_ < 0.95 else "strawberry"
 

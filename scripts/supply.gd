@@ -72,13 +72,16 @@ func shipped(i: int, g: String) -> bool:
 
 
 ## In a few words what runs out within the next minutes ("" if nothing). Only goods the island has had before: what
-## its people are still waiting for the first time is no alarm.
+## its people are still waiting for the first time is no alarm, nor is what only its own workshops pass on to each other.
 func shortage(i: int) -> String:
 	var warn: float = World.rules().get_value("trade", "warn_minutes", 6)
 	var stock: Dictionary = game.economy.isle(i).stock
 	var found := []  # [minutes, words]
 	for g: String in ledgers.get(i, {}):
-		var flow := _flow(ledgers[i][g])
+		var r: Dictionary = ledgers[i][g]
+		if r["houses"] < EVEN and r["makers"]:  # flour, herbs...: mills that could grind more than the farms grow always run dry; if it matters, bread runs out
+			continue
+		var flow := _flow(r)
 		var gap: float = flow[1] - flow[0]
 		if gap < EVEN or not stock.has(g):
 			continue

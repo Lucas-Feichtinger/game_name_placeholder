@@ -507,7 +507,7 @@ func _yard(b: Dictionary) -> void:
 				return ""
 			var t: int = game.economy.worker_tier(game.world.types[b["type"]], b["island"])
 			return "Too few workers: they build at %d%% speed. Build houses for %s." % [int(v * 100), game.economy.tiers[t]["name"]], UiTheme.BAD_INK)
-	for kind: String in Shipyard.KINDS:
+	for kind: String in yard.kinds(b):
 		var k: Dictionary = Ship.KINDS[kind]
 		var btn := _deed(Art.icon("ship_" + kind, 40), k["name"], func() -> Array: return hud.card.price(k["cost"], b["island"]),
 			func() -> void: game.fleet.build_ship(b, kind), func() -> Dictionary: return hud.card.ship(kind, yard.problem(b, kind)))

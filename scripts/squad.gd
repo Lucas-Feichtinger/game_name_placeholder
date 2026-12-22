@@ -18,7 +18,7 @@ const KINDS := {
 		"about": "Perioikoi with bows. They shoot from 9 away; keep them behind the hoplites."},
 	"warriors": {"name": "Warriors (Ji)", "men": 6, "hp": 20, "attack": 7, "range": 1.7, "aggro": 7, "speed": 2.2, "at": "fort",
 		"armour": 0.1, "cost": {"gold": 60, "poles": 4}, "people": {12: 6}, "upkeep": 6, "train": 20, "side": "player",
-		"about": "Artisans with halberds and hide armour. Cheap and quick to raise, but no match for hoplites."},
+		"about": "Craftsmen with halberds and hide armour. Cheap and quick to raise, but no match for hoplites."},
 	"crossbowcart": {"name": "Crossbow cart", "men": 6, "hp": 14, "attack": 8, "range": 11.0, "aggro": 13, "speed": 1.1, "at": "warworkshop",
 		"armour": 0.0, "cost": {"gold": 150, "poles": 6, "bronze": 2}, "people": {12: 6}, "upkeep": 10, "train": 45, "side": "player", "machine": true, "slots": 2,
 		"about": "A great crossbow on wheels. It stops to shoot, far and hard, and is helpless up close."},

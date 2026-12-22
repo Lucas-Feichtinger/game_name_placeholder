@@ -25,6 +25,7 @@ var preview := BuildPreview.new()  # what is in hand, over the tiles it would ta
 var squad_root := Node3D.new()
 var selected_squads: Array[Squad] = []
 const Slip := preload("res://scripts/slip.gd")
+const Fauna := preload("res://scripts/fauna.gd")
 const Fleet := preload("res://scripts/fleet.gd")
 const BuildPreview := preload("res://scripts/build_preview.gd")
 var drag_from := Vector2.INF       # where a box selection started, on screen
@@ -45,6 +46,7 @@ const BLOCK := 8           # ... and how many houses long and wide it may get
 var message := ""
 var selected := {}
 var clock := 0.0
+var fauna := Fauna.new()  # the wild animals of the Jade isles
 var speed := 1.0  # game speed: 0 = paused
 var autosave_clock := 0.0
 var _autosave_about := {}  # head taken on the picture frame, packed on the next
@@ -91,6 +93,7 @@ func _ready() -> void:
 	if next.get("map", {}):
 		world.make_map(next["map"])
 	else:
+		world.coast = int(next.get("coast", 2))
 		world.generate(MAP_SEED, MAP_COLS, MAP_ROWS)
 	world.changed.connect(_on_changed)
 	economy = Economy.new(world)
@@ -127,6 +130,7 @@ func _ready() -> void:
 	world.land = Land.new(world)
 	_setup_scene()
 	add_child(squad_root)
+	add_child(fauna)
 	for b in world.buildings:
 		_add_view(b)
 	_add_outposts()
@@ -158,6 +162,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(self)
 	Settings.apply(self)
+	fauna.setup(self)
 	hud.update_info()
 	hud.update_stats()
 	_fresh = JSON.parse_string(JSON.stringify(SaveGame.pack(world, economy, fleet.ships, army)))
@@ -242,7 +247,9 @@ func _setup_scene() -> void:
 	var sky := env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
 	var gain := Vector3(sunny.r + sky.r, sunny.g + sky.g, sunny.b + sky.b)
 	TerrainChunk.land_material(world, gain)
-	Rocks.material(gain)
+	Rocks.material(gain).set_shader_parameter("east_x", world.land.east_x)
+	wm.set_shader_parameter("east_x", world.land.east_x)
+	wm.set_shader_parameter("sun_gain", gain)
 	add_child(RiverView.make(world, gain))
 
 	add_child(building_root)
@@ -1410,8 +1417,8 @@ func load_game(path := "") -> void:
 		var d := SaveGame.read(p)
 		if not d.is_empty() and not SaveGame.fits(d, world):
 			var map := World.map_of(d.get("map", {}))
-			if map.get("maker", 0) == World.Archipelago.VERSION or (map.is_empty() and int(d["seed"]) == MAP_SEED and int(d["cols"]) == MAP_COLS and int(d["rows"]) == MAP_ROWS):
-				go_to({"map": map, "load": p})
+			if map.get("maker", 0) in [2, World.Archipelago.VERSION] or (map.is_empty() and int(d["seed"]) == MAP_SEED and int(d["cols"]) == MAP_COLS and int(d["rows"]) == MAP_ROWS):
+				go_to({"map": map, "load": p, "coast": int(d.get("coast", 1))})
 				return
 		elif not d.is_empty():
 			_take_up(d)
@@ -1429,7 +1436,7 @@ func load_game(path := "") -> void:
 
 ## Starts over: on the islands there are, or with `map` ({} is the fixed map) on others.
 func new_game(sandbox: bool, map := world.map) -> void:
-	if map != world.map:
+	if map != world.map or (map.is_empty() and world.coast < 2):
 		go_to({"map": map, "sandbox": sandbox})
 		return
 	_take_up(_fresh.duplicate(true))

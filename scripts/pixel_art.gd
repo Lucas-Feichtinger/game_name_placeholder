@@ -7,7 +7,7 @@ class_name PixelArt
 ## A vertex carries its texture id in the colour alpha (see code()).
 
 enum Surf { PLAIN, PLASTER, STONE, TILES, PLANKS, BOARDS, LEAVES, THATCH, GRASS, SAND, ROCK, CLIFF, COBBLE, DIRT, FIELD, MARBLE, FLAGS, SOIL, BRICK }
-enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES, CLUMP, BROOM, REED, THYME, OLEANDER, SCRUB }
+enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES, CLUMP, BROOM, REED, THYME, OLEANDER, SCRUB, FERN, PLUME, AZALEA, LOTUS }
 
 const SIZE := 64
 const CARD := 16
@@ -441,6 +441,10 @@ static func _card(id: int) -> Image:
 		Card.THYME: _cushion(img)
 		Card.OLEANDER: _shrub(img, 330, [Color("3a5238"), Color("527046"), Color("6f9054"), Color("94ac68")], [Color("d9668c"), Color("f2a6b8")], 0.22)
 		Card.SCRUB: _shrub(img, 360, [Color("3c4a34"), Color("53653f"), Color("74824a"), Color("979a58")], [], 0.0)
+		Card.FERN: _fern(img)
+		Card.PLUME: _plumes(img)
+		Card.AZALEA: _shrub(img, 390, [Color("2c4a34"), Color("3f6640"), Color("5b8449"), Color("7fa45a")], [Color("d8487e"), Color("f08cb0")], 0.42)
+		Card.LOTUS: _lotus(img)
 	img.generate_mipmaps()
 	return img
 
@@ -605,6 +609,55 @@ static func _reeds(img: Image) -> void:
 			for i in 3:
 				_own(img, int(x + lean * tall), CARD - 1 - tall - i, Color("7a5a4a") if i else Color("9c7a5e"))
 			_own(img, int(x + lean * tall) + 1, CARD - 1 - tall, Color("5e4440"))
+
+
+## A fern: fronds arching out of one heart, each with its leaflets hanging on both sides.
+static func _fern(img: Image) -> void:
+	for k in 7:
+		var lean := (k - 3) / 3.0
+		var tall := 12.0 - absf(lean) * 4.0
+		for i in int(tall):
+			var t := i / tall
+			var x := int(8.0 + lean * (t * 7.4))
+			var y := int(15.0 - sin(t * 2.0) * tall * 0.98)
+			_own(img, x, y, Color("4c6c34") if t < 0.35 else Color("7ea24a"))
+			if i % 2 == 0 and t > 0.2:
+				var w := 2 if t < 0.7 else 1
+				for d in range(1, w + 1):
+					_own(img, x - d, y + d - 1, Color("5f8a40"))
+					_own(img, x + d, y + d - 1, Color("456a36"))
+
+
+## Silver grass: green blades with tall pale plumes nodding over them to one side.
+static func _plumes(img: Image) -> void:
+	for k in 12:
+		var lean := (_h(k, 0, 400) - 0.5) * 1.8
+		for i in 6 + int(_h(k, 1, 400) * 3.0):
+			_own(img, int(8.0 + lean * (1.0 + i * i * 0.07)), CARD - 1 - i, Color("5f7a40") if i < 3 else Color("93a559") if k % 2 else Color("7a9150"))
+	for k in 5:
+		var x := 4.0 + k * 1.9
+		var tall := 9 + int(_h(k, 2, 400) * 3.0)
+		for i in range(5, tall):
+			_own(img, int(x + i * 0.12), CARD - 1 - i, Color("a8a468"))
+		for i in 4:
+			var px := int(x + (tall + i) * 0.12 + i * i * 0.12)
+			_own(img, px, CARD - 1 - tall - i, Color("dccdb0"))
+			_own(img, px + 1, CARD - 1 - tall - i + 1, Color("b9a184"))
+
+
+## Lotus: round leaves lying on the water, two flowers over them.
+static func _lotus(img: Image) -> void:
+	for l: Vector3 in [Vector3(4, 12, 3.4), Vector3(11.5, 12.6, 3.6), Vector3(8, 9.6, 2.8), Vector3(13.4, 9.4, 2.0)]:
+		for y in CARD:
+			for x in CARD:
+				var p := Vector2(x + 0.5 - l.x, (y + 0.5 - l.y) * 1.9) / l.z
+				if p.length() < 1.0:
+					_own(img, x, y, Color("5c9a5e") if p.y < -0.2 else Color("3f7c50") if p.length() < 0.75 else Color("2f6448"))
+	for f: Vector2i in [Vector2i(6, 6), Vector2i(12, 7)]:
+		for i in 3:
+			_own(img, f.x, f.y + 2 + i, Color("4a7c4a"))
+		for d: Array in [[0, 0, "fbe6ea"], [-1, 0, "f0a8bc"], [1, 0, "f0a8bc"], [0, -1, "f6c4d0"], [-1, 1, "e07e9c"], [0, 1, "f0a8bc"], [1, 1, "e07e9c"], [-2, 0, "e896ae"], [2, 0, "d97394"], [0, -2, "e896ae"]]:
+			_own(img, f.x + d[0], f.y + d[1], Color(d[2]))
 
 
 ## A low cushion of thyme: grey-green, sprinkled violet.

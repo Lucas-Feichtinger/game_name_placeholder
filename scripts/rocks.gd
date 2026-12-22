@@ -9,7 +9,18 @@ const KINDS := {  # kind -> how many shapes
 	"cliff": 5,   # a piece of cliff face: upright columns, flat on top; its front faces +z; one unit tall
 	"spire": 3,   # a sea stack: a broken crest with buttresses, half as tall again as wide
 	"chips": 3,   # a few small stones
+	"ore": 3,     # a broken lump at a place for a mine
+	"karst": 4,   # the Jade isles: a pillar of upright columns with round heads, up to 1.72 times as tall as it is wide
+	"round": 4,   # a boulder the rain has rounded, with a smaller one leaning on it
 }
+
+## The columns of each karst pillar: x, z, width, depth, height. Wild also reads where their heads are, to plant them.
+const KARST := [
+	[[0.0, 0.0, 0.52, 0.48, 1.7], [-0.3, 0.1, 0.42, 0.42, 1.12], [0.28, 0.14, 0.4, 0.38, 0.78], [0.1, -0.25, 0.44, 0.38, 1.3]],
+	[[-0.22, 0.0, 0.44, 0.46, 1.44], [0.26, -0.04, 0.42, 0.42, 1.72], [0.02, 0.24, 0.42, 0.34, 0.68], [-0.04, -0.24, 0.5, 0.32, 1.0]],
+	[[0.0, 0.0, 0.66, 0.6, 1.4], [0.22, 0.2, 0.44, 0.36, 1.0], [-0.28, 0.18, 0.38, 0.36, 0.66]],
+	[[0.0, 0.0, 0.44, 0.42, 1.72], [-0.2, 0.14, 0.34, 0.32, 1.02], [0.2, 0.1, 0.32, 0.32, 0.6]],
+]
 
 static var _meshes := {}
 static var _mat: ShaderMaterial
@@ -32,10 +43,12 @@ static func mesh(kind: String, shape: int) -> ArrayMesh:
 		var m := _Cut.new(r)
 		match kind:
 			"slab": _slab(m, r)
-			"block": _block(m, r)
+			"block", "ore": _block(m, r)
 			"cliff": _cliff(m, r)
 			"spire": _spire(m, r)
 			"chips": _chips(m, r)
+			"karst": _karst(m, r, KARST[shape])
+			"round": _round(m, r)
 		_meshes[key] = m.commit()
 	return _meshes[key]
 
@@ -108,6 +121,38 @@ static func _chips(m: _Cut, r: RandomNumberGenerator) -> void:
 	for k in r.randi_range(3, 5):
 		var s := Vector3(1.0, 0.7, 0.85) * r.randf_range(0.2, 0.4)
 		m.add(s, Transform3D(_dip(r), Vector3(r.randf_range(-0.4, 0.4), s.y * 0.12, r.randf_range(-0.36, 0.36))), 6, 0.28)
+
+
+static func _karst(m: _Cut, r: RandomNumberGenerator, columns: Array) -> void:
+	for c: Array in columns:
+		var size := Vector3(c[2], c[4] + 0.4, c[3])
+		var e := size * 0.5
+		var planes: Array[Plane] = []
+		var turn := r.randf() * TAU
+		for k in 5:  # no corners: upright facets, a little narrower towards the head
+			var n := Vector3(cos(turn + k * TAU / 5.0), r.randf_range(0.02, 0.09), sin(turn + k * TAU / 5.0)).normalized()
+			planes.append(Plane(n, (absf(n.x) * e.x + absf(n.z) * e.z) * r.randf_range(0.76, 0.9) + n.y * e.y * 0.4))
+		for k in 6:  # the round head
+			var a := turn + 0.5 + k * TAU / 6.0
+			var n := Vector3(cos(a) * 0.72, r.randf_range(0.5, 0.95), sin(a) * 0.72).normalized()
+			planes.append(Plane(n, e.y * n.y + (absf(n.x) * e.x + absf(n.z) * e.z) * r.randf_range(-0.12, 0.16)))
+		m.add(size, Transform3D(Basis(Vector3.BACK, r.randf_range(-0.04, 0.04)), Vector3(c[0], (c[4] - 0.4) * 0.5, c[1])), 3, 0.1, planes)
+	for k in 3:  # what has come down lies round the foot
+		var a := r.randf() * TAU
+		var s := Vector3(1.0, 0.7, 0.9) * r.randf_range(0.16, 0.26)
+		m.add(s, Transform3D(_dip(r), Vector3(cos(a) * 0.5, s.y * 0.2, sin(a) * 0.46)), 9, 0.24)
+
+
+static func _round(m: _Cut, r: RandomNumberGenerator) -> void:
+	for k in 2:
+		var s := Vector3(r.randf_range(0.78, 0.95), r.randf_range(0.56, 0.7), r.randf_range(0.66, 0.82)) * (1.0 if k == 0 else r.randf_range(0.36, 0.5))
+		var a := r.randf_range(0.2, PI - 0.2)
+		var planes: Array[Plane] = []
+		for i in 14:  # spread evenly over a ball
+			var y := 0.98 - i * 1.15 / 14.0
+			var n := Vector3(cos(i * 2.4 + k) * sqrt(1.0 - y * y), y, sin(i * 2.4 + k) * sqrt(1.0 - y * y))
+			planes.append(Plane(n, (n * s * 0.5).length() * r.randf_range(0.98, 1.06)))
+		m.add(s, Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3.ZERO if k == 0 else Vector3(cos(a) * 0.5, -0.04, sin(a) * 0.42)) .translated(Vector3(0, s.y * 0.24, 0)), 0, 0.0, planes)
 
 
 ## Blocks cut to shape and collected into one mesh.

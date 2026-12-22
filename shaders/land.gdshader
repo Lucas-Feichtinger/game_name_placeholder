@@ -51,7 +51,19 @@ const vec3 DABS[8] = vec3[8](
 	vec3(0.714, 0.580, 0.337),   // b69456
 	vec3(0.647, 0.502, 0.325));  // a58053
 
+// The same on the Jade isles, where it rains: from deep jade over fresh and tea green to silver grass and red-brown earth.
+const vec3 DABS_EAST[8] = vec3[8](
+	vec3(0.302, 0.494, 0.298),   // 4d7e4c
+	vec3(0.376, 0.561, 0.314),   // 608f50
+	vec3(0.463, 0.624, 0.333),   // 769f55
+	vec3(0.553, 0.682, 0.365),   // 8dae5d
+	vec3(0.643, 0.725, 0.416),   // a4b96a
+	vec3(0.702, 0.725, 0.471),   // b3b978
+	vec3(0.667, 0.600, 0.392),   // aa9964
+	vec3(0.584, 0.439, 0.325));  // 957053
+
 vec3 meadow(float dry) {
+	if (wp.x > east_x) return DABS_EAST[int(clamp(dry * 1.04, 0.0, 0.999) * 8.0)];
 	return DABS[int(clamp(dry, 0.0, 0.999) * 8.0)];
 }
 
@@ -84,6 +96,9 @@ void fragment() {
 	float n3 = vn(w / vec2(0.85, 0.42) + 57.0);
 	grain = (n3 - 0.5) * 0.08;
 
+	bool east = wp.x > east_x;
+	int code = stone_kind(p);  // the stone and its ores
+	int kind = code % 4;
 	float steep = 1.0 - wn.y;
 	float rocky = cover.g;
 
@@ -96,12 +111,24 @@ void fragment() {
 	if (mark < 0.008 + tall * 0.10) c = meadow(dry + 0.13) * 0.94;
 	else if (mark > 0.994 - tall * 0.09) c = meadow(clamp(dry - 0.11, 0.0, 0.6)) * 1.05;
 
+	// --- small things in the grass, only to be seen close by: daisies and clover in patches, pebbles, bare crumbs of earth
+	if (coarse < 1.5) {
+		float bed = vn(w / vec2(4.2, 2.6) + 300.0);
+		float speck = h2(cell + 1300.0);
+		if (bed > 0.60 && speck < (bed - 0.59) * 0.065) c = speck < (bed - 0.59) * 0.04 ? vec3(0.965, 0.945, 0.875) : bed > 0.74 ? vec3(0.808, 0.604, 0.780) : vec3(0.949, 0.820, 0.341);
+		else if (dry > 0.62 && speck > 0.988) c = speck > 0.994 ? vec3(0.808, 0.773, 0.702) : c * 0.80;
+	}
+
 	// --- under the trees
 	float wood = cover.r > 0.5 ? smoothstep(0.42, 0.62, cover.a + (n2 - 0.5) * 0.22 + (n3 - 0.5) * 0.12) : 0.0;
 	wood = min(wood, smoothstep(0.3, 0.6, cover.r + (n3 - 0.5) * 0.3));
 	if (wood > 0.5) {
 		c = n2 > 0.52 ? vec3(0.494, 0.478, 0.262) : vec3(0.435, 0.443, 0.243);
 		if (mark > 0.9) c = vec3(0.604, 0.522, 0.306);  // needles and dry leaves
+		if (east) {  // ferns and moss, with fallen bamboo leaves
+			c = n2 > 0.52 ? vec3(0.349, 0.451, 0.255) : vec3(0.290, 0.392, 0.243);
+			if (mark > 0.9) c = vec3(0.612, 0.588, 0.361);
+		}
 	} else if (wood > 0.12 && n3 > 0.42) {
 		c *= 0.86;
 	}
@@ -115,6 +142,36 @@ void fragment() {
 		if (wp.y < 0.075 + (n2 - 0.5) * 0.06) c = vec3(0.761, 0.651, 0.443);  // wet
 		float peb = h2(cell + 400.0);
 		if (peb < 0.012 + 0.05 * smoothstep(0.62, 0.8, n2)) c *= peb < 0.02 ? 0.74 : 1.06;
+		if (!east) {
+			if (kind == 1) c = mix(vec3(0.478, 0.443, 0.431) * (0.35 + dot(c, vec3(0.27))), vec3(0.51, 0.36, 0.31), n1 > 0.62 ? 0.45 : 0.0);  // black and red sand
+			else if (kind == 2) c = mix(c, vec3(0.945, 0.918, 0.843), 0.55);
+			float weed = abs(beach - 0.17 - (vn(w / vec2(3.4, 1.5) + 210.0) - 0.5) * 0.16);
+			if (coarse < 1.5 && weed < 0.03 && n3 > 0.62 && h2(floor(s * px / vec2(4.0, 2.0)) + 610.0) < 0.34 && n1 > 0.42) c = n3 > 0.72 ? vec3(0.412, 0.384, 0.239) : vec3(0.518, 0.447, 0.282);  // sea grass the last storm left
+			float drift = smoothstep(0.60, 0.76, vn(w / vec2(5.2, 1.7) + 133.0)) * smoothstep(0.46, 0.2, wp.y);
+			float stone_ = h2(floor(s * px / vec2(2.0, 2.0) + vec2(0.5 * mod(floor(cell.y / 2.0), 2.0), 0.0)) + 700.0);
+			if (coarse < 1.5 && stone_ < drift * 0.5) {  // pebbles
+				c = stone_ < drift * 0.14 ? vec3(0.612, 0.573, 0.533) : stone_ < drift * 0.26 ? vec3(0.753, 0.545, 0.443) : stone_ < drift * 0.4 ? vec3(0.776, 0.757, 0.714) : vec3(0.918, 0.894, 0.843);
+				if (kind == 1) c *= 0.62;
+				if (mod(cell.y, 2.0) < 0.5) c *= 1.08;
+			}
+			if (wp.y < 0.075 + (n2 - 0.5) * 0.06) c *= 0.88;
+			if (peb > 0.9972) c = vec3(0.973, 0.906, 0.843);  // a shell
+		}
+		if (east) {  // pale silver sand with drifts of round dark shingle
+			c = vec3(0.886, 0.839, 0.722);
+			if (n1 + (n2 - 0.5) * 0.5 > 0.60) c = vec3(0.831, 0.784, 0.671);
+			if (beach < 0.05 && n3 > 0.4) c = vec3(0.616, 0.655, 0.447);
+			float drift = smoothstep(0.56, 0.72, vn(w / vec2(4.6, 1.6) + 133.0)) * smoothstep(0.42, 0.18, wp.y);
+			vec2 lay = floor(s * px / vec2(3.0, 2.0) + vec2(0.5 * mod(floor(cell.y / 2.0), 2.0), 0.0));
+			float stone_ = h2(lay + 700.0);
+			if (coarse < 1.5 && stone_ < drift * 0.62) {
+				c = stone_ < drift * 0.2 ? vec3(0.353, 0.392, 0.416) : stone_ < drift * 0.42 ? vec3(0.478, 0.518, 0.529) : vec3(0.620, 0.643, 0.624);
+				if (mod(cell.y, 2.0) < 0.5) c *= 1.12;
+			}
+			else if (coarse > 1.5 && drift > 0.5) c = vec3(0.671, 0.678, 0.639);
+			if (wp.y < 0.075 + (n2 - 0.5) * 0.06) c *= vec3(0.80, 0.80, 0.80);  // wet
+			if (peb > 0.9965) c = vec3(0.957, 0.898, 0.878);  // a shell
+		}
 	}
 
 	// --- along a river: gravel at the water's edge, dark damp earth
@@ -122,6 +179,7 @@ void fragment() {
 		c = n3 > 0.5 ? vec3(0.671, 0.620, 0.486) : vec3(0.580, 0.525, 0.404);
 		if (h2(cell + 77.0) > 0.86) c = vec3(0.776, 0.741, 0.639);
 		if (bank < 0.12) c = vec3(0.404, 0.404, 0.337);
+		if (east) c = bank < 0.12 ? vec3(0.286, 0.357, 0.318) : n3 > 0.62 ? vec3(0.576, 0.600, 0.561) : n3 > 0.36 ? vec3(0.420, 0.459, 0.439) : vec3(0.392, 0.490, 0.286);
 	}
 
 	vec3 n = wn;
@@ -135,15 +193,18 @@ void fragment() {
 		vec3 b = floor(vec3(dot(r, normalize(vec3(0.82, 0.1, 0.5))) * 0.62, r.y * 0.55, dot(r, normalize(vec3(-0.46, 0.06, 0.88))) * 0.55) + vn3(r * 0.5) * 0.9);
 		vec3 rnd = vec3(h3(b), h3(b + 31.0), h3(b + 67.0));
 		n = normalize(wn + (rnd - 0.5) * vec3(0.95, 0.5, 0.95));
-		c = limestone(r, n, rnd.y, 1.3);
+		c = stone_at(r, n, rnd.y, 1.3, code, 0.0, 0);
 		if (quarry_at(p) + (n2 - 0.5) * 0.5 > 0.5) {
 			c = cut_face(r, wn);
 			n = wn;
 		}
-		if (wn.y > 0.70 && n2 > 0.5) { c = meadow(clamp(dry, 0.45, 0.8)); solid = 0.0; n = wn; }  // grass on the ledges
+		if (east && wn.y > 0.56 && wn.y <= 0.86 && n2 > 0.52) {  // moss and low scrub clinging to the slopes
+			c = n3 > 0.55 ? vec3(0.420, 0.529, 0.286) : vec3(0.322, 0.435, 0.259);
+		} else if (wn.y > (east ? 0.86 : 0.70) && n2 > 0.5) { c = meadow(east ? clamp(dry, 0.05, 0.45) : clamp(dry, 0.45, 0.8)); solid = 0.0; n = wn; }  // grass on the ledges
 	} else if (bare > 0.47) {  // scree and trodden earth at the foot
 		c = n3 > 0.55 ? vec3(0.690, 0.553, 0.333) : vec3(0.596, 0.463, 0.294);
 		if (h2(cell + 12.0) > 0.9) c = vec3(0.757, 0.725, 0.675);
+		if (east) c = n3 > 0.55 ? vec3(0.447, 0.541, 0.298) : h2(cell + 12.0) > 0.86 ? vec3(0.620, 0.647, 0.627) : vec3(0.420, 0.427, 0.325);
 	}
 
 	// --- what people made of it

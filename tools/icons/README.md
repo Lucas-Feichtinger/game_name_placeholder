@@ -1,6 +1,6 @@
 # Icon painters
 
-These scripts paint the PNGs (64×64 or a little more) in `assets/icons/` and the window's picture (`assets/icon.png`). Change one here, run `./make.sh <set>`, then copy the picture from `out/` to `assets/icons/`. A PNG edited by hand in Aseprite is just as good: the game only reads the PNG. Drawn earlier, without a script here: house, fishery, olive grove, grain, flour and flax.
+These scripts paint the PNGs (64×64 or a little more) in `assets/icons/` and the window's picture (`assets/icon.png`). Change one here, run `./make.sh <set>`, then copy the picture from `out/` to `assets/icons/`. A PNG edited by hand in Aseprite is just as good: the game only reads the PNG. Drawn earlier, without a script here: fishery, olive grove, grain, flour and flax.
 
 - `pal.py`: the colour ramps, 4 to 7 tones each, dark to light. Every icon uses only these.
 - `sdf.h`: solid shapes (boxes, jars, rocks, tubes), seen from above at 2:1 like the crates and lit from the top left. One unit is one pixel.
@@ -9,7 +9,8 @@ These scripts paint the PNGs (64×64 or a little more) in `assets/icons/` and th
 
 | Set | Paints |
 |---|---|
-| `roads_harbour_wood`, `quarry_temple_bread` | dirt path, stone road, harbour, warehouse, woodcutter camp; limestone quarry, temple, bread |
+| `roads_harbour_wood`, `quarry_temple_bread` | dirt path, stone road, harbour, warehouse, woodcutter camp; limestone quarry, bread (and the temple of before) |
+| `house_temple` | the Greek house and the temple, as they stand in the game |
 | `t2_*`, `t3_*` | the buildings of tiers II and III, the Jade isles |
 | `bamboo_works` | bamboo workshop, bamboo poles |
 | `jade_workplaces` | the Jade isles' later workplaces, their goods (loam, rammed earth, mirrors, pearls) and squads (warriors, crossbow cart, trebuchet) |

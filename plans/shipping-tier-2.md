@@ -59,11 +59,11 @@ Each step can be played by itself.
 
 | Step | What | New art |
 |---|---|---|
-| 1. DONE Routes you can read | routes drawn on the sea with their goods when zoomed out; "running out in 6 minutes" and stuck routes on the red !; "Worth trading"; several ships on one route; the clay rule. Still missing: a test that runs the four towns above | none |
+| 1. DONE Routes you can read | routes drawn on the sea with their goods when zoomed out; "running out in 6 minutes" and stuck routes on the red !; "Worth trading"; several ships on one route; the clay rule. The four towns above run in `tests/test_four_towns.gd` | none |
 | 2. Rammed earth | earth pit, rammer's yard, costs (`jade-isles.md` 3b) | 2 buildings, 2 goods |
 | 3. The artisans' town | jiaodi ring as a need; new models for mulberry farm, silkworm house, silk weaver, porcelain kiln, shrine | 6 buildings |
 | (parked) Kythera trades | posts as stops, prices, its card and its page in the trading screen | none |
-| 5. The junk | 8 slots, a little slower, built in the east | 1 ship |
+| 5. DONE The junk | 8 slots, a little slower, built in the east | 1 ship |
 | 6. Bronze and war | tin mine and foundry redrawn, war workshop, fort, warriors, crossbow cart, trebuchet | 4 buildings, 3 squads |
 
 The Hall of Shennong ends tier 1 and can go before step 2.

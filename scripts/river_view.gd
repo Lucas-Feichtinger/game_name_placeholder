@@ -10,6 +10,7 @@ static func make(world: World, gain: Vector3) -> Node3D:
 	mat.shader = load("res://shaders/river.gdshader")
 	mat.set_shader_parameter("bank_map", world.land.bank_map)
 	mat.set_shader_parameter("sun_gain", gain)
+	mat.set_shader_parameter("east_x", world.land.east_x)
 	for r in world.rivers:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _ribbon(r, world)

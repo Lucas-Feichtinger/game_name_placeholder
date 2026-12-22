@@ -97,6 +97,25 @@ func _run() -> void:
 	yards.scrap(yard)
 	check(e.gold == gold + 300.0 * Shipyard.MOST, "a yard pulled down pays its orders back")
 
+	# the Jade isles build junks and nothing else, from poles
+	var bamboo: Dictionary = debug._place_near("shipwright", Tile.from_plane(w.harbours[3]))
+	check(not bamboo.is_empty() and w.region(bamboo["island"]) == "east", "room for a shipwright on Lianhua")
+	check(yards.kinds(bamboo) == ["junk"] and yards.kinds(yard) == ["trade", "gaulos", "warship"], "each side builds its own ships")
+	check(yards.problem(yard, "junk").begins_with("Only on") and yards.problem(bamboo, "trade").begins_with("Only on"), "and not the other's")
+	e.reached_east = 1
+	check(yards.problem(bamboo, "junk").begins_with("Unlocks when Gong"), "it waits for the Gong: " + yards.problem(bamboo, "junk"))
+	e.reached_east = 2
+	e.gold = 9000.0
+	var store := e.isle(bamboo["island"])
+	store.stock["poles"] = 30.0
+	check(yards.order(bamboo, "junk") and store.stock["poles"] == 6.0, "24 poles, no wood and no sails")
+	var hands: int = e.worker_tier(w.types["shipwright"], bamboo["island"])
+	store.need = {hands: 20}
+	store.have = {hands: 20}
+	yards.tick(Ship.build_time("junk"))
+	var junk: Ship = g.fleet.own_ships().back()
+	check(junk.kind == "junk" and junk.room("clay") == 8.0 * Ship.SLOT and junk.knots() < Ship.SPEED, "a big slow ship lies in the water")
+
 	# sandbox: at once and free
 	e.sandbox = true
 	gold = e.gold

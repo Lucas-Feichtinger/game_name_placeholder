@@ -5,9 +5,9 @@ extends RefCounted
 ## promises, and only then set into the sea. The same choices always give the same map.
 ## Use it with `const Archipelago := preload("res://scripts/archipelago.gd")`.
 
-const VERSION := 2  # goes into the saves: when islands come out differently than before, raise it
+const VERSION := 3  # goes into the saves: when islands come out differently than before, raise it
 const TRIES := 6    # plans an island may use up before it falls back on a hand-made one
-const SHAPES := ["ring", "crescent", "star", "chain", "scattered"]  # how the large islands lie, Thera among them
+const SHAPES := ["ring", "crescent", "star", "chain", "scattered", "center"]  # how the large islands lie, Thera among them
 const EDGE := 12    # tiles of open sea round the whole map
 const LARGE := 0
 const MEDIUM := 1
@@ -29,6 +29,7 @@ const NAMES := ["Paros", "Andros", "Ios", "Siphnos", "Seriphos", "Keos", "Kythno
 ## four in the middle 0 to 2, shape one of SHAPES by number.
 static func make(w: World, map: Dictionary) -> void:
 	var r := World.rules()
+	w.coast = 1 if int(map.get("maker", VERSION)) < 3 else 2  # maps from before keep their shores
 	var of := func(key: String, pick: String) -> float: return r.get_value("islands", key)[int(map[pick])]
 	var seed_ := int(map["seed"])
 	var rng := RandomNumberGenerator.new()
@@ -58,6 +59,8 @@ static func make(w: World, map: Dictionary) -> void:
 	var post: Dictionary = World.OUTPOSTS[0].duplicate()
 	jobs.append({"post": post, "isle": {}})
 	var types := w.types
+	for j in jobs:
+		j["coast"] = w.coast
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void: _shape(jobs[i], types), jobs.size()))
 
 	var size := _place(jobs, rng, SHAPES[int(map.get("shape", 0))], spread, float(r.get_value("islands", "gap")) * Tile.SIZE, float(r.get_value("islands", "sea_spread")))
@@ -92,6 +95,7 @@ static func _shape(j: Dictionary, types: Dictionary) -> void:
 		j["mid"] = Vector2(24, 24) * Tile.SIZE
 		j["post"]["center"] = j["mid"]
 		var sw := _world(48, 48, types)
+		sw.coast = j["coast"]
 		sw.posts = [j["post"]]
 		IslandMaker.make(sw, 42)
 		j["world"] = sw
@@ -131,6 +135,7 @@ static func _try(j: Dictionary, isle: Dictionary, shape: Dictionary, radius: flo
 	isle["radius"] = radius
 	isle["center"] = mid
 	var sw := _world(half * 2 + 2, half * 2 + 2, types)
+	sw.coast = j["coast"]
 	sw.islands = [isle]
 	if on_noise != Vector2.INF:
 		sw.noise_from = on_noise - mid
@@ -319,6 +324,7 @@ static func _place(jobs: Array[Dictionary], rng: RandomNumberGenerator, shape: S
 static func _lay_out(big: Array, rest: Array, thera: Dictionary, post: Dictionary, rng: RandomNumberGenerator, shape: String, spread: float, gap: float, wider: float, size: Vector2, edge: float) -> bool:
 	var set_ := []
 	var spots := _shape_spots(shape, big.size(), rng)
+	var middle := size * 0.5
 	for k in big.size():
 		var j: Dictionary = big[k]
 		var room: Vector2 = size * 0.5 - Vector2.ONE * (edge + j["r"])
@@ -328,6 +334,13 @@ static func _lay_out(big: Array, rest: Array, thera: Dictionary, post: Dictionar
 			p = size * 0.5 + (spots[k] + off).clamp(-Vector2.ONE, Vector2.ONE) * room
 			if _free(p, j, set_) < gap:
 				return false
+		elif shape == "center":  # huddled round the middle, home on one side of it
+			if j == thera:
+				p = middle + Vector2.from_angle(rng.randf() * TAU) * (j["r"] + gap) * rng.randf_range(0.8, 1.1)
+			else:
+				p = _spot(j, set_, rng, size, edge, gap, 60, func(at: Vector2, _free: float) -> float: return -at.distance_to(middle))
+				if p == Vector2.INF:
+					return false
 		elif j == thera:
 			p = Vector2(edge + j["r"] + room.x * 0.25, size.y * 0.5 + room.y * rng.randf_range(-0.5, 0.5))
 		else:  # as far from the others as it gets
@@ -379,7 +392,7 @@ static func _spot(j: Dictionary, set_: Array, rng: RandomNumberGenerator, size: 
 
 
 ## Where the large islands of a shape lie, -1 to 1 across the Greek sea each way; the first is Thera's place. Empty:
-## scattered. Every map turns or mirrors its shape a little differently.
+## scattered and center, which look for their places one by one. Every map turns or mirrors its shape a little differently.
 static func _shape_spots(shape: String, n: int, rng: RandomNumberGenerator) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var turn := rng.randf_range(-0.3, 0.3)
