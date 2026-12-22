@@ -41,7 +41,7 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
     - **Three versions** for the distance, from zoom 60 and 205 on: 600, 140 and 24 triangles at most.
     - **Wind:** crowns sway in whole picture pixels (`sway` in `world.gdshader`, only on the trees' own material).
     - **Yards:** `Models._tree`, `_cypress` and `_olive_tree` put the same trees into a building's mesh as a part of its own (`Trees.into`).
-  - Roads cannot climb a cliff; carriers can, slowly. No building may straddle a cliff, or ground of 3+ levels between neighbouring tiles ("Too steep").
+  - Roads cannot climb a cliff; carriers can. A carrier's route counts only each tile's walking time, with no extra cost for climbing (user, 2026-12-22: "remove the climbing"; built in performance step 1). No building may straddle a cliff, or ground of 3+ levels between neighbouring tiles ("Too steep").
   - Buildings can go anywhere on land except mountains, cliff faces and rivers. The ground is drawn to their plot, and the building **leans with the hill**, by half the slope and at most 10°, so it looks built uphill. What stands at the water stays level. When it is pulled down, the hill comes back.
   - **People** are small Greek figures, about five heads tall:
     - **Body:** a chiton with a flared skirt (knee length, or ankle length with a bun and headband), a belt at the waist, and on some a himation draped over the left shoulder.
@@ -53,6 +53,87 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
 - **Fertility per island:** each island can grow only some crops (olives here, grapes there). Some resources exist only in one region (tin and silver in the west, silk and jade in the east).
 - **Navigation:** minimap, plus "jump to region" buttons, because the map is large.
 - **Performance:** only visible chunks are drawn. Off-screen buildings are simulated as numbers only (no walking workers or animations).
+
+### 3.1 The Greek archipelago (spec, draft 2026-12-22, not built yet)
+
+User, 2026-12-22: "at least 20 different large islands, 15 medium sized islands and 15 small ones (for the greek side)", "a certain randomness but not too much", "settings to change this", "fertilities for tier 1 on the big islands like wheat, olives and flax, ores should be separate".
+
+**Decided (user, 2026-12-22):**
+- **Thera stays** as the hand-made home island, at its current size, and keeps its copper. "Home" in the tables below means Thera: grain, olives, flax and copper.
+- **All the other islands are free to settle.** No island is held by pirates, so Skyros loses its pirates. Pirate ships on the Deep are not covered by this.
+- **The Jade isles stay** as they are for now.
+- **Longer sailing:** the open sea between islands is wider than the minimum gap, so sailing out is a real trip.
+- The **solver** agent plans the build first.
+- **Map size sets the island count** (user, 2026-12-22). This replaces the "20 large, 15 medium, 15 small" above. Counts are on top of Thera:
+
+  | Map size | Large | Medium | Small | Total |
+  |---|---|---|---|---|
+  | Small | 4 | 3 | 8 | 15 |
+  | **Medium** | 4 | 6 | 10 | 20 |
+  | Large | 6 | 5 | 10 | 21 |
+
+- **Every fertility is on the map at least once**, on any map size: grain, olives, flax, grapes, wool, murex, copper, tin and marble. This replaces the guarantees below that call for "at least 4" or "at least 10".
+- **The game opens on the same fixed map as before** (the 8 hand-made islands). Generated maps come only from New game.
+- **The other open questions follow the plan's recommendations** (`plans/archipelago.md` 6.2): Thera in the western third, at its current size; old saves keep loading; island names and fertility icons on the sea when zoomed far out; a `home` index for later; Variety Low, Normal and High as recommended; sandbox ignores fertility.
+- **Every large island is a main island** (user: "large islands should be all main islands in the finished game"): each has a good harbour bay and room for a full town, as Thera does. Crops: 2 of grain, olives and flax and sometimes one more (user: "not graind olvies and flax always, maybe 2 of the 3 and one other random sometimes").
+
+**Today, for scale** (seed 42): Thera 7,803 buildable tiles · Naxos 3,705 · Kythos 1,130 · Melos 987 · Skyros 767 · Anafi 445. The map is 502 × 135 tiles and is made in about 1 s.
+
+**Size classes.** "Buildable" means sand, grass and forest tiles: everywhere a building may stand. Every island also has some rock and cliffs (about 10–15% of its land), so limestone can be quarried everywhere.
+
+| Class | Buildable tiles | Like today's | Shape |
+|---|---|---|---|
+| Home | Thera as it is (7,803) | Thera | hand-made |
+| Large | 2,800–4,200, with at least 1,200 tiles of town room by the harbour bay | Naxos | 1–3 bays, a plateau, often an upland, 0–2 rivers, mountains |
+| Medium | 1,000–1,800 | Kythos, Melos | 1–2 bays, a plateau or a knoll, sometimes a stream |
+| Small | 300–700 | Anafi, Skyros | 1 bay, mostly rock and cliffs round a small plain |
+
+How many of each the map gets is set by Map size (the table under "Decided").
+
+Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 buildable tiles at Small · Medium · Large, against 14,800 today. The map is 919×259 · 985×284 · 1,037×304 tiles, against 502×135 today, with a median of 37–39 tiles of open water between coasts.
+
+**Fertilities.** What grows depends on the class; ores never lie on the large islands.
+
+| Class | Crops | Ores and specials |
+|---|---|---|
+| Home (Thera) | grain, olives and flax | copper |
+| Large | 2 of grain, olives and flax (picked at random), and sometimes (about half) 1 more: the missing staple, grapes or wool | none |
+| Medium | 1–2 from grapes, wool, olives, grain and flax (grapes and wool most often) | half of them: 1 of marble, copper or tin; otherwise murex |
+| Small | 0–1 from grapes and wool | 1 of copper, tin or marble (sometimes 2); murex on some |
+
+- **Flax becomes a fertility.** Today a flax farm grows anywhere. Clay stays as it is, possible anywhere, because tier 2 needs pots.
+- **Not fertilities:** limestone (poros) is quarried from any rock, because tier 2 needs it to move up and must never be locked. Wood grows in any forest, and fish live along any coast.
+- **Guarantees, on every map size and every setting.** If a roll breaks one of these, it is rolled again and then repaired:
+  - every Greek fertility on at least one island: grain, olives, flax, grapes, wool, murex, copper, tin and marble
+  - a marble island within a short sail of home, since tier 3 needs it (Thera has copper itself)
+- **Ore islands lie away from home**, spread across the archipelago, so getting them means sailing out to them.
+
+**Randomness.** Every new game (and every seed) differs, but only within these limits:
+
+- Counts per class are fixed. Only the settings change them.
+- Each island's size is drawn within its class's range.
+- Its shape is a plan put together from pieces (bays, capes, cliffs, plateaus, peaks, rivers), with ranges set per class. Noise then roughens the outline, as with today's hand-made plans.
+- Its fertilities come from the table above, and the guarantees are enforced.
+- Positions are scattered with a minimum gap of open sea, so every island can be sailed round.
+- Names are Greek island names (Paros, Andros, Ios, Sifnos ...), each used once.
+- The same seed gives the same archipelago.
+
+**New-game settings.** These go on the "New game" page above the Normal and Sandbox cards. They are saved with the game, not in `Settings`, because they belong to one map. Each row's numbers live in a new `[islands]` section of `data/gamerules.cfg`.
+
+| Row | Choices | What it changes |
+|---|---|---|
+| Map | a random seed, typed or rolled | which archipelago |
+| Map size | Small · **Medium** · Large | the island counts in the table above |
+| Island size | Smaller · **Normal** · Larger | every class's buildable tiles × 0.75 · 1 · 1.3 |
+| Fertile land | Scarce · **Normal** · Rich | the extra crop on a large island: never · about half · always (2 of the 3 staples in every case); crops only, not ores |
+| Variety | Low · **Normal** · High | how far sizes and shapes vary: a third of the class ranges · the class ranges · 1.5× them; the guarantees hold at every level |
+
+**What this touches** (for the build, after the open questions are settled):
+- `World.ISLANDS` and `IslandMaker.PLANS` become generated instead of hand-written.
+- The map size goes into the save.
+- Speed: measured at these sizes, the tile dictionaries can stay. The plan has three small fixes: a faster sea-route method, the sea graph on Godot's grid pathfinder, and compressed terrain in saves. Budgets: a new game in 10 s or less, 500 MB or less, routes 50 ms or less, the autosave 80 ms or less.
+- The full plan is in `plans/archipelago.md`.
+- The rest: the settle panel, the HUD island line, the hover cards, tests (`test_land`, `test_m7` and others) and screenshots at zoom 60, 160 and 320.
 
 ## 4. Building
 
@@ -153,7 +234,7 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
 - **Every building has the olive farm's level of detail, but its own form.** The olive farm is the benchmark for detail, not a template. Each building must say what it is at a glance. Looks follow `references/grape-farm.jpg`, `farm-wheat.jpg`, `warehouse.jpg`, `warehouse1.jpg` and `bakery.jpg`: two-storey houses with a stone ground floor and coloured plaster above, outside stairs, balconies and awnings, tall stone chimneys, arched doors, and courtyard wings.
 - **Grain fields** match the olive field's ground: rich, plowed brown soil with pebbles and stone chips. Loose field stones lie along the outer edges, with no wall. Ripe wheat is sown in rows from tip to tip of each hex, each stalk with a nodding bearded ear.
 - **Workplaces without a harbour or warehouse within 12 hexes** stop once they hold 4 goods. Placing one there shows a warning, and an idle worker stands at its spot.
-  - **Logging camp:** no house. An A-frame canvas tent open to the front, a fire ringed with stones, a stack of logs with the cut ends toward the path, a saw bench, two trunks waiting, a chopping block with an axe.
+  - **Logging camp** (2026-12-22): no house. Back left, a canvas tent open toward the path, a bed with a red blanket, a pack and a jar, and a kettle on a tripod over a fire in front of the mouth. Back right, three rows of long trunks between stakes, turned so the length shows and the cut ends still face the path. Front left, a narrow saw gantry 1.1 high, set forward of the tent so it is not a floor under the canvas: a fat trunk across it, a two-man saw facing the path, sawdust, wedges and a mallet. Front right, a chopping block with an axe left in it, a wall of split wood, planks drying, and the chopper in front of the block. A sledge with a trunk at the front left, a coil of rope, and three stumps. The red blanket is the one bright colour.
   - **Mill:** a mule mill open to the sky as at Pompeii. An hourglass millstone with a mule harnessed to the beam, walking its worn ring inside a stone kerb, plus a small grain store, flour sacks, a sieve and a cart.
   - **Grape farm:** a tall two-storey stone farmhouse with quoins, a steep mossy roof and a chimney, a long low wing with a plank awning, an arched door under a vine, vine rows on wires, a treading vat, crates of grapes and barrels.
   - **Bakery:** a stone ground floor with an arched door and a pink plaster upper floor, outside stairs to a porch, a round stone oven chimney, a shingled lean-to over the glowing oven with shelves of loaves, an oleander and a cypress.
@@ -358,6 +439,8 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
     - The references for all this are `references/detail guideline.jpg` (dabs of colour, broom, reeds), `rocky-area.jpg` (rocks), `landscape.jpg`, `landscape-3.jpg` and `landscape1.jpg` (village road, olives and golden grass, sea cliffs).
     - **Plots have rounded, frayed outlines** (`shaders/worked.gdshaderinc`): yards, paving and fields of several tiles run together into one shape. Crops stand in rows that run on across the tiles and stop at that outline, and the olive groves' dry-stone wall follows it round, with one gate on the farm's side.
   - Mood: cozy, old and sunlit, with fine pixels that leave room for detail.
+- **Specs for all new models** (user, 2026-12-21: "look like the trees do, not too detailed with gradient colors", "each building should fill the space of squares", "each building should be unique with props"): `tasks/modelling/`, with the style, the reusable functions, an entry for every building and all of the land. Not built yet; where they differ from what follows here, the specs count.
+- **New models, one file each** (2026-12-22): `Models.building` uses `scripts/models/grown/<model>.gd` when it exists (its `build(b, tier, variant, far)`), otherwise the old model; new models are not squeezed onto their plot, they fit it by themselves. The first is the woodcutter camp (`lumberjack.gd`), its work places in a ring round the fire, each turned toward it, with open ground between them (user, 2026-12-22: "too cramped", "not everything straight, a circular pattern"): the tent with the red blanket (back), a pile of trunks (back right), the high saw frame (left), the chopping block (front) and a stack of split wood (right). `_turned` builds a part at the origin and turns it into place. `tests/test_models.gd` checks triangles, specks, the lightest tone, staying on the plot, cover per tile and that a model comes out the same twice.
 - **Models are grown the way the trees are** (2026-12-21, "all models for the game should be built this way"). Tier 1 workplaces and the yards round the tier 1 huts are `scripts/grown.gd`, from the pieces in `scripts/grown_kit.gd`: many small faces, each with its own facing so the light takes one step, coloured from a ramp by how sunny the spot is. A roof is single tiles or straw strands, a wall is a coat of render with smaller patches over it, and wood and stone are tubes and blocks. A coarser set of those triangles is kept for far away. The four tier 1 huts themselves stay the sculpted models. The older buildings are still the primitive meshes in `scripts/models/` until they are grown the same way.
 - Every building shows **at least one worker** animated by its job (chopping, hammering, digging, harvesting, stirring, carrying, praying...).
   - **Model files:** `scripts/models.gd` (class Models: the `building()` dispatcher, mirroring, decor/ship/rowboat/pier) extends `scripts/models/kit.gd` (helpers shared by more than one group), which extends `base.gd` (palette, material, `surface()`, Builder). Each group has its own script extending the kit: `houses`, `civic` (harbour, temple, agora, warehouse...), `war`, `rustic` (farms and old workshops), `town` (square-plot workshops), `country` (farms, mines, quarries), `east` (the Jade isles). A helper used by a second group moves to the kit.
@@ -595,7 +678,7 @@ Debug view: `--gallery id1,id2,... [--gzoom 10]` shows up to 8 buildings side by
   - **Quit:** save and quit, or quit. Closing the window opens this page if there is something to lose; closing it again quits.
 - **Nothing is lost by one click:** whatever can't be undone asks "Sure?" on its button and needs a second click within three seconds. It doesn't ask when the game was saved in the last minute or nothing is built.
 - **Settings** (`scripts/settings.gd`, kept in `user://settings.cfg`, not in the save) take effect at once. On the settings pages the world round the panel stays bright and the mouse still zooms and drags it; on the other pages, and over the panel, the wheel does nothing to the world. A setting is one row in `Settings.ROWS` (page, name, a line about it, choices, the first pick) and one line in `Settings.apply()`.
-  - **Graphics:** quality (Fast, Balanced, Best: sets the ones that cost speed at once), picture when zoomed out (Pixelated, Finer, Sharp), pixels up close (Small, Normal, Big), shadows (Off, Simple, Good, Crisp), grass and flowers (Few, Half, All; trees and fields always stay), dark outlines. The foot of the page shows the frames per second right now.
+  - **Graphics:** quality (Fast, Balanced, Best: sets the ones that cost speed at once), picture when zoomed out (Pixelated, Finer, Sharp), pixels up close (Grow, the default: zooming in makes them bigger so everything keeps its look, user 2026-12-22; or Small, Normal, Big, one size on the screen; saved as `pixel_look`), shadows (Off, Simple, Good, Crisp), grass and flowers (Few, Half, All; trees and fields always stay), dark outlines. The foot of the page shows the frames per second right now.
   - **Screen:** window or full screen (F11), size of the panels, colour of the panels, V-Sync, frame limit, show FPS.
   - **Game:** camera speed, zoom speed, autosave (2, 5, 10 minutes or off).
 - `tests/test_menu.gd` plays through it. Screenshots: `--game-menu first|save|load|new|settings|controls|quit`.
