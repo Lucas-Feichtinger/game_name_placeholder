@@ -29,6 +29,16 @@ var _dock_shown := []
 var _room := UiTheme.small("")
 var _list := UiTheme.column(5)
 var _shown := []
+var _led := {}
+var _led_i := -1
+var _led_frame := -1
+var _led_gen := -1
+var _goods := []
+var _goods_key := []
+var _prep_key := []  # island, buildings and unlocks the closed panel last built its cells for
+var _stores := []  # the player's warehouses, rebuilt when the buildings change
+var _stores_gen := -1
+var _berths := {}  # first tile of a warehouse -> its dock tile
 
 
 func setup(g: Node, h: Hud) -> void:
@@ -56,11 +66,25 @@ func setup(g: Node, h: Hud) -> void:
 	col.add_child(head)
 	col.add_child(_dock)
 	col.add_child(_list)
+	for good: String in game.GOODS:  # warm the pictures so the first open does not hitch
+		Art.icon(good, 28)
 	hud.panel.resized.connect(_seat)
 	resized.connect(_seat)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			refresh())
+
+
+## Builds the cells while the panel is closed, so a harbour click only fills in the numbers.
+func _process(_dt: float) -> void:
+	if game == null or game.economy == null or open:
+		return
+	var key := [game.current_island(), game.world.gen, game.economy.reached, game.economy.sandbox]
+	if key != _prep_key or cells.is_empty():
+		_prep_key = key
+		refresh()
+	for b in _warehouses():
+		_berth(b)
 
 
 func toggle() -> void:
@@ -106,7 +130,7 @@ func follow(b: Dictionary) -> void:
 		if not open:
 			_set_open(true)
 			_followed = true
-	elif _followed and not game.moored(game.selected_ship):
+	elif _followed and not _is_moored(game.selected_ship):
 		_set_open(false)
 	tend()
 
@@ -118,7 +142,7 @@ func tend() -> void:
 		ship = null
 	var s: Variant = game.selected_ship
 	var next: Ship = null
-	if game.moored(s):
+	if _is_moored(s):
 		if s != _left:
 			next = s
 			if not open and game.tool == "" and not hud.production.visible:
@@ -127,7 +151,7 @@ func tend() -> void:
 	else:
 		_left = null
 		if not is_instance_valid(s) and open:
-			var there: Array = game.moored_at(_depot.get("island", game.current_island()))
+			var there: Array = _moored_here(_depot.get("island", game.current_island()))
 			if ship in there:
 				next = ship
 			elif there and _depot.get("type") == "warehouse":
@@ -143,7 +167,7 @@ func tend() -> void:
 
 func _take(s: Ship) -> void:
 	ship = s
-	quay = game.harbour_at(s) if s else {}
+	quay = _quay_of(s) if s else {}
 	_kept.clear()
 	if visible:
 		refresh()
@@ -163,7 +187,65 @@ func island() -> int:
 	return quay["island"] if ship else game.current_island()
 
 
+## The player's warehouses, kept until a building changes. Looking through every building for the quay made the click slow.
+func _warehouses() -> Array:
+	if _stores_gen == game.world.gen:
+		return _stores
+	_stores_gen = game.world.gen
+	_stores.clear()
+	_berths.clear()
+	for b in game.world.buildings:
+		if b["type"] == "warehouse":
+			_stores.append(b)
+	return _stores
+
+
+## The dock tile, kept until a building changes. Asking the sea for it on every refresh made the click slow.
+func _berth(b: Dictionary) -> Vector2i:
+	var key: Vector2i = b["tiles"][0]
+	if _berths.has(key):
+		return _berths[key]
+	var tile: Vector2i = game.sea.dock(b)
+	_berths[key] = tile
+	return tile
+
+
+func _quay_of(s: Ship) -> Dictionary:
+	var p: Vector2 = s.plane_pos()
+	for b in _warehouses():
+		var tile := _berth(b)
+		if game.world.is_mine(b["island"]) and tile != Vector2i.MAX and Tile.to_plane(tile).distance_to(p) < 4.0:
+			return b
+	return {}
+
+
+func _is_moored(s: Variant) -> bool:
+	return is_instance_valid(s) and game.ships.has(s) and not s.is_enemy() and s.path.is_empty() and s.wait <= 0.0 and not _quay_of(s).is_empty()
+
+
+func _moored_here(i: int) -> Array:
+	var out := []
+	for s: Ship in game.ships:
+		if _is_moored(s) and _quay_of(s)["island"] == i:
+			out.append(s)
+	return out
+
+
+## The click that opens storage works out the nets once, unless this frame already has them.
+func _ready_nets() -> void:
+	var i := island()
+	var frame := Engine.get_process_frames()
+	if _led_i == i and _led_gen == game.world.gen and not _led.is_empty() and _led_frame == frame:
+		return
+	_led = _nets(i)
+	_led_i = i
+	_led_gen = game.world.gen
+	_led_frame = frame
+
+
 func _set_open(on: bool) -> void:
+	if on:
+		_ready_nets()
 	open = on
 	_followed = false
 	if not on:
@@ -184,6 +266,41 @@ func _seat() -> void:
 	offset_left = offset_right
 	offset_bottom = -foot
 	offset_top = offset_bottom
+
+
+## Net production per good on one island. The storage only needs the net, not the full production ledger.
+func _nets(i: int) -> Dictionary:
+	var e: Economy = game.economy
+	var w: World = game.world
+	var s: Economy.Isle = e.isle(i)
+	var made := {}
+	var used := {}
+	var keys := {}
+	for g in s.stock:
+		if s.stock[g] >= 0.5:
+			keys[g] = true
+	for b in w.buildings:
+		if b["island"] != i:
+			continue
+		if w.is_house(b["type"]):
+			var td: Dictionary = e.tiers[b.get("tier", 1)]
+			for g in td["needs"]:
+				if not td["needs"][g].get("service", false):
+					used[g] = used.get(g, 0.0) + td["needs"][g]["per_min"]
+					keys[g] = true
+		elif w.types[b["type"]].has("produce"):
+			var p: Dictionary = w.types[b["type"]]["produce"]
+			var per_min: float = 60.0 / p["cycle"] * e.speed(b)
+			for g in p["out"]:
+				made[g] = made.get(g, 0.0) + p["out"][g] * per_min
+				keys[g] = true
+			for g in p.get("in", {}):
+				used[g] = used.get(g, 0.0) + p["in"][g] * per_min
+				keys[g] = true
+	var out := {}
+	for g in keys:
+		out[g] = {"net": made.get(g, 0.0) - used.get(g, 0.0)}
+	return out
 
 
 ## The goods an island shows, by group: what it has, makes or uses, and what its people could make by now.
@@ -207,8 +324,23 @@ func refresh() -> void:
 	if ship and not is_instance_valid(ship):  # sunk since
 		ship = null
 	var i := island()
-	var ledger := ProductionScreen.ledger(e, game.world, i)
-	var groups := goods_of(game.world, e, i, game.GOODS, ledger)
+	var frame := Engine.get_process_frames()
+	var ledger: Dictionary
+	if _led_frame == frame and _led_i == i and _led_gen == game.world.gen:
+		ledger = _led
+	else:
+		ledger = _nets(i)
+		_led = ledger
+		_led_i = i
+		_led_gen = game.world.gen
+		_led_frame = frame
+	var keys := ledger.keys()
+	keys.sort()
+	var goods_key := [i, e.reached, e.sandbox, keys]
+	if goods_key != _goods_key:
+		_goods_key = goods_key
+		_goods = goods_of(game.world, e, i, game.GOODS, ledger)
+	var groups: Array = _goods
 	if ship:  # only what can go aboard
 		for g: String in game.GOODS:
 			if e.isle(i).stock.get(g, 0.0) >= 1.0 or ship.cargo.has(g):
@@ -219,18 +351,34 @@ func refresh() -> void:
 		_shown = groups
 		_fill()
 	var cap := e.capacity(i)
-	_room.text = "%s  ·  room for %d of each" % [game.world.islands[i]["name"], cap]
+	var room := "%s  ·  room for %d of each" % [game.world.islands[i]["name"], cap]
+	if _room.text != room:
+		_room.text = room
 	for g in cells:
 		var c: Dictionary = cells[g]
 		var have: float = e.isle(i).stock.get(g, 0.0)
 		var net: float = ledger.get(g, {}).get("net", 0.0)
 		var full := have >= cap
-		c["count"].text = str(int(have))
-		c["count"].add_theme_color_override("font_color", UiTheme.INK if have >= 1.0 else UiTheme.BAD_INK if net < -0.005 else UiTheme.SOFT)
-		c["net"].text = "" if ship else "full" if full else UiTheme.signed(net) if absf(net) >= 0.05 else ""
-		c["net"].add_theme_color_override("font_color", UiTheme.INK if full else UiTheme.GOOD_INK if net > 0.0 else UiTheme.BAD_INK)
-		c["bar"].value = have / maxf(1.0, cap)
-		c["button"].modulate.a = 0.5 if ship and (have < 1.0 or ship.room(g) < 1.0) else 1.0
+		var count_text := str(int(have))
+		if c["count"].text != count_text:
+			c["count"].text = count_text
+		var ink: Color = UiTheme.INK if have >= 1.0 else UiTheme.BAD_INK if net < -0.005 else UiTheme.SOFT
+		if c.get("ink") != ink:
+			c["ink"] = ink
+			c["count"].add_theme_color_override("font_color", ink)
+		var net_text := "" if ship else "full" if full else UiTheme.signed(net) if absf(net) >= 0.05 else ""
+		if c["net"].text != net_text:
+			c["net"].text = net_text
+		var net_ink: Color = UiTheme.INK if full else UiTheme.GOOD_INK if net > 0.0 else UiTheme.BAD_INK
+		if c.get("net_ink") != net_ink:
+			c["net_ink"] = net_ink
+			c["net"].add_theme_color_override("font_color", net_ink)
+		var fill := have / maxf(1.0, cap)
+		if c["bar"].value != fill:
+			c["bar"].value = fill
+		var fade := 0.5 if ship and (have < 1.0 or ship.room(g) < 1.0) else 1.0
+		if c["button"].modulate.a != fade:
+			c["button"].modulate.a = fade
 	_seat.call_deferred()
 
 
@@ -238,7 +386,7 @@ func refresh() -> void:
 
 ## The ship on top: its hold, and what a click moves. With several at the quay they stand side by side to pick from.
 func _lay_dock(i: int) -> void:
-	var there: Array = game.moored_at(i)
+	var there: Array = _moored_here(i)
 	var now := [ship, there, amount, ship.cargo.duplicate() if ship else {}, ship.troops.size() if ship else 0]
 	if now == _dock_shown:
 		return

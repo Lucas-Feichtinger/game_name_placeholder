@@ -30,6 +30,9 @@ func _init() -> void:
 	check(not e.upgrade(house) and house["tier"] == 3, "no bathhouse: house stays tier 3")
 	w.add("bathhouse", w.footprint("bathhouse", Vector2i(4, 2), 0))
 	w.add("gymnasium", w.footprint("gymnasium", Vector2i(2, 4), 0))
+	for i in 120:  # supply fades in; the house is ready only once every need is met
+		e.tick(1.0)
+	s.stock["poros"] = 5.0
 	house["residents"] = e.max_residents(3)
 	e.tick(1.0)
 	check(not e.upgrade(house) and house["tier"] == 3, "no tools: house stays tier 3")
@@ -39,25 +42,40 @@ func _init() -> void:
 	check(house["tier"] == 4, "with bathhouse and tools: house moves to tier 4")
 	check(is_equal_approx(s.stock["tools"], 3.0), "upgrade took 2 tools, left %s" % s.stock["tools"])
 
-	# --- tier 2: statues and the agora are bonuses, not needed to move up ---
+	# --- tier 2 moves up only with clay pots and an agora in reach as well (user, 2026-12-22) ---
+	check(not e.tiers[2]["needs"]["pottery"].get("optional", false) and not e.tiers[2]["needs"]["agora"].get("optional", false), "pottery and the agora are tier-2 needs")
 	var far := w.add("house", one(Vector2i(20, 30)))
 	far["tier"] = 2
 	for g in ["fish", "olives", "bread", "chitons"]:
 		s.stock[g] = 50.0
+	s.stock["poros"] = 5.0
 	for i in 120:  # supply builds up over two minutes (the house eats from the start, so it fades in)
 		e.tick(1.0)
-	far["tier"] = 2  # it may have moved up while supply built; start it again
-	s.stock["poros"] = 5.0
+	far["residents"] = e.max_residents(2, false)
+	e.tick(1.0)
+	check(not e.upgrade(far) and far["tier"] == 2, "bread and chitons alone are not enough any more")
+	s.stock["pottery"] = 50.0
+	for i in 120:
+		e.tick(1.0)
+	far["residents"] = e.max_residents(2, false)
+	e.tick(1.0)
+	check(not e.upgrade(far) and far["tier"] == 2, "clay pots without an agora: still tier 2")
+	var market := w.add("agora", w.footprint("agora", Vector2i(23, 30), 0))
 	far["residents"] = e.max_residents(2, false)
 	e.tick(1.0)
 	e.upgrade(far)
-	check(far["tier"] == 3, "bread + chitons are enough for tier 3")
+	check(far["tier"] == 3, "with clay pots and an agora in reach: tier 3")
+	w.remove_at(market["tiles"][0])
 	var near := w.add("house", one(Vector2i(0, 1)))
 	near["tier"] = 2
 	w.add("agora", w.footprint("agora", Vector2i(1, 1), 0))
 	check(e.need_met(near, "agora") == 1.0 and e.need_met(far, "agora") == 0.0, "agora reaches 6 hexes")
 	check(e.need_met(far, "agora") == 0.0 and e.tiers[3]["needs"]["agora"]["optional"], "tier 3 keeps the agora as a bonus")
-	check(e.max_residents(2) - e.max_residents(2, false) == 2.0, "clay pots and agora add 1 resident each")
+	var extra2 := 0.0
+	for g in e.tiers[2]["needs"]:
+		if e.tiers[2]["needs"][g].get("optional", false):
+			extra2 += e.tiers[2]["needs"][g]["bonus"]
+	check(e.max_residents(2) - e.max_residents(2, false) == extra2 and extra2 >= 2.0, "the optional needs (bakery, potter) add their residents on top")
 	near["residents"] = 8.0
 	var money := e._tick_isle(0, [near] as Array, 1.0)
 	check(near["residents"] > 8.0, "agora lets a tier-2 house grow past 8")
@@ -137,6 +155,48 @@ func _init() -> void:
 		check(g.check("tinmine", by_rock[0], 0) == "", "tin mine check passes next to rock")
 		check(g.check("coppermine", by_rock[0], 0).ends_with("has no copper"), "no copper on Kythos")
 	check(g.check("coppermine", flat[0], 0) == "Must be built next to rock or at the foot of a cliff", "mines need rock")
+
+	# --- a bakery or a potter in reach: an optional +1 resident and +1 gold for each house (user, 2026-12-22) ---
+	var w2 := World.new()
+	w2.load_types()
+	w2.fill(40, 40, World.T.GRASS)
+	var e2 := Economy.new(w2)
+	w2.add("bakery", w2.footprint("bakery", Vector2i(4, 4), 0))
+	var reach: int = w2.types["bakery"]["reach"]
+	var close := w2.add("house", w2.footprint("house", Vector2i(4, 8), 0))
+	var away := w2.add("house", w2.footprint("house", Vector2i(10 + reach, 10 + reach), 0))
+	for h in [close, away]:
+		h["tier"] = 2
+		h["residents"] = 5.0
+	var buff: Dictionary = e2.tiers[2]["needs"]["bakery"]
+	check(buff["optional"] and buff["service"], "the bakery buff is an optional service")
+	check(e2.need_met(close, "bakery") == 1.0 and e2.need_met(away, "bakery") == 0.0, "only houses within %d tiles of the bakery get it" % reach)
+	check(is_equal_approx(e2.house_tax(close) - e2.house_tax(away), buff["tax"]) and buff["tax"] == 1.0, "+1 gold a minute for the house in reach")
+	check(buff["bonus"] == 1.0, "+1 resident")
+	var s2 := e2.isle(0)
+	s2.need[2] = 10  # nobody to work it
+	check(e2.need_met(close, "bakery") == 0.0, "an unstaffed bakery gives nothing")
+	s2.have[2] = 10
+	w2.buildings.filter(func(o: Dictionary) -> bool: return o["type"] == "bakery")[0]["status"] = "Waiting for flour"
+	check(e2.need_met(close, "bakery") == 0.0, "nor one without flour")
+	w2.buildings.filter(func(o: Dictionary) -> bool: return o["type"] == "bakery")[0]["status"] = "Working"
+	check(e2.need_met(close, "bakery") == 1.0, "a working one does")
+
+	# --- the bonuses never stand in for a need: no agora, no moving up, however full the house (review, 2026-12-22) ---
+	w2.add("potter", w2.footprint("potter", Vector2i(8, 4), 0))
+	s2.supply[2] = {}
+	for need in e2.tiers[2]["needs"]:
+		if not e2.tiers[2]["needs"][need].get("service", false):
+			s2.supply[2][need] = 1.0
+	close["residents"] = e2.max_residents(2, false)
+	e2._house_tick(close, 1.0, 1.0)
+	check(close["residents"] >= e2.max_residents(2, false) - 0.01 and not close["ready"], "bakery and potter make up the agora's resident, but the house isn't ready without it")
+	w2.add("agora", w2.footprint("agora", Vector2i(4, 11), 0))
+	e2._house_tick(close, 1.0, 1.0)
+	check(close["ready"], "with the agora it is")
+	for t in [2, 3, 4, 5]:
+		check(e2.tiers[t]["needs"].has("bakery") and e2.tiers[t]["needs"].has("potter"), "tier %d houses like a bakery and a potter nearby" % t)
+	check(not e2.tiers[1]["needs"].has("bakery"), "tier 1 doesn't")
 
 	print("tests: %d failure(s)" % failures)
 	quit(failures)

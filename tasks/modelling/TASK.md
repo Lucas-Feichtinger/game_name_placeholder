@@ -98,6 +98,7 @@ The main session keeps it. States: open, building, to check, sent back, done.
 | harbour, storehouse, temple, fishery, olivehut, house1 (4 looks), stone roads and yards | main session | done | 2026-12-22, wave 1 complete; pictures sent to the user |
 | house2 (4 looks) | main session | done | 2026-12-22, plan approved by the user |
 | house3 (villas of 1 to 4 houses) | main session | done | 2026-12-22, his idea; `tests/test_villas.gd`, `tests/test_villa_game.gd` |
+| Kythera, the Spartans' fort (`grown/spartan_fort.gd`, its island in `World.OUTPOSTS`) | main session | done | 2026-12-22; look only, trade and troops come later; `tests/test_outposts.gd` |
 | the 13 tier 2 workplaces | main session | done | 2026-12-22, wave 2 complete |
 | mill | | open | stage 1 |
 | shipwright | | open | stage 1 |

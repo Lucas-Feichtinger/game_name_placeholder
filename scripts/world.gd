@@ -22,6 +22,12 @@ const ISLANDS := [
 	{"name": "Skyros", "center": Vector2(236.0, 34.0), "radius": 36.0, "region": "west", "fertility": ["marble", "copper", "wool"], "owner": "pirates"},
 	{"name": "Anafi", "center": Vector2(28.0, 26.0), "radius": 30.0, "region": "west", "fertility": ["olives", "murex"]},
 ]
+## Small islands that belong to somebody else and are filled by one great model: nothing can be built on them, nobody
+## settles them, ships sail round. They are not among `islands`. half: from the middle to the shore, high: the flat top.
+## The model is a file in scripts/models/grown/ with its front to the south.
+const OUTPOSTS := [
+	{"name": "Kythera", "about": "Spartan fort", "model": "spartan_fort", "center": Vector2(238.4, 97.6), "half": Vector2(11.9, 9.7), "high": 2.05},
+]
 const REGION_NAMES := {"west": "the Greek islands", "east": "the Jade isles"}
 
 var map_seed := 0
@@ -37,6 +43,7 @@ var water := {}     # river Vector2i -> height of the water there
 var harbours: Array[Vector2] = []   # per island, the head of its main bay
 var summits: Array = []             # the mountains, IslandMaker.Summit each
 var stacks := {}    # Vector2i -> true: single rocks standing in the sea
+var outposts := {}  # Vector2i -> T: the land and shallows of the OUTPOSTS, and rock where quay and pier stand
 var land: Land      # the fine surface made from the fields, once the game draws it
 var island := {}    # land Vector2i -> index into islands
 var islands: Array = []
@@ -70,7 +77,7 @@ func load_types(path := "res://data/buildings.json") -> void:
 		if not r.has_section(id):
 			continue
 		var d: Dictionary = types[id]
-		for k in ["unlock", "cost", "upkeep"]:
+		for k in ["unlock", "cost", "upkeep", "reach"]:  # reach: how far a service (or a workshop that gives one) reaches
 			if r.has_section_key(id, k):
 				d[k] = r.get_value(id, k)
 		if r.has_section_key(id, "workers"):
@@ -132,6 +139,7 @@ func fill(c_: int, r_: int, t: T, region := "west") -> void:
 	fields = {}
 	rivers.clear()
 	water.clear()
+	outposts.clear()
 	harbours.clear()
 	land = null
 	island.clear()
@@ -158,6 +166,22 @@ func generate(seed_: int, c_: int, r_: int) -> void:
 	islands = ISLANDS.duplicate(true)
 	IslandMaker.make(self, seed_)
 	_drop_walk_grids()
+
+
+## The outpost a point lies on or just off, or {}.
+func outpost_at(p: Vector2) -> Dictionary:
+	for o: Dictionary in OUTPOSTS if outposts else []:
+		var q: Vector2 = (p - o["center"]).abs() - o["half"]
+		if maxf(q.x, q.y) < 8.0:
+			return o
+	return {}
+
+
+## Puts the outposts' tiles into the terrain: rock nobody builds on. Again after loading, as saves keep the terrain and an
+## older one knows only the sea there.
+func stand_outposts() -> void:
+	for h: Vector2i in outposts:
+		terrain[h] = outposts[h]
 
 
 ## A field's value at any point, smoothly between the tiles.

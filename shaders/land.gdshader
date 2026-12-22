@@ -155,7 +155,10 @@ void fragment() {
 			c = meadow(clamp(dry * 0.7 + built_a[id].r, 0.0, 0.8));
 		} else {
 			c = built(id, plot.y, p, cell, n2, n3, joints);
-			if (unit > 0.86 && built_crop[id].r > 0.0 && plot.y > 0.56) c = built_crop[id] * (n3 > 0.55 ? 1.06 : 0.92);
+			if (crop_paint > 0.0 && built_crop[id].r > 0.0 && plot.y > 0.56) {  // as speckled as the ears are from there, in the same rows
+				float ear = h2(floor(s * vec2(16.0, 10.3) / max(1.0, coarse * 0.55)) + 41.0) + (fract(p.x / 0.53) < 0.5 ? 0.09 : -0.09);
+				c = mix(c, built_crop[id] * (ear > 0.62 ? vec3(1.24, 1.30, 1.06) : ear < 0.32 ? vec3(0.72) : vec3(1.0)), crop_paint);
+			}
 		}
 		solid = 0.0;
 		n = wn;

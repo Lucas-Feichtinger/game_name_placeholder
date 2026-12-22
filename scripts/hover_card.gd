@@ -514,12 +514,8 @@ func people(tier: int) -> Dictionary:
 		var nd: Dictionary = td["needs"][g]
 		var met := 0.0
 		var service: bool = nd.get("service", false)
-		if service:
-			var spots := w.buildings.filter(func(o: Dictionary) -> bool: return o["type"] == g and o["island"] == i).map(func(o: Dictionary) -> Vector2i: return w.hub(o))
-			var reach: int = w.types[g].get("reach", 0)
-			met = houses.filter(func(h: Dictionary) -> bool:
-				var at_: Vector2i = w.hub(h)
-				return spots.any(func(s_: Vector2i) -> bool: return Tile.distance(at_, s_) <= reach)).size()
+		if service:  # the houses that have it, by the economy's own rule (a workshop counts only while it works)
+			met = houses.filter(func(h: Dictionary) -> bool: return e.need_met(h, g) >= 0.99).size()
 		elif houses:
 			met = e.need_met(houses[0], g) * houses.size()  # goods are shared out evenly
 		met = met / houses.size() if houses else 0.0
@@ -591,6 +587,9 @@ func squad(kind: String, why := "") -> Dictionary:
 
 ## An island: what it has.
 func island(i: int) -> Dictionary:
+	var post: Dictionary = game.world.outpost_at(Vector2(game.rig.position.x, game.rig.position.z))
+	if post:
+		return {"name": post["name"], "says": "A %s. Nobody else can build here." % post["about"]}
 	var isl: Dictionary = game.world.islands[i]
 	var own: String = game.world.owner_text(i)
 	return {"name": isl["name"], "says": own[0].to_upper() + own.substr(1) + ".",

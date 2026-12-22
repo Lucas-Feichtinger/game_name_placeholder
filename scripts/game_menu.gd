@@ -36,6 +36,11 @@ var _body := VBoxContainer.new()
 var _buttons := {}
 var _rate: Label  # how fast the game draws right now, on the graphics page
 var _wait := 0.0
+var _shots := {}  # path -> {stamp, head, tex}: a save's picture, kept until the file changes
+var _save_box: VBoxContainer  # the list still filling in
+var _save_wait: Array = []    # saves not yet shown: the first visible ones come first
+var _save_saving := false
+const SAVE_FIRST := 2
 
 
 func _process(dt: float) -> void:
@@ -43,6 +48,8 @@ func _process(dt: float) -> void:
 	if visible and _wait <= 0.0 and is_instance_valid(_rate):
 		_wait = 0.5
 		_rate.text = "%d FPS now" % int(Engine.get_frames_per_second())
+	if visible and not _save_wait.is_empty():
+		_pump_saves(1)
 
 
 func setup(g: Node) -> void:
@@ -141,6 +148,8 @@ func close() -> void:
 
 func show_page(id: String) -> void:
 	page = id
+	_save_wait.clear()
+	_save_box = null
 	for k: String in _buttons:
 		_buttons[k].set_pressed_no_signal(k == id)
 	for c in _body.get_children():
@@ -238,23 +247,48 @@ func _saves(saving: bool) -> void:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	edge.add_child(rows)
-	for p in paths:
-		rows.add_child(_save_row(p, saving))
+	_save_box = rows
+	_save_saving = saving
+	_save_wait = paths
+	_pump_saves(SAVE_FIRST)
 
 
-func _save_row(path: String, saving: bool) -> Control:
+## Adds the next saves to the list. The first visible ones are read when the page opens; the rest follow.
+func _pump_saves(n: int) -> void:
+	if _save_box == null or not is_instance_valid(_save_box):
+		_save_wait.clear()
+		return
+	while n > 0 and not _save_wait.is_empty():
+		_save_box.add_child(_save_row(_save_wait.pop_front(), _save_saving))
+		n -= 1
+
+
+## The head and picture of a save, kept by path and modified time.
+func _shot(path: String) -> Dictionary:
+	var stamp := FileAccess.get_modified_time(path)
+	var had: Dictionary = _shots.get(path, {})
+	if int(had.get("stamp", -1)) == stamp:
+		return had
 	var d := SaveGame.head(path)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.WELL, UiTheme.ROUND_IN, 7))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	frame.add_child(row)
 	var pic: Texture2D = null
 	if d.get("picture", ""):
 		var img := Image.new()
 		if img.load_jpg_from_buffer(Marshalls.base64_to_raw(d["picture"])) == OK:
 			pic = ImageTexture.create_from_image(img)
-	row.add_child(_framed(pic, Vector2(128, 72)))
+	had = {"stamp": stamp, "head": d, "tex": pic}
+	_shots[path] = had
+	return had
+
+
+func _save_row(path: String, saving: bool) -> Control:
+	var shot := _shot(path)
+	var d: Dictionary = shot["head"]
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.WELL, UiTheme.ROUND_IN, 7))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	frame.add_child(row)
+	row.add_child(_framed(shot["tex"], Vector2(128, 72)))
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 3)
@@ -297,6 +331,7 @@ func _save_row(path: String, saving: bool) -> Control:
 	_explain(bin, "Delete this save")
 	_twice(bin, func() -> void:
 		DirAccess.remove_absolute(path)
+		_shots.erase(path)
 		_note = "Deleted."
 		show_page(page), ALWAYS)
 	row.add_child(bin)
@@ -501,11 +536,13 @@ func _quit() -> void:
 
 func _save_to(path: String) -> void:
 	var err: String = game.save_game(path)
+	_shots.erase(path)
 	_note = err if err else "Saved."
 	show_page("save")
 
 
 func _load_from(path: String) -> void:
+	SaveGame.wait_write()
 	close()
 	game.load_game(path)
 

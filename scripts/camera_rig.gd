@@ -11,7 +11,9 @@ const MAX_DIST := 620.0
 const PAN_SPEED := 1.1  # screen heights per second
 const PITCH := 40.0     # degrees below the horizon
 const TARGET_ROWS := 340.0
-const SHARPEN_FROM := 42.0  # up to this distance the pixels keep their size
+## Further out the pixels get finer only when a thing would have too few of them: at least about 7 to a unit of the world,
+## never more than about 20 (user, 2026-12-22, at zoom 64: "there is this zoom, where everything looks too clean").
+const SHARPEN_FROM := 34.0
 ## With `rows` < 0 (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed"): nearer than this a picture
 ## pixel keeps its size in the world, so zooming in makes it bigger on the screen and a model always looks the same.
 const GROW_FROM := 32.0
@@ -46,6 +48,9 @@ const ZOOM_STEP := 1.15
 const UI_GROWTH := 0.33  # how much of a bigger window the HUD grows with
 const HUD_ROOM := Vector2(1200, 684)  # what the HUD needs to fit: it never gets so big that the window has less
 const ZOOM_EASE := 11.0  # how quickly a zoom settles (per second)
+
+static var away := 0.0  # how far the lens is from the focus; kept current as the view moves
+var _sea_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -115,7 +120,13 @@ func pixel_at(d: float) -> int:
 		return clampi(roundi(most * GROW_FROM / d), most, most * GROW_MOST)
 	var least := mini(most, [most, ceili(most / 2.0), 1][far_detail])
 	least = clampi(ceili(_window.y / MOST_ROWS), least, most)
-	return clampi(int(most * SHARPEN_FROM / d), least, most)
+	return clampi(ceili(_window.y / (TARGET_ROWS if rows < 0 else rows) * SHARPEN_FROM / d), least, most)
+
+
+## How much bigger the picture pixels are than at the starting zoom. Grow raises this when zooming in.
+func pixel_grow() -> float:
+	var most := maxi(1, int(_window.y / TARGET_ROWS))
+	return float(pixel) / float(most)
 
 
 ## Picture size: the window in picture pixels, plus one spare on each side for the sub-pixel shift.
@@ -200,6 +211,23 @@ func _apply() -> void:
 	_rect.position = Vector2(-1.0 - fx, -1.0 + fy) * _px_logical
 	_outline.set_shader_parameter("px_world", ws)
 	Models.Trees.material().set_shader_parameter("px_world", ws)
+	_tell_sea()
+	away = lens_distance()
+	TerrainChunk.seen_from(away, get_tree())
+
+
+## The sea dithers on a world grid. Once Grow has made those cells large on the screen they read as fragments, so the
+## camera tells the water how far the pixels have grown.
+func _tell_sea() -> void:
+	if _sea_mat == null and get_parent():
+		for c in get_parent().get_children():
+			if c is MeshInstance3D:
+				var m := (c as MeshInstance3D).material_override
+				if m is ShaderMaterial and (m as ShaderMaterial).shader and (m as ShaderMaterial).shader.resource_path.ends_with("sea.gdshader"):
+					_sea_mat = m
+					break
+	if _sea_mat:
+		_sea_mat.set_shader_parameter("pixel_grow", pixel_grow())
 
 
 ## Zoom keeping the ground point under the mouse roughly in place.

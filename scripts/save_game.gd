@@ -9,51 +9,93 @@ const DIR := "user://saves"       # the saves made in the game menu
 const VERSION := 6  # 6: packed terrain (5: new islands, 4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
 const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders", "villa"]
 
+static var _job := -1  # autosave JSON+write still running, or -1
+static var _job_err := ""
+
 
 ## Returns "" on success, otherwise what went wrong. `about` goes into the head: title, people, gold, tier, played
 ## (seconds), picture (a small JPG, base64).
 static func write(world: World, economy: Economy, ships: Array, path := PATH, army: Army = null, about := {}) -> String:
+	wait_write()
 	var data := pack(world, economy, ships, army)
 	data["played"] = about.get("played", 0.0)
 	var head := about.duplicate()
 	head["version"] = VERSION
 	head["time"] = int(Time.get_unix_time_from_system())
+	return _spill(path, head, data)
+
+
+## Packs now; JSON and the file go to a worker. Callers that read the file wait with wait_write().
+static func write_soon(world: World, economy: Economy, ships: Array, path := PATH, army: Army = null, about := {}) -> void:
+	wait_write()
+	var data := pack(world, economy, ships, army)
+	data["played"] = about.get("played", 0.0)
+	var head := about.duplicate()
+	head["version"] = VERSION
+	head["time"] = int(Time.get_unix_time_from_system())
+	_job_err = ""
+	_job = WorkerThreadPool.add_task(_spill.bind(path, head, data))
+
+
+## True when no autosave write is in flight, or the worker has finished.
+static func write_ready() -> bool:
+	return _job < 0 or WorkerThreadPool.is_task_completed(_job)
+
+
+## Waits for an autosave write still in flight. Returns "" on success, otherwise what went wrong.
+static func wait_write() -> String:
+	if _job >= 0:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+	return _job_err
+
+
+static func _spill(path: String, head: Dictionary, data: Dictionary) -> String:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		return "Could not save: " + error_string(FileAccess.get_open_error())
+		_job_err = "Could not save: " + error_string(FileAccess.get_open_error())
+		return _job_err
 	f.store_string(JSON.stringify(head) + "\n" + JSON.stringify(data))
-	return "" if f.get_error() == OK else "Could not save: " + error_string(f.get_error())
+	_job_err = "" if f.get_error() == OK else "Could not save: " + error_string(f.get_error())
+	return _job_err
 
 
 ## The whole game as plain data.
 static func pack(world: World, economy: Economy, ships: Array, army: Army = null) -> Dictionary:
 	var terrain := PackedByteArray()
-	terrain.resize(world.terrain.size())
-	var ti := 0
-	for h in world.terrain:
-		terrain[ti] = int(world.terrain[h])
-		ti += 1
+	var kinds: Array = world.terrain.values()  # same order as `for h in world.terrain`, without a lookup per tile
+	terrain.resize(kinds.size())
+	for ti in kinds.size():
+		terrain[ti] = int(kinds[ti])
+	var farm_at := {}  # first tile of a building -> its index, so a field finds its farm without a full scan
+	for i in world.buildings.size():
+		var tiles: Array = world.buildings[i]["tiles"]
+		if not tiles.is_empty():
+			farm_at[tiles[0]] = i
 	var buildings := []
 	for b in world.buildings:
 		var row := {"type": b["type"], "tiles": b["tiles"].map(func(h): return [h.x, h.y])}
 		for k in BUILDING_FIELDS:
 			if b.has(k):
-				row[k] = b[k]
+				var v = b[k]
+				row[k] = v.duplicate(true) if v is Dictionary or v is Array else v
 		if b.has("owner"):  # a field: the index of its farm
-			row["owner"] = world.buildings.map(func(o): return is_same(o, b["owner"])).find(true)
+			var farm: Dictionary = b["owner"]
+			var spot: Array = farm.get("tiles", [])
+			row["owner"] = int(farm_at.get(spot[0], -1)) if not spot.is_empty() else -1
 		buildings.append(row)
 	var isles := {}
 	var supply := {}  # how well each tier's needs are met: a slow average, which would start at 0 again
 	for i in economy.isles:
-		isles[str(i)] = economy.isles[i].stock
-		supply[str(i)] = economy.isles[i].supply
+		isles[str(i)] = economy.isles[i].stock.duplicate()
+		supply[str(i)] = economy.isles[i].supply.duplicate(true)
 	var ship_rows := []
 	var own := ships.filter(func(s): return not s.is_enemy())
 	for s: Ship in own:
 		var h := Tile.from_plane(Vector2(s.position.x, s.position.z))
 		ship_rows.append({"hex": [h.x, h.y], "stops": s.stops.map(func(b): return world.buildings.find(b) if not b.is_empty() else -1),
-			"transfers": s.transfers, "cargo": s.cargo, "leg": s.leg, "kind": s.kind, "hp": s.hp, "escort": own.find(s.escort),
+			"transfers": s.transfers.duplicate(true), "cargo": s.cargo.duplicate(), "leg": s.leg, "kind": s.kind, "hp": s.hp, "escort": own.find(s.escort),
 			"pos": [s.position.x, s.position.z], "goto": [s.goto.x, s.goto.y] if s.goto != Vector2.INF else null, "name": s.title})
 	var squad_rows := []
 	if army:
@@ -66,11 +108,12 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 		"version": VERSION, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
 		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
-		"gods_awake": economy.gods_awake, "favour": economy.favour}
+		"gods_awake": economy.gods_awake, "favour": economy.favour.duplicate()}
 
 
 ## Every save there is, as paths, the newest first.
 static func all() -> Array[String]:
+	wait_write()
 	var found: Array[String] = []
 	for p: String in [PATH, AUTOSAVE_PATH]:
 		if FileAccess.file_exists(p):
@@ -102,6 +145,7 @@ static func fresh_path() -> String:
 
 ## The head of a save: what is in it, without reading it all. "ok": whether this version can load it.
 static func head(path: String) -> Dictionary:
+	wait_write()
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "time": 0}
@@ -120,6 +164,7 @@ static func head(path: String) -> Dictionary:
 
 ## The saved data, or {} if there is no usable save.
 static func read(path := PATH) -> Dictionary:
+	wait_write()
 	if not FileAccess.file_exists(path):
 		return {}
 	var text := FileAccess.get_file_as_string(path)
@@ -143,6 +188,7 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 	if world.fields.is_empty() or world.map_seed != int(d["seed"]) or world.cols != int(d["cols"]) or world.rows != int(d["rows"]):
 		world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))  # the same map otherwise: only what was built on it changes
 	_restore_terrain(d["terrain"], world)
+	world.stand_outposts()
 	var owners: Array = d.get("owners", [])
 	for k in mini(owners.size(), world.islands.size()):
 		world.islands[k]["owner"] = owners[k]

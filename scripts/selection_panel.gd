@@ -321,6 +321,8 @@ func _workshop(b: Dictionary, d: Dictionary) -> void:
 		var field: String = d["area"]["module"]
 		_deed(game.thumbs.get(field), hud.name_of(field), hud.card.price(game.world.types[field].get("cost", {}), b["island"]),
 			func() -> void: game.set_tool(field), func() -> Dictionary: return hud.card.building(field))
+	if d.has("reach"):  # a workshop that also does the houses around it good (bakery, potter)
+		_service(b, d)
 
 
 ## How a workshop stands: [a word or two, what to do about it, state].
@@ -365,6 +367,16 @@ func _house(b: Dictionary) -> void:
 		if list.is_empty():
 			continue
 		_add(UiTheme.section("Nice to have" if extra else "Needs"))
+		if extra:  # bonuses: one row of pictures, lit while met, faded while not (each with its card)
+			var chips := UiTheme.row(8)
+			_add(chips)
+			for g: String in list:
+				var service: bool = td["needs"][g].get("service", false)
+				var pic := UiTheme.picture(game.thumbs.get(g) if service else Art.icon(g, 22), Vector2(26, 26))
+				chips.add_child(pic)
+				hud.card.on(pic, func() -> Dictionary: return hud.card.building(g) if service else hud.card.good(g))
+				_live.append(func() -> void: pic.modulate.a = 0.3 + 0.7 * clampf(e.need_met(b, g), 0.0, 1.0))  # goods can be partly met
+			continue
 		var pairs := GridContainer.new()
 		pairs.columns = 2
 		pairs.add_theme_constant_override("h_separation", 16)
@@ -503,10 +515,16 @@ func _service(b: Dictionary, d: Dictionary) -> void:
 	_live.append(func() -> void:
 		var h := w.hub(b)
 		l.text = str(w.buildings.filter(func(o: Dictionary) -> bool: return w.is_house(o["type"]) and o["island"] == b["island"] and Tile.distance(w.hub(o), h) <= int(d["reach"])).size()))
+	var by_gift := {}  # what it gives -> the tiers it gives that to: one line for tiers that get the same
 	for t: int in game.economy.tiers:
 		var n: Dictionary = game.economy.tiers[t]["needs"].get(b["type"], {})
 		if n.get("service", false) and (t > 10) == (w.region(b["island"]) == "east"):
-			_line("Gives", [["person%d" % t, HoverCard.gives(n), ""]])
+			by_gift.get_or_add(HoverCard.gives(n), []).append(t)
+	for gift: String in by_gift:
+		var ts: Array = by_gift[gift]
+		var roman := ["", "I", "II", "III", "IV", "V"]
+		var who: String = "" if ts.size() == 1 else "tiers %s–%s" % [roman[ts.front() % 10], roman[ts.back() % 10]]
+		_line("Gives", [["person%d" % ts.front(), gift, who]])
 
 
 func _tower(b: Dictionary, d: Dictionary) -> void:

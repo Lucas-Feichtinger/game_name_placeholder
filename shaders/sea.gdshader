@@ -10,6 +10,7 @@ render_mode unshaded, cull_disabled;
 
 uniform sampler2D shore_map : filter_linear, repeat_disable;
 uniform sampler2D bank_map : filter_linear, repeat_disable;
+uniform float pixel_grow = 1.0;  // how much bigger than the starting pixels; Grow raises this when zooming in
 uniform vec3 foam : source_color = vec3(0.95, 0.97, 0.93);
 uniform vec3 sand : source_color = vec3(0.62, 0.86, 0.78);     // water over pale sand
 uniform vec3 bright : source_color = vec3(0.40, 0.80, 0.78);
@@ -25,11 +26,19 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+// For the corners noise() mixes between: whole numbers only, exact on every graphics card. With hash() some cards rounded
+// one corner differently in neighbouring squares, and the shallows were cut off along straight lines.
+float corner(ivec2 c) {
+	uint n = uint(c.x + 70000) * 374761393u + uint(c.y + 70000) * 668265263u;
+	n = (n ^ (n >> 13u)) * 1274126177u;
+	return float((n ^ (n >> 16u)) & 65535u) / 65535.0;
+}
+
 float noise(vec2 p) {
-	vec2 i = floor(p);
+	ivec2 i = ivec2(floor(p));
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	return mix(mix(corner(i), corner(i + ivec2(1, 0)), f.x), mix(corner(i + ivec2(0, 1)), corner(i + ivec2(1, 1)), f.x), f.y);
 }
 
 float bayer4(vec2 p) {
@@ -46,6 +55,7 @@ void vertex() {
 void fragment() {
 	float t = TIME;
 	float pxw = fwidth(wp.x) + fwidth(wp.z);  // world units per picture pixel: far out the fine lines would turn to noise
+	float fine_keep = 1.0 - smoothstep(1.15, 2.2, pixel_grow);  // zoomed in, Grow makes each dither cell a block
 	vec2 px = floor(wp.xz * 8.0);          // the water's own pixel grid
 	vec2 q = (px + 0.5) / 8.0;             // world position snapped to it
 	vec2 size_ = vec2(textureSize(shore_map, 0));
@@ -60,7 +70,7 @@ void fragment() {
 	// depth: shallow shelves stay light far out, open water darkens more quickly
 	float far = clamp(out_ / 13.5, 0.0, 1.0);
 	float depth = mix(smoothstep(0.0, 0.85, far), min(far * 1.3, 0.42), shelf);
-	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.07 * smoothstep(0.42, 0.22, pxw);  // far out the dither would only make specks
+	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.07 * smoothstep(0.42, 0.22, pxw) * fine_keep;  // far out, or close with grown pixels, the dither would only make specks
 	depth += (noise(q * 0.05 + vec2(t * 0.01, 0.0)) - 0.5) * 0.22 * smoothstep(0.45, 0.8, depth);  // slow patches out at sea
 	vec3 c = deeper;
 	if (depth < 0.86) c = deep;
@@ -76,7 +86,7 @@ void fragment() {
 		if (ripple > 0.82) c *= 1.06;
 		float n1 = noise(q * 1.7 + vec2(t * 0.35, t * 0.2));
 		float n2 = noise(q * 1.7 * 1.31 + vec2(-t * 0.25, t * 0.31) + 7.0);
-		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.35 * smoothstep(0.26, 0.12, pxw));
+		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.35 * smoothstep(0.26, 0.12, pxw) * fine_keep);
 	}
 
 	// the surface: low wave crests lying across the picture, each rising, drifting a little and fading again
@@ -105,7 +115,7 @@ void fragment() {
 		}
 	}
 	// sun glints
-	if (depth > 0.15 && pxw < 0.3 && hash(px + floor(t * 2.5) * 17.0) > 0.9985) c = foam;
+	if (depth > 0.15 && pxw < 0.3 && fine_keep > 0.45 && hash(px + floor(t * 2.5) * 17.0) > 0.9985) c = foam;
 
 	// shore: wet sheen, waves rolling in and breaking, and the foam line against the land
 	float edge = 0.03 + wobble * 0.025;

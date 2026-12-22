@@ -214,11 +214,66 @@ static func make(w: World, seed_: int) -> void:
 	_fill_ponds(w, f)
 	_tidy(w, f["high1"])
 	_tidy(w, f["high2"])
+	for o: Dictionary in World.OUTPOSTS:
+		_outpost(w, o, seed_, f, who)
 	w.fields = f
 	_tiles(w, seed_, who)
 	w.rivers.clear()
 	for i in w.islands.size():
 		_rivers(w, i, seed_)
+	for o: Dictionary in World.OUTPOSTS:
+		_give_away(w, o)
+
+
+## Raises an outpost's rock out of the sea: a rounded rectangle with a ragged shore, cliffs all round, flat on top.
+static func _outpost(w: World, o: Dictionary, seed_: int, f: Dictionary, who: PackedInt32Array) -> void:
+	var mid: Vector2 = o["center"]
+	var half: Vector2 = o["half"]
+	if mid.x + half.x > w.cols * Tile.SIZE or mid.y + half.y > w.rows * Tile.SIZE:
+		return  # a small test map
+	var ragged := _noise(seed_ + 21, 5.0, 2)
+	var lo := Tile.from_plane(mid - half - Vector2(MARGIN, MARGIN))
+	var hi := Tile.from_plane(mid + half + Vector2(MARGIN, MARGIN))
+	for y in range(maxi(lo.y, 0), mini(hi.y + 1, w.rows)):
+		for x in range(maxi(lo.x, 0), mini(hi.x + 1, w.cols)):
+			var p := Tile.to_plane(Vector2i(x, y))
+			var q := ((p - mid) / half).abs()
+			var c := (1.0 - pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0)) * minf(half.x, half.y) + ragged.get_noise_2dv(p) * 1.1
+			var k := y * w.cols + x
+			if c <= f["coast"][k]:
+				continue
+			f["coast"][k] = c
+			f["ground"][k] = 0.0
+			f["high1"][k] = -40.0
+			f["high2"][k] = -40.0
+			f["wood"][k] = -1.0
+			f["wet"][k] = 0.0
+			f["bluff"][k] = o["high"] - 0.35 if c > -3.0 else 0.0
+			who[k] = -1
+
+
+## What the outpost stands on belongs to no island and is closed to everybody; so is the water under its quay and pier.
+static func _give_away(w: World, o: Dictionary) -> void:
+	var mid: Vector2 = o["center"]
+	var lo := Tile.from_plane(mid - o["half"] - Vector2(MARGIN, MARGIN))
+	var hi := Tile.from_plane(mid + o["half"] + Vector2(MARGIN, MARGIN))
+	var over: Array = load("res://scripts/models/grown/%s.gd" % o["model"]).BUILT
+	for y in range(maxi(lo.y, 0), mini(hi.y + 1, w.rows)):
+		for x in range(maxi(lo.x, 0), mini(hi.x + 1, w.cols)):
+			var h := Vector2i(x, y)
+			if w.island.get(h, -1) >= 0:
+				continue
+			var p := Tile.to_plane(h) - mid
+			var built := over.any(func(r: Rect2) -> bool: return r.grow(0.5).has_point(p))
+			if w.island.has(h) or built:
+				w.island.erase(h)
+				w.level.erase(h)
+				w.shelf.erase(h)
+				w.stacks.erase(h)
+				w.outposts[h] = World.T.ROCK
+			elif w.terrain[h] == World.T.SHALLOW:
+				w.outposts[h] = World.T.SHALLOW
+	w.stand_outposts()
 
 
 ## Works out the fields round one island.

@@ -111,6 +111,10 @@ func _run() -> void:
 	g.selected = harbour
 	g._selection_changed()
 	check(store.visible and store.ship == ship, "a click on the harbour loads the first ship there")
+	var kept: Button = store.cells["wood"]["button"]
+	stock["wood"] = stock.get("wood", 0.0) + 1.0
+	store.refresh()
+	check(store.cells.get("wood", {}).get("button") == kept, "the harbour's storage keeps its rows when only the numbers change")
 	button(store, other.title).pressed.emit()
 	check(store.ship == other and g.selected == harbour, "and the others by their names")
 	hud.update_stats()

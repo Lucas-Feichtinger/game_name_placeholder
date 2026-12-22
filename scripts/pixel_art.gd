@@ -6,7 +6,7 @@ class_name PixelArt
 ## Every value is a brightness factor around 1 (stored x0.8 so highlights up to 1.25 fit in a byte).
 ## A vertex carries its texture id in the colour alpha (see code()).
 
-enum Surf { PLAIN, PLASTER, STONE, TILES, PLANKS, BOARDS, LEAVES, THATCH, GRASS, SAND, ROCK, CLIFF, COBBLE, DIRT, FIELD, MARBLE, FLAGS, SOIL }
+enum Surf { PLAIN, PLASTER, STONE, TILES, PLANKS, BOARDS, LEAVES, THATCH, GRASS, SAND, ROCK, CLIFF, COBBLE, DIRT, FIELD, MARBLE, FLAGS, SOIL, BRICK }
 enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES, CLUMP, BROOM, REED, THYME, OLEANDER, SCRUB }
 
 const SIZE := 64
@@ -122,6 +122,7 @@ static func _surface(id: int) -> Image:
 		Surf.MARBLE: _marble(img)
 		Surf.FLAGS: _flags(img)
 		Surf.SOIL: _soil(img)
+		Surf.BRICK: _brick(img)
 		_:
 			img.fill(_grey(0.8))
 	img.generate_mipmaps()
@@ -172,6 +173,26 @@ static func _masonry(img: Image) -> void:
 					elif yy == course - 1:
 						v -= 0.07
 					_put(img, px, py, Color(v + warm, v, v - warm))
+
+
+## Courses of sun-dried brick, 7 x 3 texels with thin mud joints only a little darker, some bricks burnt redder or bleached.
+static func _brick(img: Image) -> void:
+	for y in SIZE:
+		var row := y / 4
+		for x in SIZE:
+			var xx := posmod(x + (4 if row % 2 else 0), SIZE)
+			var t := _h(xx / 8, row, 120)
+			var v := 0.93 + t * 0.12 + (_h(x, y, 121) - 0.5) * 0.04
+			var c := Color(v, v, v)
+			if _h(xx / 8, row, 122) < 0.16:
+				c = Color(v * 0.92, v * 0.80, v * 0.76)
+			elif t > 0.88:
+				c = Color(v * 1.05, v * 1.06, v * 1.04)
+			if y % 4 == 0 or xx % 8 == 0:
+				c = Color(0.80, 0.79, 0.78)
+			elif y % 4 == 3:
+				c = c * 1.05
+			_put(img, x, y, c)
 
 
 ## Clay roof tiles: courses of 3 texels running along the roof, each with a shadow under the course above,

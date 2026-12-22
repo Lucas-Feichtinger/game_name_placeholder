@@ -14,6 +14,7 @@ const MUD := [Color("7a6248"), Color("9a7c58"), Color("b8946c"), Color("d0ae84")
 const STONE := [Color("6a6670"), Color("8b857f"), Color("aaa08c"), Color("bdb094"), Color("cfc3a4")]
 const MARBLE := [Color("9a9488"), Color("c4beb2"), Color("ddd8cc"), Color("eeeae0"), Color("f7f4ec")]
 const TILE := [Color("6a3024"), Color("8c4030"), Color("a84e36"), Color("c06040"), Color("d47850")]
+const ROOF := [Color("4a2320"), Color("672f29"), Color("823c32"), Color("9a4b3c"), Color("b05c49")]  # old tiles burnt dark: the Spartans' fort
 const THATCH := [Color("6a5430"), Color("8a7040"), Color("a8884c"), Color("c4a45c"), Color("d8bc74")]
 const WOOD := [Color("41302f"), Color("5f4433"), Color("82603f"), Color("a47f52"), Color("c49f6a")]
 const BARK := [Color("3a2f33"), Color("54423a"), Color("6e5745"), Color("887055"), Color("a08768")]
@@ -401,7 +402,7 @@ static func shade(ramp: Array, m: Mass, y: float, up: float, salt: int, jitter :
 ## its leaves (user, 2026-12-22: "its not a pixel style i want"). Plain only for metal, embers and openings.
 static func surface_of(col: Color) -> int:
 	for e: Array in [[WOOD, S.PLANKS], [BARK, S.BOARDS], [CLOTH, S.PLASTER], [SACK, S.PLASTER], [RED, S.PLASTER], [GRAIN, S.THATCH],
-			[THATCH, S.THATCH], [REED, S.THATCH], [STONE, S.ROCK], [EARTH, S.DIRT], [TILE, S.TILES], [PLASTER, S.PLASTER], [MUD, S.PLASTER], [CLAY, S.PLASTER], [NET, S.THATCH]]:
+			[THATCH, S.THATCH], [REED, S.THATCH], [STONE, S.ROCK], [EARTH, S.DIRT], [TILE, S.TILES], [ROOF, S.TILES], [PLASTER, S.PLASTER], [MUD, S.PLASTER], [CLAY, S.PLASTER], [NET, S.THATCH]]:
 		if Color(col, 1.0) in e[0]:
 			return e[1]
 	return S.PLAIN

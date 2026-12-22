@@ -277,6 +277,8 @@ func _stride(p: float, s := 0.55) -> void:
 func _process(dt: float) -> void:
 	if not visible:
 		return
+	if CameraRig.away > 200.0:  # meshes already hidden past this
+		return
 	_t += dt
 	var t := _t
 	_body.rotation = Vector3.ZERO

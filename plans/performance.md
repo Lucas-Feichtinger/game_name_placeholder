@@ -284,9 +284,9 @@ Archipelago Step 1 (sea routes and save packing) fits between P2 and P3.
 
 ### F4. The graphics card (P4)
 
-- **Depth pre-pass off:** one line in project.godot, `rendering/driver/depth_prepass/enable=false`. It saves 2.7–2.9 ms [M] and looks the same on a crop.
+- **UNDONE 2026-12-22, do not repeat: it breaks the outline pass (DESIGN.md, Graphics).** **Depth pre-pass off:** one line in project.godot, `rendering/driver/depth_prepass/enable=false`. It saves 2.7–2.9 ms [M] and looks the same on a crop.
   - P6 checks crops at zoom 20, 40 and 60 against pictures taken before, comparing outlines, roof ridges and shadow edges.
-- **Tree near band:** `TerrainChunk.TREE_MID` goes from 130 to 90. It saves 0.7–1.1 ms at zoom 60 [M].
+- **Tree near band:** `TerrainChunk.TREE_MID` goes from 130 to 90. It saves 0.7–1.1 ms at zoom 60 [M]. Landed as 120 on 2026-12-22: 90 switched the near trees to the middle mesh at zoom 20 and at the starting zoom 40.
 - **Figures far away:** the camera says where it is (a static on `CameraRig`). `Worker._process` returns at once when the figures are hidden anyway: their meshes end at 200 units, which is past zoom ~145. It saves 1.8–2.5 ms of script time [M: freezing them]; at 565 figures, ~5 ms [E].
 - **Zoomed-out picture:** the user decides (6).
   - If "Finer" becomes the default, only `ROWS["far_detail"]["first"]` changes.
@@ -430,7 +430,7 @@ Sea routes, the sea graph and the save's terrain packing. It removes the 150 ms 
 ### P4: graphics (builder, medium; after P3 and after the other session's camera work)
 
 - **Owns:**
-  - project.godot: depth pre-pass off
+  - (undone) project.godot: depth pre-pass off
   - terrain_chunk.gd: `TREE_MID` 90
   - worker.gd: skip when far
   - camera_rig.gd: a static for the distance; and if the user picks Auto, the step choice

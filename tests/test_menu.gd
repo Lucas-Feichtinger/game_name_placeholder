@@ -120,6 +120,7 @@ func _run() -> void:
 	g.played = 4000.0
 	check(g.unsaved() == INF and g.at_stake(), "a town nobody saved is worth asking about")
 	m.show_page("save")
+	check(m._body.get_child_count() > 0, "the save page opens")
 	buttons(m, "Save as a new one")[0].pressed.emit()
 	var mine := saves().filter(func(p: String) -> bool: return p not in before)
 	check(mine.size() == 1, "one more save: %s" % [mine])
@@ -204,6 +205,19 @@ func _run() -> void:
 		var w32 := 32.0 * rig.pixel_at(32.0)
 		for d in [9.0, 12.0, 16.0, 20.0, 25.0]:
 			check(absf(d * rig.pixel_at(d) - w32) <= w32 * 0.2, "%s at %d: pixels %d, as big in the world as at 32" % [win, d, rig.pixel_at(d)])
+	var sea_mat: ShaderMaterial
+	for c in g.get_children():
+		if c is MeshInstance3D and c.material_override is ShaderMaterial:
+			var sea_m: ShaderMaterial = c.material_override
+			if sea_m.shader and sea_m.shader.resource_path.ends_with("sea.gdshader"):
+				sea_mat = sea_m
+	rig.rows = -1
+	rig._window = Vector2(1920, 1080)
+	rig.set_view(Vector2(rig.position.x, rig.position.z), 40.0)
+	check(sea_mat != null and is_equal_approx(float(sea_mat.get_shader_parameter("pixel_grow")), rig.pixel_grow()), "the sea knows the starting pixel size")
+	rig.set_view(Vector2(rig.position.x, rig.position.z), 9.0)
+	check(sea_mat != null and rig.pixel_grow() > 2.5 and is_equal_approx(float(sea_mat.get_shader_parameter("pixel_grow")), rig.pixel_grow()), "fully zoomed in, the sea is told the pixels have grown")
+	rig.set_view(Vector2(rig.position.x, rig.position.z), 40.0)
 	rig.rows = 340.0
 	for win: Array in [[Vector2(1280, 720), 2, 1], [Vector2(1920, 1080), 3, 1], [Vector2(2560, 1440), 4, 1], [Vector2(3840, 2160), 6, 2]]:
 		rig._window = win[0]

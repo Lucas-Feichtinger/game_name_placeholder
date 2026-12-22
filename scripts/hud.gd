@@ -375,6 +375,10 @@ func update_stats() -> void:
 	island_title.text = isl["name"]
 	tier_badge.get_node("Numeral").text = UiTheme.ROMAN[clampi(e.reached % 10, 0, 6)]
 	fertility.text = ", ".join(PackedStringArray(isl["fertility"])).capitalize() if game.world.is_mine(i) else game.world.owner_text(i).capitalize()
+	var post: Dictionary = game.world.outpost_at(Vector2(game.rig.position.x, game.rig.position.z))
+	if post:
+		island_title.text = post["name"]
+		fertility.text = post["about"]
 	gold_label.text = UiTheme.thousands(e.gold)
 	income.text = ("+" if e.income >= 0.0 else "") + UiTheme.thousands(e.income) + " / min"
 	income.add_theme_color_override("font_color", UiTheme.GOOD_INK if e.income >= 0.0 else UiTheme.BAD_INK)

@@ -35,9 +35,31 @@ static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
 				continue
 			me._rocks(h)
 			me._plants(h)
+	for o: Dictionary in World.OUTPOSTS:
+		me._round_outpost(o, tiles)
 	for river in w.rivers:
 		me._spring(river["line"], tiles)
 	return me.found
+
+
+## Rocks at the foot of an outpost's cliffs and scrub on their rim; nothing before its quay.
+func _round_outpost(o: Dictionary, tiles: Array[Vector2i]) -> void:
+	var over: Array = load("res://scripts/models/grown/%s.gd" % o["model"]).BUILT
+	for h in tiles:
+		if not world.outposts.has(h):
+			continue
+		r.seed = hash(h) + 5
+		for k in 3:
+			var p := near(Tile.to_plane(h))
+			if over.any(func(b: Rect2) -> bool: return b.grow(1.1).has_point(p - o["center"])):
+				continue
+			var c := world.field_at("coast", p)
+			if c > -0.8 and c < 0.35 and r.randf() < 0.7:
+				rock("block", p, r.randf_range(0.7, 1.7), 0.2, h, INF, 0.8)
+			elif c > 0.9 and c < 1.9 and r.randf() < 0.3:
+				rock("slab" if r.randf() < 0.5 else "chips", p, r.randf_range(0.5, 0.9), 0.1, h)
+			elif c > 0.8 and c < 2.0 and r.randf() < 0.6:
+				plant(["tuft", "thyme", "broom", "scrub"][r.randi() % 4], p, r.randf_range(0.7, 1.0), h)
 
 
 ## Where a river wells up: out from between boulders.

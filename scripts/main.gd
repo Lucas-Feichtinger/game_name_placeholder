@@ -61,6 +61,8 @@ var selected_ship: Ship = null
 var clock := 0.0
 var speed := 1.0  # game speed: 0 = paused
 var autosave_clock := 0.0
+var _autosave_about := {}  # head taken on the picture frame, packed on the next
+var _autosave_phase := 0   # 1: picture taken, 2: JSON and the file on a worker
 var played := 0.0      # real seconds, pauses not counted
 var _saved_at := -1    # when the player last saved or loaded (ms since the start), -1: not yet
 var _fresh := {}       # the game as it began, to start over from
@@ -131,8 +133,11 @@ func _ready() -> void:
 	add_child(squad_root)
 	for b in world.buildings:
 		_add_view(b)
+	_add_outposts()
 	var dry := {}  # the chunks with land in them; open sea needs none
 	for h: Vector2i in world.island:
+		dry[_chunk_key(h)] = true
+	for h: Vector2i in world.outposts:
 		dry[_chunk_key(h)] = true
 	for h: Vector2i in world.terrain:
 		var key := _chunk_key(h)
@@ -317,11 +322,7 @@ func _process(dt: float) -> void:
 	if speed > 0.0:
 		played += dt
 		autosave_clock += dt
-	if Settings.of("autosave") > 0 and autosave_clock >= Settings.of("autosave"):
-		autosave_clock = 0.0
-		if SaveGame.write(world, economy, ships, SaveGame.AUTOSAVE_PATH, army, _head()).is_empty():
-			message = "Autosaved"
-			hud.update_info()
+	_autosave_tick()
 	logistics.tick(dt * speed)
 	_place_carriers()
 	_draw_ship_marks()
@@ -1621,6 +1622,22 @@ func _add_view(b: Dictionary) -> void:
 		_show_slip(b)
 
 
+## The forts and the like on islands of their own (World.OUTPOSTS): only to look at so far.
+func _add_outposts() -> void:
+	for o: Dictionary in World.OUTPOSTS:
+		var node := Node3D.new()
+		node.name = o["name"]
+		node.position = Vector3(o["center"].x, o["high"] + 0.13, o["center"].y)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Models.building(o["model"])["mesh"]
+		node.add_child(mi)
+		var boat := MeshInstance3D.new()
+		boat.mesh = Models.harbour_boat()
+		boat.position = load("res://scripts/models/grown/%s.gd" % o["model"]).BOAT
+		node.add_child(boat)
+		building_root.add_child(node)
+
+
 ## The ship on a yard's slip, as far as it has got.
 func _show_slip(b: Dictionary) -> void:
 	if not b.has("node"):
@@ -2012,8 +2029,39 @@ func _make_thumbs() -> void:
 
 # --- save / load -----------------------------------------------------------
 
+## Picture on one frame, pack on the next, JSON and the file on a worker. No one frame does all of it.
+func _autosave_tick() -> void:
+	if _autosave_phase == 2 and SaveGame.write_ready():
+		var err := SaveGame.wait_write()
+		_autosave_phase = 0
+		if err.is_empty():
+			message = "Autosaved"
+		else:
+			message = err
+		hud.update_info()
+	if _autosave_phase == 1:
+		_autosave_phase = 2
+		SaveGame.write_soon(world, economy, ships, SaveGame.AUTOSAVE_PATH, army, _autosave_about)
+		_autosave_about = {}
+	elif _autosave_phase == 0 and Settings.of("autosave") > 0 and autosave_clock >= Settings.of("autosave"):
+		autosave_clock = 0.0
+		_autosave_about = _head()
+		_autosave_phase = 1
+
+
+## A load, a manual save, the save list or quitting must not meet a half-written autosave.
+func _settle_autosave() -> void:
+	if _autosave_phase == 1:
+		_autosave_phase = 0
+		_autosave_about = {}
+	SaveGame.wait_write()
+	if _autosave_phase == 2:
+		_autosave_phase = 0
+
+
 ## Returns "" on success, otherwise what went wrong.
 func save_game(path := SaveGame.PATH) -> String:
+	_settle_autosave()
 	var err := SaveGame.write(world, economy, ships, path, army, _head())
 	if err.is_empty():
 		_saved_at = Time.get_ticks_msec()
@@ -2024,6 +2072,7 @@ func save_game(path := SaveGame.PATH) -> String:
 
 ## Picks up the game from a save: the newest one, unless told which.
 func load_game(path := "") -> void:
+	_settle_autosave()
 	if path.is_empty():
 		path = SaveGame.newest()
 	var d := SaveGame.read(path)
@@ -2102,7 +2151,7 @@ func photo(size: Vector2i) -> Image:
 	var cut := Vector2(size) * minf(all.x / size.x, all.y / size.y)
 	img = img.get_region(Rect2i((all - cut) * 0.5, cut))
 	img.convert(Image.FORMAT_RGB8)
-	img.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	img.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
 	return img
 
 
@@ -2126,6 +2175,7 @@ func hold() -> void:
 
 
 func leave() -> void:
+	_settle_autosave()
 	get_tree().quit()
 
 
@@ -2140,6 +2190,7 @@ func _notification(what: int) -> void:
 
 ## Puts a saved game in place of the one that is running.
 func _take_up(d: Dictionary) -> void:
+	_settle_autosave()
 	played = d.get("played", 0.0)
 	autosave_clock = 0.0
 	for b in world.buildings:
@@ -2177,6 +2228,9 @@ func _take_up(d: Dictionary) -> void:
 		s.leg = int(row["leg"])
 		if row.has("pos"):
 			s.position = Vector3(row["pos"][0], 0, row["pos"][1])
+		var here := Tile.from_plane(s.plane_pos())
+		if world.outposts.has(here) and not sea.has(here):  # the fort was not there yet when this was saved
+			s.position = Tile.to_world(Tile.within(here, 14).filter(sea.has).reduce(func(a: Vector2i, b: Vector2i) -> Vector2i: return a if Tile.distance(a, here) <= Tile.distance(b, here) else b))
 		if row.get("goto") is Array:
 			s.goto = Vector2(row["goto"][0], row["goto"][1])
 		s.title = row.get("name", s.title)

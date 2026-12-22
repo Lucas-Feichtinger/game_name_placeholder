@@ -68,14 +68,16 @@ func setup(g: Node, h: Hud) -> void:
 	col.add_child(scroll)
 	col.add_child(UiTheme.rule())
 	col.add_child(_foot)
+	for good: String in game.GOODS:  # warm the pictures so the first open does not hitch
+		Art.icon(good, 24)
+		Art.icon(good, 18)
 
 
 func toggle() -> void:
 	visible = not visible
 	if visible:
 		hud.store_panel.shut()  # the ledger already lists the stock
-		_shown = []
-		refresh()
+		refresh()  # rows stay; only the numbers move when the same goods are listed
 	hud.bar._mark()
 
 
@@ -200,7 +202,7 @@ func refresh() -> void:
 		for g: String in goods[0] + goods[1]:
 			listed[g] = data.get(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "net": 0.0, "stock": 0.0, "short": false})
 		data = listed
-	if _shown == [i, picked, data.keys()]:  # the same goods: only the numbers move, so nothing jumps under the mouse
+	if _same_list(i, data.keys()):  # the same goods: only the numbers move, so nothing jumps under the mouse
 		for g in data:
 			_set_row(g, data[g])
 	else:
@@ -219,14 +221,41 @@ func refresh() -> void:
 			for g: String in part[1]:
 				_rows.add_child(_row(g, data[g]))
 				_set_row(g, data[g])
-	for c in _foot.get_children():
-		_foot.remove_child(c)
-		c.queue_free()
+	_fill_foot(s, e)
+
+
+## Whether these are the island, group and goods the rows already show. Key order may change; the rows stay.
+func _same_list(i: int, keys: Array) -> bool:
+	if _shown.size() != 3 or _shown[0] != i or _shown[1] != picked:
+		return false
+	var had: Array = _shown[2]
+	if had.size() != keys.size():
+		return false
+	for g in keys:
+		if g not in had:
+			return false
+	return true
+
+
+## Taxes, upkeep and the island's gold a minute: built once, then only the numbers move.
+func _fill_foot(s: Economy.Isle, e: Economy) -> void:
 	var net := s.tax - s.upkeep
-	for f: Array in [["gold", s.tax, "taxes", 1 if s.tax > 0.0 else 0], ["", -s.upkeep, "upkeep", 0], ["", net, "gold a minute from this island", 1 if net >= 0.0 else -1]]:
-		_foot.add_child(UiTheme.fact(f[0], UiTheme.signed(f[1], 0), f[2], f[3]))
-	if e.sandbox:
-		_foot.add_child(UiTheme.small("No upkeep in sandbox"))
+	var facts := [["gold", s.tax, "taxes", 1 if s.tax > 0.0 else 0], ["", -s.upkeep, "upkeep", 0], ["", net, "gold a minute from this island", 1 if net >= 0.0 else -1]]
+	if not _foot.has_meta("sandbox") or _foot.get_meta("sandbox") != e.sandbox:
+		_foot.set_meta("sandbox", e.sandbox)
+		for c in _foot.get_children():
+			_foot.remove_child(c)
+			c.queue_free()
+		for f: Array in facts:
+			_foot.add_child(UiTheme.fact(f[0], UiTheme.signed(f[1], 0), f[2], f[3]))
+		if e.sandbox:
+			_foot.add_child(UiTheme.small("No upkeep in sandbox"))
+		return
+	for k in facts.size():
+		var row: HBoxContainer = _foot.get_child(k)
+		var lab: Label = row.get_child(1 if facts[k][0] else 0)
+		lab.text = UiTheme.signed(facts[k][1], 0)
+		lab.add_theme_color_override("font_color", [UiTheme.BAD_INK, UiTheme.INK, UiTheme.GOOD_INK][facts[k][3] + 1])
 
 
 ## A good's row is a button: a click visits the next workshop making it.

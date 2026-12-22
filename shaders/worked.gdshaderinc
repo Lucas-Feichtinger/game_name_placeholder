@@ -7,6 +7,7 @@ uniform int built_kind[32];    // how each built ground is drawn (TerrainChunk.W
 uniform vec3 built_a[32];      // its two tones
 uniform vec3 built_b[32];
 uniform vec3 built_crop[32];   // what stands on it, seen from far away (black: nothing)
+uniform float crop_paint = 0.0; // how far that is painted on: 0 up close, 1 before the plants themselves go
 
 const int EARTH = 1;
 const int FURROWS = 2;

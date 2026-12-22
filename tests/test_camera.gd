@@ -33,5 +33,27 @@ func _initialize() -> void:
 		check(steps > 5 and steps < 300, "zoom eases over several frames (%d)" % steps)
 		check(smooth, "no jumps between frames")
 		check(Vector2(now.x - under.x, now.z - under.z).length() < 0.05 * rig.dist, "the point under the mouse stays put (%s vs %s)" % [now, under])
+	rig.rows = -1
+	rig._window = Vector2(1920, 1080)
+	rig.set_view(Vector2(10, 20), 40.0)
+	check(absf(rig.pixel_grow() - 1.0) < 0.01, "at the starting zoom the pixels are the starting size")
+	rig.set_view(Vector2(10, 20), 9.0)
+	check(rig.pixel_grow() > 2.5, "fully zoomed in, Grow makes the pixels bigger (%.2f)" % rig.pixel_grow())
+	# A field never lies bare: where the plants are gone their colour is painted on the ground, and all fields change at once.
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/land.gdshader")
+	TerrainChunk._land_mat = mat
+	var ears: Array[Node3D] = [Node3D.new(), Node3D.new()]
+	for e in ears:
+		e.add_to_group("crops")
+		root.add_child(e)
+	for d in [9.0, 60.0, 150.0, 174.0, 176.0, 300.0, 620.0, 176.0, 174.0, 60.0]:
+		rig.set_view(Vector2(10, 20), d)
+		check(ears[0].visible == ears[1].visible and (ears[0].visible or mat.get_shader_parameter("crop_paint") == 1.0), "a field lies bare at zoom %d" % d)
+		check(d > 100.0 or (ears[0].visible and mat.get_shader_parameter("crop_paint") == 0.0), "the painted crop shows up close at zoom %d" % d)
+	check(ears[0].visible, "the crops did not come back")
+	TerrainChunk._land_mat = null
+	# The outline pass reads depth and normals. With the pre-pass off it drew ridge lines all over the grass (2026-12-22).
+	check(ProjectSettings.get_setting("rendering/driver/depth_prepass/enable", true), "the depth pre-pass must stay on")
 	print("tests: %d failure(s)" % fails)
 	quit(1 if fails else 0)

@@ -135,6 +135,38 @@ func _init() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(old_path))
 	check(SaveGame.read("user://does_not_exist.json").is_empty(), "missing save is reported as empty")
 
+	# field owners: each field keeps the index of its own farm, then the same farms after a load
+	var ow := World.new()
+	ow.load_types()
+	ow.fill(16, 8, World.T.GRASS)
+	var farm_a := ow.add("farm", ow.footprint("farm", Vector2i(0, 0), 0))
+	var farm_b := ow.add("farm", ow.footprint("farm", Vector2i(8, 0), 0))
+	ow.add("house", ow.footprint("house", Vector2i(4, 4), 0))
+	var field_a := ow.add("wheatfield", [Vector2i(0, 3)] as Array[Vector2i])
+	var field_b := ow.add("wheatfield", [Vector2i(8, 3)] as Array[Vector2i])
+	field_a["owner"] = farm_a
+	field_b["owner"] = farm_b
+	var eo := Economy.new(ow)
+	eo.gold = 50.0
+	var packed_o := SaveGame.pack(ow, eo, [])
+	check(int(packed_o["buildings"][ow.buildings.find(field_a)].get("owner", -1)) == ow.buildings.find(farm_a), "a field is packed as its farm's index")
+	check(int(packed_o["buildings"][ow.buildings.find(field_b)].get("owner", -1)) == ow.buildings.find(farm_b), "the other field keeps the other farm")
+	var owner_path := "user://test_save_owners.json"
+	check(SaveGame.write(ow, eo, [], owner_path) == "", "owner save written")
+	var ow2 := World.new()
+	ow2.load_types()
+	var eo2 := Economy.new(ow2)
+	SaveGame.restore(SaveGame.read(owner_path), ow2, eo2)
+	check(eo2.gold == 50.0, "gold restored with the fields")
+	for k in ow2.buildings.size():
+		if ow2.buildings[k]["type"] == "wheatfield":
+			var want: int = int(packed_o["buildings"][k]["owner"])
+			check(ow2.buildings[k].has("owner") and is_same(ow2.buildings[k]["owner"], ow2.buildings[want]), "field %d belongs to farm %d after the load" % [k, want])
+	SaveGame.write_soon(ow, eo, [], "user://test_save_soon.json")
+	check(float(SaveGame.read("user://test_save_soon.json").get("gold", 0.0)) == 50.0, "a save written on a worker can be read once it is done")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(owner_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save_soon.json"))
+
 	ship.free()
 	print("tests: %d failure(s)" % failures)
 	quit(failures)

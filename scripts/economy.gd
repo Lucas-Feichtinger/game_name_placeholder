@@ -118,6 +118,8 @@ func need_met(house: Dictionary, g: String) -> float:
 	var t: int = house.get("tier", 1)
 	if not tiers[t]["needs"].get(g, {}).get("service", false):
 		return isle(house["island"]).supply.get(t, {}).get(g, 0.0)
+	if world.types.get(g, {}).has("produce"):  # a workshop the neighbours like (bakery, potter): only while it works
+		return 1.0 if _working_near(house, g) else 0.0
 	if house.get("_ng", -1) == world.gen and house.get("_nm", {}).has(g):
 		return house["_nm"][g]
 	var v := 1.0 if in_reach(house, g) else 0.0
@@ -126,6 +128,27 @@ func need_met(house: Dictionary, g: String) -> float:
 		house["_ng"] = world.gen
 	house["_nm"][g] = v
 	return v
+
+
+## Whether a workshop of this type within its reach of the house is in business: staffed, and not stopped for want of
+## what it uses. Its state changes every tick, so this is looked up each time, not cached with the coverage.
+func _working_near(house: Dictionary, type: String) -> bool:
+	var h := world.hub(house)
+	var reach: int = world.types[type].get("reach", 0)
+	for b in world.of_type(house["island"], type):
+		if Tile.distance(h, world.hub(b)) <= reach and in_business(b):
+			return true
+	return false
+
+
+func in_business(b: Dictionary) -> bool:
+	if speed(b) <= 0.0:
+		return false
+	var status: String = b.get("status", "")
+	for g in world.types[b["type"]].get("produce", {}).get("in", {}):
+		if status == "Waiting for " + g:
+			return false
+	return true
 
 
 ## Buildings name a worker level (1, 2, 3); on the Jade isles those are the eastern tiers 11, 12, 13.
@@ -407,13 +430,16 @@ func _house_tick(b: Dictionary, dt: float, tax_mult: float) -> float:
 	var def: Dictionary = tiers[t]
 	var target: float = def["base"]
 	var need_gold := 0.0
+	var all_met := true  # every need a house can't do without; optional bonuses must not make up for a missing one
 	for g in def["needs"]:
 		var met := need_met(b, g)
 		target += def["needs"][g]["bonus"] * met
 		need_gold += def["needs"][g].get("tax", 0.0) * met
+		if met < 0.99 and not def["needs"][g].get("optional", false):
+			all_met = false
 	var r := move_toward(b.get("residents", 0.0), target, GROWTH * dt)
 	b["residents"] = r
-	b["ready"] = def.has("upgrade") and r >= max_residents(t, false) - 0.01  # the player upgrades it (U)
+	b["ready"] = def.has("upgrade") and all_met and r >= max_residents(t, false) - 0.01  # the player upgrades it (U)
 	return (r * def["tax"] + need_gold) * tax_mult / 60.0 * dt
 
 

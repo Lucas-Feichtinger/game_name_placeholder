@@ -34,6 +34,8 @@ func _initialize() -> void:
 				id = t
 		if model.begins_with("house"):  # house1, house2: the looks of a tier
 			id = "house"
+		if World.OUTPOSTS.any(func(o: Dictionary) -> bool: return o["model"] == model):
+			continue  # fills an island of its own: tests/test_outposts.gd
 		check(id != "", "%s: a building uses it" % model)
 		if id == "":
 			continue

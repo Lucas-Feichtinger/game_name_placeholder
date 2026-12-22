@@ -13,7 +13,7 @@ const ROWS := {
 		"about": "Grow: zooming in makes the pixels bigger, so everything keeps its look. The others keep them one size on the screen.",
 		"choices": [[-1, "Grow"], [540, "Small"], [340, "Normal"], [240, "Big"]]},
 	"shadows": {"page": "Graphics", "name": "Shadows", "first": 8192,
-		"about": "Crisp shadows need more work than simple ones.",
+		"about": "Crisp shadows take more graphics memory.",
 		"choices": [[0, "Off"], [2048, "Simple"], [4096, "Good"], [8192, "Crisp"]]},
 	"plants": {"page": "Graphics", "name": "Grass and flowers", "first": 1,
 		"about": "Low plants only. Trees and fields always stay.",

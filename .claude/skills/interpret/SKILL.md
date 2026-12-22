@@ -28,14 +28,14 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Change gradually.** Stock, supply and needs fade over time; they never jump to 0 or 100.
 - **Information:** it belongs in the build menu cards and the selection panel, not in hovers over the world. Icons above buildings show only while Alt is held. Problems such as worker shortages are always visible. Actions get a button and a hotkey (U upgrades, R rotates, F mirrors).
 - **Names and setting:** early Mediterranean antiquity with Greek mythology, and an eastern layer of old Asian islands with 3 tiers of their own. Use old Greek names and flavour (diagrammata, aoidoi). Each building belongs to the right god's domain; Demeter has the mill and the bakery.
-- **Parked:** battles, fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back. The planned production screen will show consumption and production per island, so keep the numbers it needs easy to get at.
+- **Parked:** battles, fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back.
 - **No minimap.** That is a decision, not a gap.
 
 ## Buildings (new or restyled)
 - **Start from the job.** List the trade's work steps and give each step a visible workspace sized for the job, then build the house around them. Example: a sailmaker gets a long sewing table, a dye bucket and an open roof to work under.
 - **Unique and exciting.** Each building has its own silhouette that says what it is. Never reuse the cottage, lean-to and yard template. A logging camp is a wood pile, a tent and a saw bench; a mill has a mule turning it; a weaver has looms in an open shed; a potter has a wheel and a kiln.
-- **Fill the whole footprint, off-centre.** Use every tile of the plot (house on one tile, shed on another, yard or work area on the rest). Buildings are ordinary rectangles placed into the tiles, never one centred box.
-- **Detail level:** match the approved olive farm.
+- **Fill the whole footprint, off-centre.** Use every tile of the plot (house on one tile, shed on another, yard or work area on the rest), with open ground between the work places. Buildings are ordinary rectangles placed into the tiles, never one centred box.
+- **Detail level:** match the new harbour (`scripts/models/grown/harbour.gd`) and the other tier 1 buildings, the standard for all models (user, 2026-12-22).
   - Walls are mud or plaster render with weathering (damp foot, cracks, flaked patches). Not cobblestone, and not bricks.
   - Field and boundary walls are rough, uneven rocks with moss.
   - Roofs are tiled, with antefixes and moss, so the individual tiles can be recognised.
@@ -48,16 +48,17 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Build button:** a hand-drawn picture of the building's work (not the whole building; user, 2026-12-17). No product badge on the button (removed 2026-12-18: "they aren't needed anymore"); the badge over buildings while Alt is held stays.
 - **Every icon is a PNG in `assets/icons/`** (user, 2026-12-18: "bring every icon up to this standard"): buildings, fields, goods, people, gods, soldiers, ships, signs and markers. Anything new gets its own, painted with the scripts in `tools/icons/` (rules in its README), distinct in outline from similar ones. No icons drawn in game code, no rendered thumbnails.
 - **References:** check `references/` before modelling (grape-farm, farm-wheat, warehouse, warehouse1, bakery, landscape*, pixel-art-ref*). They show two storeys with a stone ground floor and coloured plaster above, outside stairs, timber balconies and awnings, tall stone chimneys, arched doors, and courtyards or L-shaped wings.
-- **Check from the game camera** at zoom 8, with close-up crops of each variant. The work must be readable from above.
+- **Check from the game camera** at zoom 40, 14 and 7, with close-up crops of each variant. The work must be readable from above.
 
-- **Grid** (user, 2026-12-18: "rework the hex to square tiles", "with diagonals"): square tiles of 1.6 with 8-way movement; footprints are full rectangles only (user, 2026-12-18: "no odd numbers"): 2×2, 3×2, 4×2, 2×1, or a single tile for fields and roads; rotation in 90° steps. A model must stay inside its rectangle (Models fits old ones in). New models are laid out on the square plot. Say "tiles", never "hexes", in UI text.
+- **Grid** (user, 2026-12-18: "rework the hex to square tiles", "with diagonals"): square tiles of 1.6 with 8-way movement; footprints are full rectangles only (user, 2026-12-18: "no odd numbers"): 2×2, 3×2, 4×2, 2×1, or a single tile for fields and roads. Only the harbour is bigger: 4×3 plus a pier of two tiles (user, 2026-12-22); rotation in 90° steps. A model must stay inside its rectangle (Models fits old ones in). New models are laid out on the square plot. Say "tiles", never "hexes", in UI text.
 
 ## Houses and variants
 - **Variants:** each tier has several house forms, picked by position. They differ in layout and silhouette, not only in colour. Rotation (R) and mirroring (F) work on all of them.
 - **Higher tiers are richer:**
   - Tier 1 is rustic: stables, a paved yard with a well, thatch, a chicken coop with a fence.
-  - Tier 2 villas have gardens, water (fountains, pools, springs), columns, finer things.
-- **Variety goes all the way through.** Each variant gets its own garden, yard or plot layout with its own character and props, not the same layout with one feature swapped (user, 2026-12-17: "the variety in the gardens of t2 houses is lacking"). Tier 2 has a formal parterre, a kitchen garden and a wild grove.
+  - Tier 2 shows its money in the house, not in clutter round it: two full floors, painted wall bands, brick arches, pale columns, one special thing each.
+  - Tier 3 houses side by side join into one villa with a courtyard.
+- **Variety goes all the way through.** Each variant gets its own garden, yard or plot layout with its own character and props, not the same layout with one feature swapped (user, 2026-12-17: "the variety in the gardens of t2 houses is lacking"). Tier 2 has a courtyard house, a terrace house, a balcony house and a merchant's house.
 - **Make the details make sense.** Stairs should lead somewhere, such as a roof terrace to walk on.
 - **Keep small things small.** A well or a coop must not be huge or ugly. Size props against the people.
 
@@ -71,13 +72,13 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
   - Water must look good.
 - **Trees** (user, 2026-12-20: "I want to have a few different trees to make it more natural", then "i like the trees"): several kinds, each with its own outline, green and place, 3 or 4 forms and a young one. Crowns are boughs covered with many small leaf sprays, never a few big leaf pictures. All trees come from `scripts/trees.gd`, in yards too.
 - **Models** (user, 2026-12-21: "check out how the trees are build, all models for the game should be built this way"): every model is built the way the trees are. A form is written as data; the mesh is grown from many small pieces, each with its own facing so it takes one clean step of the light; colour comes from a ramp by how sunny the spot is; the small pieces have painted pictures of their own; each model has simpler versions for far away. Never a few large boxes, and never a few big pictures.
-- **A new mesh has to look new** (user, 2026-12-21, after the first grown tier-1 set: "did you really change the models and update them to look better? they look the same"): keeping the old outline and rebuilding it out of smaller pieces does not count. The change has to read at the camera the game starts at, not only in a close-up. The four tier 1 huts were left as the sculpted models in that pass, so a town of houses looked unchanged.
+- **A new mesh has to look new** (user, 2026-12-21, after the first grown tier-1 set: "did you really change the models and update them to look better? they look the same"): keeping the old outline and rebuilding it out of smaller pieces does not count. The change has to read at the camera the game starts at, not only in a close-up.
 - **Shadows** (user, 2026-12-17: "add good looking shadows"): trees, buildings, people and slopes cast crisp, clearly visible shadows; the shade is cool blue-violet and about half as bright as sunlit ground. Check a screenshot for missing or acne-striped shadows after touching lights or the camera.
 - **Fields:**
   - Rich, dark, plowed soil with pebbles.
   - Loose stones along the edges, not a wall, except where an orchard has its dry-stone wall and gate.
   - Crops look real (wheat with ears and awns; olive trees with visible branches and leaves).
-- **Roads:** placed by picking a start and an end, and paved with cobblestones.
+- **Roads:** placed by picking a start and an end. Stone roads are paved with the same pale slabs as the yards (`slab_at` in `shaders/worked.gdshaderinc`).
 - **Goods icons:** detailed, and the good fills the icon. Similar goods must be told apart at a glance (poros and limestone).
 
 ## People
@@ -111,16 +112,16 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
   - They keep using lower-tier goods.
   - They must not start poorer than the tier below.
   - Material costs, wood especially, rise after tier 1.
-- **Unlocks:** buildings whose goods only matter for a later tier are locked to that tier even if tier-1 people work them (2026-12-20: stone road, shipwright, flax, limestone quarry, clay pit → tier 2; charcoal, vineyard, winepress, olive press, goat farm, parchment, architects, copper mine, sculptor, marble quarry, tin mine → tier 3; sheep, murex, dye works → tier 4; tier 1 keeps only path, house, harbour, warehouse, temple, fishery, olive grove, woodcutter). Tier 2 wants clay pots, statues are tier 3. Grain needs poros, so it is grey until stone is made.
+- **Unlocks:** buildings whose goods only matter for a later tier are locked to that tier even if tier-1 people work them (2026-12-20: stone road, shipwright, flax, limestone quarry, clay pit → tier 2; charcoal, vineyard, winepress, olive press, goat farm, parchment, architects, copper mine, sculptor, marble quarry, tin mine → tier 3; sheep, murex, dye works → tier 4; tier 1 keeps only path, house, harbour, warehouse, temple, fishery, olive grove, woodcutter). Tier 2 needs clay pots and an agora in reach to move up (user, 2026-12-22); a bakery or potter nearby is an optional +1 resident, +1 gold for tiers 2–5. Statues are tier 3. Grain needs poros, so it is grey until stone is made.
 - **Numbers live in `data/gamerules.cfg`** (user, 2026-12-18: "a gamerule sheet that is easily editable"). Every new tunable number goes there, never hard-coded; tests read it, or set their own numbers, so that no change in the sheet breaks them. The user edits it while you work, so read it before assuming values, never write over it, and run the tests with the newest one.
 - **Consumption is per house** (user, 2026-12-18: "people living in a building should not change the consumption"), and need taxes are flat gold, shown as "+1 gold", never as a percentage.
 - **Each producer has its own fields** (user, 2026-12-18): fields are owned by the farm they were placed for, never taken by a nearer neighbour. Never lock something a lower tier needs to reach the next one (poros for the tier-2 upgrade). Tiers the player hasn't reached are hidden in the build menu, not just dimmed.
-- **Upgrades** cost 4 gold plus the tier's materials. The player upgrades a ready house by selecting it and pressing the button or U; in sandbox, any house can be upgraded at any time.
+- **Upgrades** cost what `upgrade` says for the tier in `data/gamerules.cfg`. The player upgrades a ready house by selecting it and pressing the button or U; in sandbox, any house can be upgraded at any time.
 
 ## Bugs
 - Find the root cause in the shared code and fix it once. Add a test that fails without the fix. Then check the related suites and, where it shows on screen, a screenshot.
 
 ## Checks (how to verify)
-- **Tests:** `tools/godot/Godot_v4.8-stable_win64_console.exe --headless --path . --quit-after 900 --script res://tests/test_X.gd` for sandbox, m1, m2, m3, m6, m7, m8, modules, roads, logistics, camera, production, ships, army, land, bar, icons, houses, trees, rules, menu, town and ui. The balance test is slow; run it in the background.
+- **Tests:** `tools/godot/Godot_v4.8-stable_win64_console.exe --headless --path . --quit-after 900 --script res://tests/test_X.gd` for sandbox, m1, m2, m3, m6, m7, m8, modules, roads, logistics, camera, production, ships, army, land, bar, icons, houses, trees, rules, menu, town, ui, loading, models, grown, villas, villa_game, outposts and shipyard. The balance test is slow; run it in the background.
 - **Gallery:** `--screenshot <png> --gallery id1,id2,... [--gzoom 10]` (up to 8, building ids not model names) shows buildings side by side on cleared meadow; `--gzoom` gives a close look at the first two. Use it to check many models at once.
 - **Screenshots:** `--path . --quit-after 12000 -- --screenshot <png> [--show <type> --tier N --variant N --zoom 8 --back] [--card <id>|tierN [--locked]] [--production] [--game-menu <page>] [--grain|--olives --fields] [--sail] [--deep] [--focus <type>]`. Crop close-ups and look at them before reporting.

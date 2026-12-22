@@ -18,8 +18,10 @@ Living notes for `plans/performance.md`. P1 and P2 landed. This pass did archipe
 | Archipelago Step 1 | landed; suites re-run; checker judged |
 | P3 chunk rebuilds | landed; suites re-run; checker judged |
 | DESIGN.md | Step 1 and P3 written |
-| P4–P6 | not this pass |
-| P4 zoomed-out picture question | still open; does not block Step 1 or P3 |
+| P4 graphics | landed; look checked at zoom 20, 40, 60 |
+| P4 zoomed-out picture question | still open; Sharp stays the default |
+| P5 save and panel hitches | landed; suites and pictures checked |
+| P6 | not started |
 | Put into the main work tree | done; harbour, villas and grown models kept |
 
 ## Brief
@@ -259,12 +261,41 @@ Suites on main with 0 failures: logistics, modules, ships, m3, m7, m8, town, loa
 
 Pictures in `_backup/into_main/shots/`: olive grove with walls and trees; wheat as a gold field; harbour with the house on land and the pier in the water; town at zoom 40 with no missing chunks.
 
+## P4
+
+Backup: `_backup/p4/`, including `shots/`.
+
+- `project.godot`: `driver/depth_prepass/enable=false`. **Undone the same day: the outline pass needs the pre-pass, the grass filled with fragments. Do not switch it off again; `tests/test_camera.gd` checks it.**
+- `scripts/terrain_chunk.gd`: `TREE_MID` 120. The plan asked for 90. At 1920×1080 the lens is 97 units from the focus at zoom 20 and 113 at zoom 40, so 90 switched the near trees to the middle mesh in both views. Crops at those zooms went back to the before look at 120. Zoom 60 is already past 120, as it was past the old 130.
+- `scripts/camera_rig.gd`: `CameraRig.away` is `lens_distance()`, written in `_apply()`.
+- `scripts/worker.gd`: `_process` returns when `CameraRig.away > 200`, the mesh hide distance. Zoom 145 is 200 units; zoom 160 is 213.
+- `scripts/settings.gd`: Shadows text is "Crisp shadows take more graphics memory." `far_detail` stays Sharp.
+
+Suites: camera, menu, ui, trees, land, 0 failures. `test_menu` failed once while the user's Godot window shared `user://settings.cfg`, then passed alone.
+
+Pictures: `_backup/p4/shots/before_z20.png`, `before_z40.png`, `before_z60.png`, and the matching after shots. Depth pre-pass off left outlines and shadows. `after_z20` and `after_z40` with `TREE_MID` 90 are kept as `after_z20.png` and `after_z40.png`; the landed look is `after120_z20.png`, `after120_z40.png`, `after120_z60.png`.
+
+## P5
+
+Backup: `_backup/p5/`.
+
+- `scripts/save_game.gd`: field owners from an index built once. `write` stays synchronous. `write_soon` packs on the main thread and writes JSON on a worker. `read`, `head`, and `all` wait for that write. Packed stock, supply, and cargo are copies. `restore` still calls `world.stand_outposts()`.
+- `scripts/main.gd`: autosave takes `_head` on one frame and packs on the next. `save_game`, `load_game`, `leave`, and `_take_up` settle a write in flight. `photo` resizes with bilinear. Outpost work in this file was left alone.
+- `scripts/storage_panel.gd`: cells are built while the panel is closed. The click fills numbers. Warehouse docks are kept until `World.gen` moves. Nets match `ProductionScreen.ledger`. The closed panel does not recompute those nets every frame.
+- `scripts/production_screen.gd`: opening the screen keeps the rows. The footer is built once.
+- `scripts/game_menu.gd`: save heads and pictures cached by path and modified time. The first two saves are read when the page opens; one more follows each frame.
+
+Suites with 0 failures: menu, ui, production, loading, m3, m6, bar. `test_m3` still loads a version 5 save.
+
+Rendered check on `tests/fixtures/town_838.json` at 1920×1080: warehouse click after the cells were ready, 12.1–13.3 ms. Closed storage `_process` about 0.05 ms. Pictures in `_backup/p5/checker/`: production, storage, save, load, settings, harbour.
+
 ## Still open
 
-- P4–P6 and archipelago Step 2 were not started.
-- The zoomed-out picture choice (Finer / Auto / keep Sharp) is still open.
+- P6 and archipelago Step 2 were not started.
+- P5 landed. On the 838-building town with rendering, selecting a warehouse after the storage cells were ready took 12–13 ms. Autosave picture and pack frames were under 25 ms in the earlier headless and rendered checks. Opening production, storage, and the menu pages stayed under 50 ms.
+- The zoomed-out picture choice (Finer / Auto / keep Sharp) is still open. Sharp stays the default.
+- P4 GPU budgets on the 838-building town were not measured. The sample-town shots are not that town.
 - Rendering budgets, save-load wall time, and the once-a-second frame with rendering were not measured.
 - Chunk rebuild after a small change sits on the 5 ms line (4.2–5.2 ms cool, higher when warm).
 - `test_m8` still prints a leak of 2 ObjectDB instances and exits 0.
-- Diagonal walking speed ×1.4142, noted on main's `plans/performance.md`, was not done.
-- Not committed.
+- P4 is not committed.

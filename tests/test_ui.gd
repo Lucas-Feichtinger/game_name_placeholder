@@ -246,6 +246,36 @@ func _run() -> void:
 			check(_inside(hud, hud.production) and not hud.production.get_global_rect().intersects(hud.bar.row.get_global_rect()), what + "the production list has room: %s" % hud.production.get_global_rect())
 			hud.production.toggle()
 			await frames(2)
+	# rows stay put when only the numbers change, and when the screen is opened again
+	hud.production.toggle()
+	await frames(2)
+	check(not hud.production._cells.is_empty(), "the production screen has rows")
+	var prod_good: String = hud.production._cells.keys()[0]
+	var prod_row: Button = hud.production._cells[prod_good][0]
+	e.isle(g.current_island()).stock[prod_good] = e.isle(g.current_island()).stock.get(prod_good, 0.0) + 3.0
+	hud.production.refresh()
+	check(hud.production._cells.get(prod_good, [null])[0] == prod_row, "production keeps its rows when only the numbers change")
+	hud.production.toggle()
+	hud.production.toggle()
+	check(hud.production._cells.get(prod_good, [null])[0] == prod_row, "opening production again keeps the same rows")
+	hud.production.toggle()
+	await frames(2)
+	check(not hud.store_panel.visible and not hud.store_panel.cells.is_empty(), "storage cells are ready before it opens")
+	var ready_good: String = hud.store_panel.cells.keys()[0]
+	var ready_cell: Button = hud.store_panel.cells[ready_good]["button"]
+	hud.store_panel.toggle()
+	await frames(2)
+	check(hud.store_panel.cells.get(ready_good, {}).get("button") == ready_cell, "opening storage uses the cells built while it was closed")
+	check(not hud.store_panel.cells.is_empty(), "storage has cells")
+	var store_good: String = hud.store_panel.cells.keys()[0]
+	var store_cell: Button = hud.store_panel.cells[store_good]["button"]
+	e.isle(hud.store_panel.island()).stock[store_good] = e.isle(hud.store_panel.island()).stock.get(store_good, 0.0) + 2.0
+	hud.store_panel.refresh()
+	check(hud.store_panel.cells.get(store_good, {}).get("button") == store_cell, "storage keeps its rows when only the numbers change")
+	hud.store_panel.shut()
+	hud.store_panel.toggle()
+	check(hud.store_panel.cells.get(store_good, {}).get("button") == store_cell, "opening storage again keeps the same rows")
+	hud.store_panel.shut()
 	Settings.pick("ui_scale", 1.0)
 	root.size = Vector2i(1280, 720)
 	Settings.apply(g)

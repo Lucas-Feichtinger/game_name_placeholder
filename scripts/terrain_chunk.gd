@@ -31,13 +31,13 @@ const WORKED := {
 	"": [Work.GRASS, Color.BLACK, Color.BLACK],
 	"paving": [Work.SETTS, Color("dac49a"), Color("cdb68b")], "marble": [Work.SETTS, Color("e2d2ad"), Color("d6c39b")],
 	"planks": [Work.BOARDS, Color("b99468"), Color("9c7850")], "quarry": [Work.BEDROCK, Color("dfcda6"), Color("cfbb92")],
-	"field": [Work.FURROWS, Color("8f6642"), Color("a67a50"), Color("d2a548")], "grove": [Work.FURROWS, Color("9c7249"), Color("b48a5a")],
-	"vines": [Work.FURROWS, Color("a98552"), Color("b79a5c")], "flax": [Work.FURROWS, Color("8a7a48"), Color("93904f"), Color("8f9a68")],
+	"field": [Work.FURROWS, Color("8f6642"), Color("a67a50"), Color("b18141")], "grove": [Work.FURROWS, Color("9c7249"), Color("b48a5a")],
+	"vines": [Work.FURROWS, Color("a98552"), Color("b79a5c")], "flax": [Work.FURROWS, Color("8a7a48"), Color("93904f"), Color("81804b")],
 	"pasture": [Work.GRASS, Color(0.02, 0, 0), Color.BLACK], "goatpasture": [Work.GRASS, Color(0.22, 0, 0), Color.BLACK],
-	"paddy": [Work.FLOODED, Color("6fa59a"), Color("8abdaa"), Color("86b36c")], "saltpan": [Work.FLOODED, Color("cfdcd6"), Color("ebe6da")],
+	"paddy": [Work.FLOODED, Color("6fa59a"), Color("8abdaa"), Color("73985a")], "saltpan": [Work.FLOODED, Color("cfdcd6"), Color("ebe6da")],
 	"clay": [Work.EARTH, Color("b9784a"), Color("a2653c")], "yard": [Work.EARTH, Color("d3b581"), Color("c4a26c")],
 	"garden": [Work.EARTH, Color("c8ae72"), Color("b39e62")], "drill": [Work.EARTH, Color("dcc591"), Color("cfb47d")],
-	"road": [Work.EARTH, Color("c9aa74"), Color("b7945f")], "herbs": [Work.EARTH, Color("94964e"), Color("a3814e"), Color("84924c")],
+	"road": [Work.EARTH, Color("c9aa74"), Color("b7945f")], "herbs": [Work.EARTH, Color("94964e"), Color("a3814e"), Color("727d41")],
 	"bamboo": [Work.EARTH, Color("8b9448"), Color("7a7f40")], "lacquertrees": [Work.EARTH, Color("99984f"), Color("a88e52")],
 	"mulberries": [Work.EARTH, Color("97a04e"), Color("a5914f")],
 }
@@ -54,12 +54,17 @@ const DECOR := {
 const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "wheat", "flax", "rice", "herb"]
 const SOWN := ["wheat", "flax", "rice", "herb"]  # those of them that are crops
 ## How far from the camera small things are still drawn (the camera stands 80 + 0.83 x its zoom away), and from where
-## on trees are drawn in their simpler versions (zoom 60 and 205).
+## on trees are drawn in their simpler versions (about zoom 50 and 205).
 const SEEN := {"chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "block": 420.0, "cliff": 520.0}
 const Trees := preload("res://scripts/trees.gd")
-const TREE_MID := 130.0
+## The crops of all fields go at once, by the camera's zoom and not by each block's own distance, or fields would change
+## in pieces. Before that, from CROP_PAINT on, their colour is painted on the ground below them, so nobody sees them go.
+const CROP_PAINT := 180.0
+const CROP_END := 225.0
+const TREE_MID := 120.0
 const TREE_FAR := 250.0
 
+static var _crops_seen := true
 static var _grids := {}
 static var _low_mat: ShaderMaterial   # for low plants that grow wild
 static var _sown_mat: ShaderMaterial  # the same for crops
@@ -143,6 +148,16 @@ static func _low_material(sown := false) -> ShaderMaterial:
 		_low_mat.set_shader_parameter("shaded", 1.0)
 		_sown_mat = _low_mat.duplicate()
 	return _sown_mat if sown else _low_mat
+
+
+## Tells the fields how far off the camera is (CameraRig, whenever the view moves).
+static func seen_from(away: float, tree: SceneTree) -> void:
+	if _land_mat:
+		_land_mat.set_shader_parameter("crop_paint", smoothstep(CROP_PAINT, CROP_END - 8.0, away))
+	var seen := away < CROP_END
+	if seen != _crops_seen:
+		_crops_seen = seen
+		tree.set_group("crops", "visible", seen)
 
 
 ## A setting: of the low plants that grow wild only every `every`-th is drawn. Fields stay as they are.
@@ -329,6 +344,10 @@ func _show(name: String, buffer: PackedFloat32Array) -> void:
 			mmi.material_override = _low_material(kind in SOWN)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_end = 230.0
+			if kind in SOWN:
+				mmi.visibility_range_end = 0.0
+				mmi.visible = _crops_seen
+				mmi.add_to_group("crops")
 	for mmi: MultiMeshInstance3D in _things[name]:
 		mmi.multimesh.instance_count = buffer.size() / Wild.FLOATS
 		if buffer:

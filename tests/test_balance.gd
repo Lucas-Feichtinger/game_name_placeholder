@@ -45,8 +45,13 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 	var spot := 0
 	for id in make:
 		if not w.types[id].has("produce"):  # a service (bathhouse, gymnasium): among the houses that need it
+			var home := 0  # among the houses of the lowest tier that can't do without it
+			for t in houses:
+				var n: Dictionary = e.tiers[t]["needs"].get(id, {})
+				if n.get("service", false) and not n.get("optional", false) and (home == 0 or t < home):
+					home = t
 			for k in make[id]:
-				list.append(put(w, id, quarter[3 if houses.has(3) else 1] + Vector2i(k * 4, 0)))
+				list.append(put(w, id, quarter[home if home else houses.keys().max()] + Vector2i(k * 4, 0)))
 			continue
 		for k in make[id]:
 			spot += 1
@@ -77,11 +82,18 @@ func town(houses: Dictionary, make: Dictionary, temple := true) -> Array:
 			before = e.gold
 	var net: float = e.gold - before - w.types["warehouse"]["upkeep"]  # per minute, harbour included
 	var people := 0.0
+	var room := 0.0  # what the houses hold when every need is met, counting the optional ones each actually gets
 	for b in w.buildings:
 		if w.is_house(b["type"]):
 			people += b["residents"]
+			var t: int = b["tier"]
+			room += e.max_residents(t, false)
+			for g in e.tiers[t]["needs"]:
+				var n: Dictionary = e.tiers[t]["needs"][g]
+				if n.get("optional", false):
+					room += n["bonus"] * e.need_met(b, g)
 	print("    people by tier %s, jobs %s, fish stock %.0f" % [s.have, s.need, s.stock.get("fish", 0.0)])
-	return [net, upkeep, people]
+	return [net, upkeep, people, room]
 
 
 ## A town sized from the rules sheet, so edits to the sheet don't break the test: `top_houses` houses of tier `top`,
@@ -148,17 +160,6 @@ func sized(top: int, top_houses: int) -> Array:
 	return [houses, make]
 
 
-## People a town of these houses holds when every need but the optional ones is met.
-func full_people(houses: Dictionary) -> float:
-	var w := World.new()
-	w.load_types()
-	var e := Economy.new(w)
-	var n := 0.0
-	for t in houses:
-		n += houses[t] * e.max_residents(t, false)
-	return n
-
-
 func _init() -> void:
 	var w := World.new()
 	w.load_types()
@@ -179,7 +180,7 @@ func _init() -> void:
 	# tier 1: 30 houses with a fishery and 2 olive groves, a temple, a lumberjack, a warehouse
 	var t1 := {1: 30}
 	var full := town(t1, {"fishery": 1, "olivegrove": 2})
-	print("tier 1 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full)
+	print("tier 1 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full.slice(0, 3))
 	check(full[0] > 0.0, "a well-supplied tier-1 town makes money")
 	check(absf(full[2] - 150.0) < 3.0, "30 full houses hold about 150 people (%d)" % full[2])
 	var bare := town(t1, {}, false)
@@ -198,9 +199,9 @@ func _init() -> void:
 	var chains: Dictionary = plan2[1]
 	print("tier 2 town: houses %s, buildings %s" % [t2, chains])
 	var full2 := town(t2, chains)
-	print("tier 2 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full2)
+	print("tier 2 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full2.slice(0, 3))
 	check(full2[0] > 0.0, "a well-supplied tier-2 town makes money")
-	var want2 := full_people(t2)
+	var want2: float = full2[3]
 	check(absf(full2[2] - want2) < want2 * 0.02, "every house of the tier-2 town full: %d people of %d" % [full2[2], want2])
 	var less := chains.duplicate()
 	for id in ["farm", "mill", "bakery"]:
@@ -221,9 +222,9 @@ func _init() -> void:
 	var chains3: Dictionary = plan3[1]
 	print("tier 3 town: houses %s, buildings %s" % [t3, chains3])
 	var full3 := town(t3, chains3)
-	print("tier 3 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full3)
+	print("tier 3 full town: net %+.1f gold/min on %.0f upkeep, %d people" % full3.slice(0, 3))
 	check(full3[0] > 0.0, "a well-supplied tier-3 town makes money")
-	var want3 := full_people(t3)
+	var want3: float = full3[3]
 	check(absf(full3[2] - want3) < want3 * 0.02, "every house of the tier-3 town full: %d people of %d" % [full3[2], want3])
 	var dry := chains3.duplicate()
 	for id in ["vineyard", "winepress"]:  # one wine chain fewer
@@ -234,17 +235,17 @@ func _init() -> void:
 	print("tier 3 with a wine chain fewer: net %+.1f gold/min" % under3[0])
 	check(under3[0] < full3[0], "too little wine leaves gold on the table")
 
-	# References recorded with the rules sheet whose hash is RULES_HASH (2026-12-22, after the tier-2 upkeep cut).
+	# References recorded with the rules sheet whose hash is RULES_HASH (2026-12-22, after pottery and the agora became tier-2 needs).
 	# After an edit to the sheet gold and state are only printed: run once and record the new numbers here.
 	_golden("res://tests/fixtures/town_838.json", 627035.154756, 1135.0, 1504712340, 3779356356, 30.0)
-	_golden("res://tests/fixtures/town_stress.json", 618139.559756, 3096.0, 3300340100, 736320198, 0.0)
+	_golden("res://tests/fixtures/town_stress.json", 618683.493089, 3289.0, 591624628, 2663471015, 0.0)
 
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
 
 
 ## Sixty economy ticks of a fixed town, compared with the numbers recorded before the lookup caches.
-const RULES_HASH := 758148910
+const RULES_HASH := 111763002
 
 
 func _golden(path: String, gold: float, residents: float, state_hash: int, building_hash: int, tick_limit_ms: float) -> void:
@@ -277,7 +278,7 @@ func _golden(path: String, gold: float, residents: float, state_hash: int, build
 		check(is_equal_approx(e.gold, gold) and ("%.6f" % e.gold) == ("%.6f" % gold), "%s gold %.6f" % [path, e.gold])
 		check(("%.6f" % people) == ("%.6f" % residents), "%s residents %.6f" % [path, people])
 		check(hash(state) == state_hash, "%s state hash %s" % [path, hash(state)])
-		check(int(state.get_slice(" | ", 2)) == building_hash, "%s building hash" % path)
+		check(int(state.get_slice(" | ", 2)) == building_hash, "%s building hash %s" % [path, state.get_slice(" | ", 2)])
 	else:
 		print("%s: the rules sheet changed (hash %d), gold and state not compared. Record: gold %.6f, residents %.6f, state %d, buildings %d"
 			% [path, hash(FileAccess.get_file_as_string("res://data/gamerules.cfg")), e.gold, people, hash(state), int(state.get_slice(" | ", 2))])
