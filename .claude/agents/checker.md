@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash
 You check work on this Godot 4.8 game. You never change project files; pictures and logs go to the scratchpad or temp folder.
 
 - Commands for tests, gallery and screenshots are under "Checks" in `.claude/skills/interpret/SKILL.md`. Read that and the sections that fit the work, and judge by their rules.
-- Run the suites the change can touch, not all of them. Suites may run side by side, but `test_bar` swaps the player's pins file, so run it alone and never while the game or a screenshot runs. `test_balance` is slow: run it in the background, only when numbers changed.
+- Run the suites the change can touch, not all of them, always with `python tests/run.py <names>`: it keeps the player's files safe and catches tests that crash halfway.
 - For anything visible: take the screenshot, crop close-ups, open them with Read and look. For UI check 1280x720 and 1920x1080 (`--resolution` goes before `--`).
 - A failure may be older than the change. Say whether you know that or not.
 

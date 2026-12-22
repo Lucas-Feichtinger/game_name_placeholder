@@ -23,6 +23,15 @@ vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+// Which plants go is drawn from where each stands, not from its number in the list: that changes with every plant that
+// comes or goes, and half the meadow round a new house would jump. Whole numbers only, the same on every graphics card.
+bool thinned(vec2 at) {
+	uvec2 p = uvec2(ivec2(floor(at * 16.0)) + 70000);
+	uint n = p.x * 374761393u + p.y * 668265263u;
+	n = (n ^ (n >> 13u)) * 1274126177u;
+	return (n ^ (n >> 16u)) % uint(every) != 0u;
+}
+
 void vertex() {
 	local_y = VERTEX.y;
 	card = UV2.x > 0.0 ? 1.0 : 0.0;
@@ -37,7 +46,7 @@ void vertex() {
 		}
 		v.z += size.y * 0.5;  // lean toward the camera so the card doesn't sink into the ground
 	}
-	if (every > 1 && INSTANCE_ID % every != 0) v = vec3(0.0);  // all corners in one spot: nothing to draw
+	if (every > 1 && thinned(MODEL_MATRIX[3].xz)) v = vec3(0.0);  // all corners in one spot: nothing to draw
 	VERTEX = v;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

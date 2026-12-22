@@ -24,12 +24,12 @@ void fragment() {
 	float across = floor(UV.x * 9.0) / 9.0;
 	vec3 c;
 	float bed = vn(p * 3.2) * 0.6 + vn(p * 8.0) * 0.4;
-	float deep = smoothstep(-0.12, -0.75, edge + (vn(p * 1.7) - 0.5) * 0.3);
+	float deep = 1.0 - smoothstep(-0.75, -0.12, edge + (vn(p * 1.7) - 0.5) * 0.3);
 	c = deep > 0.66 ? vec3(0.212, 0.494, 0.533) : deep > 0.28 ? vec3(0.286, 0.584, 0.596) : vec3(0.412, 0.678, 0.651);
 	if (deep < 0.5 && bed > 0.62) c = mix(c, vec3(0.725, 0.694, 0.557), 0.38);      // pebbles showing through
 	c = mix(c, vec3(0.353, 0.737, 0.737), COLOR.b * 0.75);
-	float speed = mix(1.1, 0.55, abs(UV.x));
 	float lane = floor(UV.x * 7.0 + vn(vec2(UV.y * 0.35, 3.0)) * 2.0);
+	float speed = mix(1.1, 0.55, min(abs(lane - 0.5) / 7.0, 1.0));  // one for the whole lane: multiplied by the time, a speed for every pixel tore the streaks to noise
 	float streak = h2(vec2(lane, floor(UV.y * 1.25 - t * speed * 1.25 + h2(vec2(lane, 8.0)) * 9.0)));
 	if (streak > 0.86 && abs(UV.x) < 0.9) c = mix(c, vec3(0.690, 0.875, 0.839), 0.65);
 	if (h2(floor(wp.xz * 9.0) + floor(t * 3.0) * 13.0) > 0.988) c = vec3(0.945, 0.973, 0.937);

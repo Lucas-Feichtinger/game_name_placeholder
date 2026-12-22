@@ -43,7 +43,8 @@ var gods_awake := false
 var favour := {}  # god id -> 0..100
 var drafted := {}  # island -> {tier: people serving as soldiers}; they hold no other job (set by the Army)
 var army_upkeep := 0.0  # gold/min the squads cost
-var _tick_id := 0
+var _open := {}  # pid -> true for each workshop in business, looked up once before an island's houses have their turn
+var _houses_turn := false
 
 
 func _init(w: World) -> void:
@@ -131,14 +132,34 @@ func need_met(house: Dictionary, g: String) -> float:
 
 
 ## Whether a workshop of this type within its reach of the house is in business: staffed, and not stopped for want of
-## what it uses. Its state changes every tick, so this is looked up each time, not cached with the coverage.
+## what it uses. Its state changes every tick, so only which ones are near is kept with the house (as their pids).
 func _working_near(house: Dictionary, type: String) -> bool:
+	if _houses_turn:
+		if house.get("_wg", -1) != world.gen:
+			house["_near"] = {}
+			house["_wg"] = world.gen
+		if not house["_near"].has(type):
+			house["_near"][type] = _pids_near(house, type)
+		for pid in house["_near"][type]:
+			if _open.has(pid):
+				return true
+		return false
 	var h := world.hub(house)
 	var reach: int = world.types[type].get("reach", 0)
 	for b in world.of_type(house["island"], type):
 		if Tile.distance(h, world.hub(b)) <= reach and in_business(b):
 			return true
 	return false
+
+
+func _pids_near(house: Dictionary, type: String) -> PackedInt32Array:
+	var h := world.hub(house)
+	var reach: int = world.types[type].get("reach", 0)
+	var pids := PackedInt32Array()
+	for b in world.of_type(house["island"], type):
+		if Tile.distance(h, world.hub(b)) <= reach:
+			pids.append(b["_pid"])
+	return pids
 
 
 func in_business(b: Dictionary) -> bool:
@@ -169,7 +190,7 @@ func _staff(s: Isle, tier: int) -> float:
 func cost_problem_of(cost: Dictionary, island: int) -> String:
 	if sandbox:
 		return ""
-	if gold < cost.get("gold", 0):
+	if cost.get("gold", 0) > 0 and gold < cost["gold"]:  # in debt one can still build what costs no gold
 		return "Not enough gold"
 	for g in cost:
 		if g != "gold" and isle(island).stock.get(g, 0.0) < cost[g]:
@@ -280,18 +301,17 @@ func _tick_gods(dt: float) -> void:
 
 
 func tick(dt: float) -> void:
-	_tick_id += 1
 	world.ensure_index()
-	var by_isle := {}
+	var by_isle := _by_isle()
 	for b in world.buildings:
 		if world.is_house(b["type"]):
 			reached = maxi(reached, int(b.get("tier", 1)) % 10)
-		if not by_isle.has(b["island"]):
-			by_isle[b["island"]] = []
-		by_isle[b["island"]].append(b)
 	var money := 0.0
 	for i in by_isle:
 		money += _tick_isle(i, by_isle[i], dt)
+	for i in isles.keys():
+		if not by_isle.has(i):  # its last building is gone: nobody lives, works or pays there any more
+			_tick_isle(i, [], dt)
 	_tick_gods(dt)
 	if not sandbox:
 		money -= army_upkeep / 60.0 * dt
@@ -299,17 +319,28 @@ func tick(dt: float) -> void:
 	income = money / dt * 60.0
 
 
-func _tick_isle(i: int, list: Array, dt: float) -> float:
-	var s := isle(i)
-	s.cap = capacity(i)
-	var houses: Array[Dictionary] = []
-	var producers: Array[Dictionary] = []
-	for b in list:
-		if world.is_house(b["type"]):
-			houses.append(b)
-		elif world.types[b["type"]].has("produce"):
-			producers.append(b)
+func _by_isle() -> Dictionary:
+	var by_isle := {}
+	for b in world.buildings:
+		if not by_isle.has(b["island"]):
+			by_isle[b["island"]] = []
+		by_isle[b["island"]].append(b)
+	return by_isle
 
+
+## After a load, for a game that may still be paused: the people and jobs of its islands, and nothing of the last game's money.
+func start_figures() -> void:
+	income = 0.0
+	drafted = {}
+	army_upkeep = 0.0
+	var by_isle := _by_isle()
+	for i in by_isle:
+		_count(i, by_isle[i].filter(func(b): return world.is_house(b["type"])), by_isle[i])
+
+
+## Who lives on an island and how many of them its workplaces want.
+func _count(i: int, houses: Array, list: Array) -> void:
+	var s := isle(i)
 	s.have.clear()
 	s.need.clear()
 	var people := {}
@@ -325,14 +356,33 @@ func _tick_isle(i: int, list: Array, dt: float) -> float:
 	for t in drafted.get(i, {}):  # soldiers come out of the workforce
 		s.have[t] = maxi(0, s.have.get(t, 0) - int(drafted[i][t]))
 
+
+func _tick_isle(i: int, list: Array, dt: float) -> float:
+	var s := isle(i)
+	s.cap = capacity(i)
+	var houses: Array[Dictionary] = []
+	var producers: Array[Dictionary] = []
+	for b in list:
+		if world.is_house(b["type"]):
+			houses.append(b)
+		elif world.types[b["type"]].has("produce"):
+			producers.append(b)
+
+	_count(i, houses, list)
 	for b in producers:
 		_produce(b, s, dt)
 	_consume(s, houses, dt)
 
+	_open.clear()
+	for b in producers:  # only a workshop with a reach can be one the neighbours like
+		if world.types[b["type"]].has("reach") and in_business(b):
+			_open[b["_pid"]] = true
+	_houses_turn = true
 	var money := 0.0
 	var tax_mult := mult("city")
 	for b in houses:
 		money += _house_tick(b, dt, tax_mult)
+	_houses_turn = false
 	var tax := money
 	for b in list:
 		if not sandbox:
@@ -363,13 +413,17 @@ func _produce(b: Dictionary, s: Isle, dt: float) -> void:
 	var area := _area(b)
 	var progress: float = b.get("progress", 0.0)
 	if progress < 1.0:
-		progress = minf(1.0, progress + dt / p["cycle"] * speed(b))
+		progress += dt / p["cycle"] * speed(b)
+		if absf(progress - 1.0) < 0.000001:  # fifteen fifteenths are a whole round: rounding must not cost another second
+			progress = 1.0
 		if area < 1.0:
 			var a := world.area_tiles(b)
 			b["status"] = ("Needs more forest (%d/%d)" if def["area"]["module"] == "trees" else "Needs more fields (%d/%d)") % [a.x, a.y]
 		else:
 			b["status"] = "Working" if r >= 1.0 else "Short of workers (%d%%)" % int(r * 100)
 	if progress >= 1.0:
+		var over := minf(progress - 1.0, 1.0)  # the rest of this second goes into the next round...
+		progress = 1.0  # ...unless the workshop has to wait: then nothing is saved up
 		var inputs: Dictionary = p.get("in", {})
 		var outputs: Dictionary = p["out"]
 		var missing := ""
@@ -392,7 +446,7 @@ func _produce(b: Dictionary, s: Isle, dt: float) -> void:
 					s.stock[g] -= inputs[g]
 				for g in outputs:
 					held[g] = held.get(g, 0.0) + outputs[g]
-				progress = 0.0
+				progress = over
 	b["progress"] = progress
 
 
@@ -418,10 +472,6 @@ func _consume(s: Isle, houses: Array[Dictionary], dt: float) -> void:
 				var was: float = before.get(t, {}).get(g, 0.0)
 				var avg := lerpf(was, got / want, minf(1.0, dt / SUPPLY_FADE))  # a running average: goods arrive in lumps
 				s.supply[t][g] = got / want if absf(avg - got / want) < 0.01 else avg
-
-
-func _grow(b: Dictionary, s: Isle, dt: float) -> void:
-	_house_tick(b, dt, 0.0)
 
 
 ## One pass over a house's needs: growth and tax used to ask need_met separately.

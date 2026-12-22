@@ -134,7 +134,8 @@ func _initialize() -> void:
 	check(arch.fighting and r2.hp < r2.max_hp(), "archers shoot from 7 away")
 	check(not r2.fighting and not r2.path.is_empty(), "the raiders run at them")
 	run(40)
-	check(not army.squads.has(r2) or not army.squads.has(arch), "one side breaks")
+	check(army.squads.has(r2) and not army.squads.has(arch), "caught alone and up close the archers break, the raiders stand")
+	check(r2.hp < r2.max_hp() * 0.5, "though it costs them more than half their strength: %.0f of %.0f left" % [r2.hp, r2.max_hp()])
 
 	# --- boarding and landing: a ship off the coast takes the squad aboard, lands it again ---
 	for s in army.squads.duplicate():
@@ -182,6 +183,8 @@ func _initialize() -> void:
 		if hb.is_empty() and w.island[h] == 0 and w.check("warehouse", h, 0).is_empty() and sea.has_dock({"tiles": w.footprint("warehouse", h, 0)}):
 			hb = w.place("warehouse", h, 0)
 	e.isle(0).stock["wine"] = 40.0
+	var all := func() -> float: return e.isle(0).stock.values().reduce(func(x: float, y: float) -> float: return x + y, 0.0)
+	var had: float = all.call()
 	check(army.raid(hb), "a raid sets sail")
 	var rd: Dictionary = army.raids[0]
 	check(rd["ship"].kind == "raider" and not rd["ship"].path.is_empty(), "the raiders' ship has a course")
@@ -193,8 +196,64 @@ func _initialize() -> void:
 		s.path = PackedVector2Array()
 	run(4)
 	check(e.isle(0).stock["wine"] < 40.0, "they loot the harbour: wine %.0f" % e.isle(0).stock["wine"])
-	run(60)
-	check(e.isle(0).stock["wine"] <= 40.0 - 2 * Army.LOOT_MAX + 0.5 or army.raids.is_empty() or rd["phase"] == "leaving", "they carry off what they can: %s" % rd["phase"])
+	for k in 300:
+		if army.raids:
+			run(1)
+	check(army.raids.is_empty(), "the raid comes to an end: %s" % rd["phase"])
+	check(is_equal_approx(had - all.call(), 2 * Army.LOOT_MAX), "both squads carried off all they can: %.0f goods" % (had - all.call()))
+	check(army.squads.filter(func(s): return s.kind == "raiders").is_empty(), "no raiders stay behind")
+	check(rd["ship"].has_meta("leaving"), "their ship sails off")
+
+	# --- a raid whose ship is sunk while its men are ashore: it ends all the same, and soldiers finish off the men ---
+	for beaten in [false, true]:
+		e.isle(0).stock["wine"] = 40.0
+		check(army.raid(hb), "another raid")
+		rd = army.raids[0]
+		for k in 200:
+			if rd["phase"] == "sailing":
+				run(1)
+		check(rd["phase"] == "ashore" and rd["squads"].size() == 2, "its men are ashore")
+		var wreck: Ship = rd["ship"]
+		ships.erase(wreck)
+		wreck.free()  # as the game does with a sunk ship
+		if beaten:
+			for s: Squad in rd["squads"]:
+				s.hp = 0.0
+		for k in 300:
+			if army.raids:
+				run(1)
+		check(army.raids.is_empty(), "with its ship gone the raid still ends (%s): %s" % ["beaten" if beaten else "left alone", rd["phase"]])
+		check(army.squads.filter(func(s): return s.kind == "raiders").is_empty(), "and its men are gone")
+	check(army.raid(hb), "and the next raid can come")
+	army.raids.clear()
+
+	# --- a squad that leaves the map is nobody's target any more, or the fight would go on with a freed node ---
+	var guard := squad("hoplites", a)
+	var thief := squad("raiders", a + Vector2(1, 0))
+	guard.target = thief
+	guard.fighting = true
+	army._drop(thief)
+	thief.free()
+	check(guard.target == null and not guard.fighting, "the hoplites let go of a squad that is gone")
+	run(1)
+
+	# --- squads in training are paid for: a save keeps them, in their barracks and with the time they still need ---
+	var bk2 := {}
+	for h in Tile.within(spot + Vector2i(0, -10), 30):
+		if bk2.is_empty() and w.check("barracks", h, 0).is_empty():
+			bk2 = w.place("barracks", h, 0)
+	army.training = [{"at": bk2, "kind": "archers", "left": 12.5}, {"at": bk, "kind": "hoplites", "left": 30.0}, {"at": bk2, "kind": "hoplites", "left": 30.0}]
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(SaveGame.pack(w, e, [], army)))
+	SaveGame.restore(saved, w, e)
+	SaveGame.restore_training(saved, army, w)
+	check(army.training.size() == 3 and army.training[0]["left"] == 12.5 and army.training[0]["kind"] == "archers", "three squads still in training: %s" % [army.training.map(func(q): return [q["kind"], q["left"]])])
+	var again: Dictionary = w.occupant[bk2["tiles"][0]]
+	check(army.queue_of(again).size() == 2 and army.queue_of(w.occupant[bk["tiles"][0]]).size() == 1, "each in its own barracks")
+	run(13)
+	check(army.squads.any(func(s): return s.kind == "archers" and s.home == 0) and army.queue_of(again).size() == 1, "and the first comes out when its time is up")
+	saved.erase("training")
+	SaveGame.restore_training(saved, army, w)
+	check(army.training.is_empty(), "a save from before has nobody in training")
 
 	troop_root.queue_free()
 	print("tests: %d failure(s)" % failures)

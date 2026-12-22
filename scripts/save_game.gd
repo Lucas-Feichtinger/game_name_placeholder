@@ -7,6 +7,7 @@ const PATH := "user://save.json"  # the quick save (F5)
 const AUTOSAVE_PATH := "user://autosave.json"
 const DIR := "user://saves"       # the saves made in the game menu
 const VERSION := 6  # 6: packed terrain (5: new islands, 4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
+const ASIDE := ".old"  # what a save is called while the new one takes its place
 const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders", "villa"]
 
 static var _job := -1  # autosave JSON+write still running, or -1
@@ -51,14 +52,49 @@ static func wait_write() -> String:
 
 
 static func _spill(path: String, head: Dictionary, data: Dictionary) -> String:
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		_job_err = "Could not save: " + error_string(FileAccess.get_open_error())
-		return _job_err
-	f.store_string(JSON.stringify(head) + "\n" + JSON.stringify(data))
-	_job_err = "" if f.get_error() == OK else "Could not save: " + error_string(f.get_error())
+	var game := JSON.stringify(data).to_utf8_buffer()
+	head["size"] = game.size()  # so that a file cut off halfway is recognised from its head
+	var all := (JSON.stringify(head) + "\n").to_utf8_buffer()
+	all.append_array(game)
+	var err := _swap_in(path, all)
+	_job_err = "" if err == OK else "Could not save: " + error_string(err)
 	return _job_err
+
+
+## Writes a file beside the old one and puts it in its place only once it is complete, so a crash or a full disk never
+## costs the old one. Godot's rename deletes the target first: the old file steps aside instead, and comes back if the
+## new one can't take its place.
+static func _swap_in(path: String, all: PackedByteArray) -> Error:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_buffer(all)
+	f.flush()
+	var err := f.get_error()
+	if err == OK and f.get_length() != all.size():
+		err = ERR_FILE_CANT_WRITE
+	f.close()
+	var had := FileAccess.file_exists(path)
+	if err == OK and had:
+		err = DirAccess.rename_absolute(path, path + ASIDE)
+		had = err == OK
+	if err == OK:
+		err = DirAccess.rename_absolute(tmp, path)
+		if had and err == OK:
+			DirAccess.remove_absolute(path + ASIDE)
+		elif had:
+			DirAccess.rename_absolute(path + ASIDE, path)
+	if err != OK:
+		DirAccess.remove_absolute(tmp)
+	return err
+
+
+## The game stopped between the two renames of _swap_in: the old save is still there, under its other name.
+static func _bring_back(path: String) -> void:
+	if FileAccess.file_exists(path + ASIDE) and not FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path + ASIDE, path)
 
 
 ## The whole game as plain data.
@@ -104,7 +140,13 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 				continue
 			squad_rows.append({"kind": s.kind, "side": s.side, "hp": s.hp, "pos": [s.position.x, s.position.z], "home": s.home,
 				"title": s.title, "post": [s.post.x, s.post.y] if s.post != Vector2.INF else null, "aboard": own.find(s.aboard) if s.aboard else -1})
-	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows,
+	var training := []  # squads being trained: paid for already
+	if army:
+		for q in army.training:
+			var at := int(farm_at.get(q["at"]["tiles"][0], -1))
+			if at >= 0:
+				training.append({"at": at, "kind": q["kind"], "left": q["left"]})
+	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows, "training": training,
 		"version": VERSION, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
 		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
@@ -116,9 +158,13 @@ static func all() -> Array[String]:
 	wait_write()
 	var found: Array[String] = []
 	for p: String in [PATH, AUTOSAVE_PATH]:
+		_bring_back(p)
 		if FileAccess.file_exists(p):
 			found.append(p)
 	if DirAccess.dir_exists_absolute(DIR):
+		for f in DirAccess.get_files_at(DIR):
+			if f.ends_with(ASIDE):
+				_bring_back(DIR.path_join(f.trim_suffix(ASIDE)))
 		for f in DirAccess.get_files_at(DIR):
 			if f.get_extension() == "json":
 				found.append(DIR.path_join(f))
@@ -157,7 +203,7 @@ static func head(path: String) -> Dictionary:
 		for b in d.get("buildings", []):
 			people += b.get("residents", 0.0)
 		d = {"version": d.get("version"), "people": people, "gold": d.get("gold", 0.0), "tier": d.get("reached", 1)}
-	d["ok"] = _readable(d.get("version"))
+	d["ok"] = _readable(d.get("version")) and f.get_length() - f.get_position() == int(d.get("size", f.get_length() - f.get_position()))  # older saves have no size
 	d["time"] = int(d.get("time", FileAccess.get_modified_time(path)))
 	return d
 
@@ -168,9 +214,14 @@ static func read(path := PATH) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var text := FileAccess.get_file_as_string(path)
-	var d = JSON.parse_string(text.substr(text.find("\n") + 1) if text.contains("\n") else text)
+	var j := JSON.new()  # a file cut off halfway doesn't parse
+	if j.parse(text.substr(text.find("\n") + 1) if text.contains("\n") else text) != OK:
+		return {}
+	var d = j.data
 	if not (d is Dictionary and _readable(d.get("version"))
 			and d.has_all(["seed", "cols", "rows", "terrain", "gold", "upgrades_on", "isles", "buildings", "ships"])):
+		return {}
+	if _unpack(str(d["terrain"]), int(d["cols"]) * int(d["rows"])).is_empty():  # damaged
 		return {}
 	return d
 
@@ -198,7 +249,7 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 		var tiles: Array[Vector2i] = []
 		for p in row["tiles"]:
 			tiles.append(Vector2i(p[0], p[1]))
-		var b := world.add(row["type"], tiles)
+		var b := world.add(row["type"], tiles, false)
 		for k in BUILDING_FIELDS:
 			if row.has(k):
 				b[k] = row[k]
@@ -207,7 +258,6 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 				b[k] = int(b[k])
 	for k in d["buildings"].size():  # fields back to their farms, once all are standing
 		var f: Dictionary = world.buildings[k]
-		f.erase("owner")
 		if int(d["buildings"][k].get("owner", -1)) >= 0:
 			f["owner"] = world.buildings[int(d["buildings"][k]["owner"])]
 	for b in world.buildings.duplicate():
@@ -230,23 +280,38 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 				elif d["supply"].get(k, {}).get(str(tier), {}).has(g):
 					s.supply[tier][g] = d["supply"][k][str(tier)][g]
 	world.gen += 1
+	economy.start_figures()
 	world._drop_walk_grids()  # same map: generate is skipped, and the walk grids still hold the last game's terrain
+
+
+## The squads in training back to their barracks. Call after restore().
+static func restore_training(d: Dictionary, army: Army, world: World) -> void:
+	army.training.clear()
+	for row in d.get("training", []):  # older saves have none
+		army.training.append({"at": world.buildings[int(row["at"])], "kind": row["kind"], "left": float(row["left"])})
 
 
 ## Packed ZSTD+base64, or the old one-character-per-tile string. Same tile order as pack: for h in world.terrain.
 static func _restore_terrain(t: String, world: World) -> void:
-	var n := world.terrain.size()
-	if t.length() == n and _digits(t):
-		var i := 0
-		for h in world.terrain:
-			world.terrain[h] = t.unicode_at(i) - 48
-			i += 1
-		return
-	var raw := Marshalls.base64_to_raw(t).decompress(n, FileAccess.COMPRESSION_ZSTD)
+	var raw := _unpack(t, world.terrain.size())
 	var i := 0
 	for h in world.terrain:
 		world.terrain[h] = raw[i]
 		i += 1
+
+
+## A kind for each of n tiles, or nothing if that is not what the text holds.
+static func _unpack(t: String, n: int) -> PackedByteArray:
+	var raw := PackedByteArray()
+	if t.length() == n and _digits(t):
+		raw = t.to_ascii_buffer()
+		for i in n:
+			raw[i] -= 48
+		return raw
+	var packed := Marshalls.base64_to_raw(t)
+	if not packed.is_empty() and n > 0:
+		raw = packed.decompress(n, FileAccess.COMPRESSION_ZSTD)
+	return raw if raw.size() == n else PackedByteArray()
 
 
 static func _digits(t: String) -> bool:

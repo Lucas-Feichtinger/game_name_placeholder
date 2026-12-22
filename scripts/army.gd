@@ -243,7 +243,6 @@ func _walls(dt: float) -> void:
 			if d <= best_d:
 				best = s
 				best_d = d
-		b["shooting"] = best
 		b["status"] = ("Shooting at " + best.title.to_lower()) if best else ("Holding the island" if enemy else "Keeping watch")
 		if best:
 			_hit(best, g["attack"] * strength * dt)
@@ -276,11 +275,6 @@ func _heal(s: Squad, dt: float) -> void:
 
 func _kill(s: Squad) -> void:
 	s.lose_men()
-	squads.erase(s)
-	for o in squads:
-		if is_same(o.target, s):
-			o.target = null
-			o.fighting = false
 	if s.side == "player":
 		news.emit("%s has fallen" % s.title)
 	else:
@@ -293,6 +287,16 @@ func _kill(s: Squad) -> void:
 				stock[g] = stock.get(g, 0.0) + s.loot[g]
 			back = ", the loot recovered"
 		news.emit("%s beaten! +%d gold%s" % [Squad.KINDS[s.kind]["name"], bounty, back])
+	_drop(s)
+
+
+## A squad is gone, one way or another: nobody goes on fighting it, and the view drops it.
+func _drop(s: Squad) -> void:
+	squads.erase(s)
+	for o in squads:
+		if is_same(o.target, s):
+			o.target = null
+			o.fighting = false
 	removed.emit(s)
 
 
@@ -381,10 +385,10 @@ func _offshore(p: Vector2, dist: float) -> Vector2:
 ## A raid's course: sail in, land the raiders, loot the harbour, carry it back aboard, sail off.
 func _raids(dt: float) -> void:
 	for r in raids.duplicate():
-		var ship: Ship = r["ship"]
-		var crew: Array = r["squads"].filter(func(s): return squads.has(s))
+		var ship = r["ship"]  # untyped: once sunk it is freed, and a freed ship fits no type
+		var crew: Array = r["squads"].filter(func(s): return is_instance_valid(s) and squads.has(s))
 		r["squads"] = crew
-		var sunk: bool = not ships.has(ship) or ship.hp <= 0.0
+		var sunk: bool = not is_instance_valid(ship) or not ships.has(ship) or ship.hp <= 0.0
 		match r["phase"]:
 			"sailing":
 				if sunk:
@@ -433,10 +437,9 @@ func _raids(dt: float) -> void:
 					var took := 0.0
 					for s: Squad in crew:
 						took += _carried(s)
-						squads.erase(s)
-						removed.emit(s)
+						_drop(s)
 					if crew:
-						news.emit("The pirates sailed off with %d goods" % int(took))
+						news.emit("The pirates %s with %d goods" % ["slipped away" if sunk else "sailed off", int(took)])
 					if not sunk:
 						_sail_off(ship)
 					raids.erase(r)
@@ -523,8 +526,7 @@ func land(ship: Ship) -> int:
 ## A ship went down: whoever was aboard goes down with it.
 func lost_with(ship: Ship) -> void:
 	for s: Squad in ship.troops:
-		squads.erase(s)
-		removed.emit(s)
+		_drop(s)
 	if ship.troops:
 		news.emit("%d squad%s drowned with the ship" % [ship.troops.size(), "" if ship.troops.size() == 1 else "s"])
 	ship.troops.clear()

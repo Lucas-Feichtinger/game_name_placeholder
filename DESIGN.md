@@ -41,7 +41,7 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
     - **Three versions** for the distance, from zoom 60 and 205 on: 600, 140 and 24 triangles at most.
     - **Wind:** crowns sway in whole picture pixels (`sway` in `world.gdshader`, only on the trees' own material).
     - **Yards:** `Models._tree`, `_cypress` and `_olive_tree` put the same trees into a building's mesh as a part of its own (`Trees.into`).
-  - Roads cannot climb a cliff; carriers can. A carrier's route counts only each tile's walking time, with no extra cost for climbing (user, 2026-12-22: "remove the climbing"; built in performance step 1). A diagonal step takes √2 times as long as a straight one (user, 2026-12-22; today carriers cross diagonals 41% too fast). No building may straddle a cliff, or ground of 3+ levels between neighbouring tiles ("Too steep").
+  - Roads cannot climb a cliff; carriers can. A carrier's route counts only each tile's walking time, with no extra cost for climbing (user, 2026-12-22: "remove the climbing"; built in performance step 1). A diagonal step takes √2 times as long as a straight one (user, 2026-12-22). No building may straddle a cliff, or ground of 3+ levels between neighbouring tiles ("Too steep").
   - Buildings can go anywhere on land except mountains, cliff faces and rivers. The ground is drawn to their plot, and the building **leans with the hill**, by half the slope and at most 10°, so it looks built uphill. What stands at the water stays level. When it is pulled down, the hill comes back.
   - **People** are small Greek figures, about five heads tall:
     - **Body:** a chiton with a flared skirt (knee length, or ankle length with a bun and headband), a belt at the waist, and on some a himation draped over the left shoulder.
@@ -51,7 +51,6 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
     - **Joints:** arms swing at the shoulder, legs at the hip, and the body bends at the hip.
     - **Movement:** walkers stride with swinging arms and a step bob. Two-handed jobs use both arms, and carriers bring sacks home on the shoulder, steadied with a raised hand.
 - **Fertility per island:** each island can grow only some crops (olives here, grapes there). Some resources exist only in one region (tin and silver in the west, silk and jade in the east).
-- **Navigation:** minimap, plus "jump to region" buttons, because the map is large.
 - **Performance:** only visible chunks are drawn. Off-screen buildings are simulated as numbers only (no walking workers or animations).
   - **Lookups, not scans (2026-12-22).** `World.gen` moves whenever a building, its tiles or a field owner changes, and at the end of `SaveGame.restore`. Buildings are indexed by island and type. Field claims are made in one ordered pass per kind and kept until `gen` moves. Service reach is marked per tile. The economy tick of the 838-building town fell from about 43 ms to about 3.5 ms, with the same gold, residents and stock after 60 ticks.
   - **Carrier paths (2026-12-22).** Walking uses one `AStarGrid2D` per island. A step costs only the tile's walking time: roads stay quick, forest and rock stay slow, and height adds nothing (user: "remove the climbing", "switch to the astar pathfinding"). A diagonal may pass a corner when at least one side is open, and may not squeeze between two blocked tiles. A path is kept per (depot, workshop) and thrown away when a tile on it changes, a road or path is laid in the box round its ends plus 4 tiles, or either end moves. At most one new path is worked out per frame. Loading a save of the same map rebuilds those grids from the restored terrain.
@@ -149,28 +148,27 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 | Size | Tiles | Shape | Buildings |
 |---|---|---|---|
 | Small | 4 | 2×2 | houses, workshops, farmhouses |
-| Harbour | 6 | 3×2 | the harbour |
+| Harbour | 14 | 4×3 and a pier of 2 | the harbour, the only building that is not a plain rectangle |
 | Medium | 6 | 3×2 | agora, shipwright, architects, smelter, foundry, barracks |
 | Big | 8 | 4×2 | temple, bathhouse, gymnasium |
 | Orchard patch | 2 | 2×1 | olive and vine patches, pastures, the watchtower |
 | Field | 1 | 1 | fields and roads |
 
-- **Every building is a full rectangle** (user, 2026-12-18: "no odd numbers"), so there are no 5-tile shapes. Fields and roads are single tiles.
-- Models laid out for the old hex plots are squeezed onto their rectangle when built: each axis only as far as it needs (2×2 workshops lose about 20% of their depth), then shifted inside. Nothing sticks into a neighbour's tiles.
+- **Every building is a full rectangle** (user, 2026-12-18: "no odd numbers"), so there are no 5-tile shapes. Fields and roads are single tiles. The harbour with its pier is the one exception.
+- New models fit their plot by themselves. Older ones, laid out before the square tiles, are squeezed onto their rectangle when built (`Models.building`), so nothing sticks into a neighbour's tiles.
 - A fishery has its front row of two tiles on the water.
 - All buildings rotate in 90° steps (R) and can be mirrored (F), which swaps left and right.
-- **While placing**, every hex within 9 of the mouse gets an outline so the grid shows. Built-on hexes are outlined red-brown, roads gold, and water, rock and rivers dark grey.
+- **While placing**, every tile within 9 of the mouse gets an outline so the grid shows. Built-on tiles are outlined red-brown, roads gold, and water, rock and rivers dark grey.
 - Build-menu buttons show only the building's icon (the product badge in the corner was removed 2026-12-18). The round badges over workplaces only show while Alt is held.
 - Goods icons are detailed pixel pictures that fill their square (see **Hand-drawn icons** in section 10).
-- **Modules (Anno-style):** farms, orchards, vineyards, flax, pastures and lumberjacks need area tiles around them, placed by the player within 6 hexes. Production speed = share of the tiles they want. Grain and flax fields are 1 hex; orchards, vineyards and pastures are 2-hex patches. Lumberjacks count natural forest and planted trees and want 24 hexes. Area hexes are not shared: each producer works the nearest matching hexes not already worked by an older producer of the same kind, and they free up when that one is demolished. The hexes a producer works are shaded inside its radius when it is selected or being placed. After placing a producer the tool switches to its fields.
+- **Modules (Anno-style):** farms, orchards, vineyards, flax, pastures and lumberjacks need area tiles around them, placed by the player within 6 tiles. Production speed = share of the tiles they want. Grain and flax fields are 1 tile; orchards, vineyards and pastures are 2-tile patches. Lumberjacks count natural forest and planted trees and want 24 tiles. Area tiles are not shared: each producer works the nearest matching tiles not already worked by an older producer of the same kind, and they free up when that one is demolished. The tiles a producer works are shaded inside its radius when it is selected or being placed. After placing a producer the tool switches to its fields.
 - Buildings can stand anywhere on free land; roads are optional (later they speed up marching squads). Production buildings need workers from the island's houses.
-- **Roads** are laid by clicking a start and an end (dirt path 1 gold, stone road 5 gold + 1 poros per hex).
+- **Roads** are laid by clicking a start and an end (dirt path 10 gold, stone road 10 gold + 1 poros per tile; user, 2026-12-22).
 - A new game starts with 5000 gold (2026-12-18).
   - The route finds its own way: around buildings, water and mountains, over rivers on a bridge, preferring gentle slopes and existing roads.
   - A preview shows the route and its price. The next leg starts where the last one ended. Esc or right-click stops.
-  - Roads are **curves, not rows of tiles**: each is drawn as one winding line through the middles of its tiles, with junctions flowing into each other and an uneven verge. Stone roads are laid with cobbles of every size, whole stones at the edge and earth and grass in the joints; dirt paths are trodden pale in the middle. Dead ends turn toward the building they serve.
+  - Roads are **curves, not rows of tiles**: each is drawn as one winding line through the middles of its tiles, with junctions flowing into each other and an uneven verge. Stone roads are laid with the same pale slabs as the yards (`slab_at`, 2026-12-22); dirt paths are trodden pale in the middle. Dead ends turn toward the building they serve.
 - Each house has a **service radius** for markets, shrines and similar buildings.
-- Prototype of placement and rotation: the hex demo built during planning.
 
 ## 5. Economy
 
@@ -195,14 +193,14 @@ Tiers 1 to 3 are the three classes of Sparta: **Helots, Perioikoi, Spartiates** 
 
 Tiers 4-5 are unchanged and will be reworked later.
 
-- **Public buildings** (temple, agora, bathhouse, gymnasium, architects' guild) serve every house within 6 hexes on the same island.
+- **Public buildings** (temple, agora, bathhouse, gymnasium, architects' guild) serve every house within 12 tiles on the same island.
 - **Building materials:** wood (tier 1), poros stone (tier 2: limestone quarry → stonemason), copper tools (tier 3: wood → charcoal burner → charcoal; copper mine → ore; smelter: ore + charcoal → copper; toolsmith: copper + wood → tools), diagrammata (tier 3: architects' guild, for public buildings: goat farm → hides → parchment maker → parchment → architects).
 - **Cloth and ships:** flax field → linen weaver → linen → tailor (chitons) or sailmaker (sails). The shipwright (Naupegeion) builds triremes from gold, wood and sails.
 
 **Planned:**
 - **Postponed:** fires that break out in houses and spread, and a **fire watch** in reach that puts them out.
 
-Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes, marble · **Kythos** tin, murex. Mines and quarries must stand next to rock: a mountain, or the foot of an inland cliff. Placing a quarry or mine **snaps** it to the best spot against the rock (within a hex of the mouse) and turns its cut face or tunnel heap to the rock. A cliff behind a quarry shows freshly cut stone with blocks at its foot.
+Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes, marble · **Kythos** tin, murex. Mines and quarries must stand next to rock: a mountain, or the foot of an inland cliff. Placing a quarry or mine **snaps** it to the best spot against the rock (within a tile of the mouse) and turns its cut face or tunnel heap to the rock. A cliff behind a quarry shows freshly cut stone with blocks at its foot.
 
 ### 5.2 Jade-isle tiers (3)
 | Tier | Needs | Unlocks |
@@ -233,31 +231,19 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
 - grain → mill → bakery → **bread**
 - grapes → winepress → **wine** (shipped in amphorae)
 - olives → olive press → **olive oil**
-  - **Olive grove look** (2026-12-21): a fieldstone store at the back left, thatch of separate straw strands, and the crushing yard in front of it. A ring of stones round a dark basin, a millstone on a beam, barrels, baskets, two amphorae, a hoe and one old olive tree. Not the old cottage and lean-to.
   - **Olive fields:** rich dark worked soil (clods, faint furrows, pebbles, straw) with old olive trees in rows. Each tree has a twisted trunk splitting into limbs, branches out to clumps of narrow silver-green leaves, and a few olives.
   - Fields are ringed by dry-stone walls: rough, pointed, uneven rocks heaped without mortar, the odd stone standing on end, with moss, lichen and grass at the foot. Neighbouring fields share one wall, and a plank gate between two rough standing stones faces the farm.
   - Fields, area modules and buildings all follow the slope of the land.
-- **Design every building from its job.** List what the trade needs to get its work done, lay those workspaces out first, and build the house around them. For example, a sailmaker needs a long table to lay out and sew canvas, a bucket of paint or dye, and an open roof to work under. Each layout is unique to its building, never the shared homestead plan, and it fills every hex of the footprint: the buildings stay ordinary rectangles, placed to use the whole plot, with no centred box.
+- **Design every building from its job.** List what the trade needs to get its work done, lay those workspaces out first, and build the house around them. For example, a sailmaker needs a long table to lay out and sew canvas, a bucket of paint or dye, and an open roof to work under. Each layout is unique to its building, never the shared homestead plan, and it fills every tile of the footprint: the buildings stay ordinary rectangles, placed to use the whole plot, with no centred box.
 - **Every building has the new harbour's level of detail, but its own form.** The harbour and the tier 1 buildings are the benchmark for detail, not a template. Each building must say what it is at a glance. Looks follow `references/grape-farm.jpg`, `farm-wheat.jpg`, `warehouse.jpg`, `warehouse1.jpg` and `bakery.jpg`: two-storey houses with a stone ground floor and coloured plaster above, outside stairs, balconies and awnings, tall stone chimneys, arched doors, and courtyard wings.
-- **Grain fields** match the olive field's ground: rich, plowed brown soil with pebbles and stone chips. Loose field stones lie along the outer edges, with no wall. Ripe wheat is sown in rows from tip to tip of each hex, each stalk with a nodding bearded ear.
-- **Workplaces without a harbour or warehouse within 12 hexes** stop once they hold 4 goods. Placing one there shows a warning, and an idle worker stands at its spot.
-  - **Logging camp** (2026-12-22): no house. Back left, a canvas tent open toward the path, a bed with a red blanket, a pack and a jar, and a kettle on a tripod over a fire in front of the mouth. Back right, three rows of long trunks between stakes, turned so the length shows and the cut ends still face the path. Front left, a narrow saw gantry 1.1 high, set forward of the tent so it is not a floor under the canvas: a fat trunk across it, a two-man saw facing the path, sawdust, wedges and a mallet. Front right, a chopping block with an axe left in it, a wall of split wood, planks drying, and the chopper in front of the block. A sledge with a trunk at the front left, a coil of rope, and three stumps. The red blanket is the one bright colour.
-  - **Mill:** a mule mill open to the sky as at Pompeii. An hourglass millstone with a mule harnessed to the beam, walking its worn ring inside a stone kerb, plus a small grain store, flour sacks, a sieve and a cart.
+- **Grain fields** match the olive field's ground: rich, plowed brown soil with pebbles and stone chips. Loose field stones lie along the outer edges, with no wall. Ripe wheat is sown in rows from tip to tip of each tile, each stalk with a nodding bearded ear.
+- **Workplaces without a harbour or warehouse within 12 tiles** stop once they hold 5 goods. Placing one there shows a warning, and an idle worker stands at its spot.
+  - The looks of the harbour and of all tier 1 and tier 2 buildings are in section 10, **Building forms**. The forms below are the older models that still stand in the game.
   - **Grape farm:** a tall two-storey stone farmhouse with quoins, a steep mossy roof and a chimney, a long low wing with a plank awning, an arched door under a vine, vine rows on wires, a treading vat, crates of grapes and barrels.
-  - **Bakery:** a stone ground floor with an arched door and a pink plaster upper floor, outside stairs to a porch, a round stone oven chimney, a shingled lean-to over the glowing oven with shelves of loaves, an oleander and a cypress.
-  - **Grain farm:** an L-shaped farmstead with a tall barn (big arched door, stone chimney) and a stable wing, a vine pergola over a table, and a threshing floor.
-  - **Warehouse:** a whitewashed stone ground floor and a terracotta upper storey jutting out on joists, a balcony, outside stairs, lanterns, crates, barrels, bales and a cart.
-  - **Weaver:** a long whitewashed weaving shed whose whole front opens onto the yard between timber posts. Its roof is highest at the front so the looms inside stay in view: three upright warp-weighted looms with cream, blue and terracotta cloth, warp threads and rows of clay weights, and the weaver at work between them. Skeins hang on the back wall; the yard has a table of folded cloth, bolts, baskets of fleece and a cloth line.
-  - **Tier 1 houses** come in four layouts, picked at random by position (a hash of the tile, so the same house always looks the same). The houses are sculpted models (see **Sculpted houses** in section 10), 1.5 to 2.4 units long, on a plot of 3.2 × 3.2; each has its own shape, roof and shutter colour:
-    1. **The stone hut:** field stones with squared corner stones, a steep reed roof held down by ropes with hanging stones, poles crossed over the gables, blue shutters, a plank door in the east gable with garlic beside it, a stone bench, ivy. Round it a paved yard with a small well inside a low wall, a fig tree, an open stable with the donkey, a kitchen garden.
-    2. **The mud house:** soft clay walls with a whitewashed rim round every opening, green door and shutters, a lamp in a niche. A flat thatch on round beams, held down by poles, with figs drying on a mat and a broken jar for a chimney. A low store room leans on the west side with a ladder up to the roofs, a clay bread oven on the east. Before it a wide paved place, a bench, a little tree, bushes, an herb bed.
-    3. **The big stone house:** its right third is a storey higher with the gable to the front: field stones below, whitewash above a ring of beams, a ladder up to the loft with its sacks. Red door and shutters, a vine with grapes over the door. Its front yard lies inside a low stone wall, with a wooden arch for the gate, a path, a tree, jars and a vegetable bed.
-    4. **The hut of the hen yard:** an old kind, long with a round west end. A steep, low roof on a ring of posts, a tied sheaf on top, a porch on two trunks with a goat's skull over it, the door ajar. Before it the henhouse in a woven run, a hay rick, a woodpile, laundry.
-  - **Fishery:** stands half on the shore, half on the water: a whitewashed cottage with nets drying on poles and a fish rack on its two shore hexes, and a plank jetty on piles over its two water hexes, with baskets of the catch and a rowboat moored alongside at sea level. Placing it snaps it (within two hexes of the mouse) to the nearest spot and turn where exactly its two water hexes are on the sea. Carriers collect from its shore hex.
-  - **Potter:** an open mud-rendered shed (the same open-front shed as the weaver) with the potter at the wheel and a pot rising on it, a water tub and a shelf of fresh pots; a mud-brick domed kiln on the right hex with its stoke hole glowing, smoke at the vent and firewood beside it; drying shelves of pale greenware on the left; a clay settling pit, finished black-figure jars and a heap of broken sherds in the yard.
-  - Workplaces above tier 1 still use the shared plan until they are grown the same way: cottage on the back and left tiles, lean-to on the right, the trade's work in the yard on the front. Farms are mud-rendered, town workshops whitewashed; sheep, goat and charcoal homesteads are thatched. Eastern ones use a rendered cottage with red posts, lattice windows and upturned tiled eaves.
-  - Every rendered wall (houses, civic buildings, furnaces) gets the damp foot, flaked patches, cracks, eave stain and moss; every gable roof gets antefixes, beam ends, a round ridge, moss and odd tiles. Stone walls get moss at the foot.
-  - Yards are full of the work: threshing floor, grape vat, flax stooks, wattle pens with sheep and goats, clay pit with drying bricks, looms, presses, dye vats, a forge and anvil, woodpiles and a chopping block, a smoking charcoal mound, a timbered adit with an ore cart, a stepped quarry face with a lifting tripod, an upturned boat and drying racks.
+  - **Fishery:** its back row stands on the shore, its front row on the water. Placing it snaps it (within two tiles of the mouse) to the nearest spot and turn where exactly its two front tiles are on the sea. Carriers collect from its shore side.
+  - Eastern workplaces use a rendered cottage with red posts, lattice windows and upturned tiled eaves.
+  - On the older models every rendered wall (houses, civic buildings, furnaces) gets the damp foot, flaked patches, cracks, eave stain and moss; every gable roof gets antefixes, beam ends, a round ridge, moss and odd tiles. Stone walls get moss at the foot.
+  - Yards show the work of the trade: a few clear work places with open ground between them, not every corner filled (user, 2026-12-22: "too cramped with things").
 - sheep → weaver → **wool clothing**
 - clay pit → potter → **pottery / amphorae**
 - copper + **tin** → foundry → **bronze** → tools / weapons / armour
@@ -287,13 +273,13 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 - Wood (bamboo in the east) costs rise with the tier: tier 2 workplaces cost twice the wood they did, tier 3 workplaces 2.5 times, and the later civic buildings (agora, bathhouse, gymnasium, architects, shipwright) 10-18 wood.
 - Residents are the workforce of their tier. Production slows when there aren't enough of them, so upgrading every house leaves the tier-1 jobs empty. The "Upgrades on/off" switch controls this.
 - One shared island storage (50 per good, +50 per harbour). Warehouses add none, they only send carriers (user, 2026-12-20). Anything over the limit stays, but no more comes in.
-- **Carriers (Anno-style):** workplaces keep what they make, up to 4 of each good, then stop ("Waiting for a carrier").
-  - Harbours (3 carriers) and inland warehouses (2 carriers) send carriers to the workplaces within 12 hexes, fullest first. A carrier walks there, takes up to 4 goods and carries them home into storage.
-  - Walking is quicker on roads (0.3 s per hex) than over meadow (0.7 s), and slow through forest, rivers, mountains and other buildings.
+- **Carriers (Anno-style):** workplaces keep what they make, up to 5 of each good (`Economy.HOLD`), then stop ("Waiting for a carrier").
+  - Harbours (3 carriers) and inland warehouses (2 carriers) send carriers to the workplaces within 12 tiles, fullest first. A carrier walks there, takes up to 4 goods and carries them home into storage.
+  - Walking is quicker on roads (0.3 s per tile) than over meadow (0.7 s), and slow through forest, rivers, mountains and other buildings.
   - A workplace with no harbour or warehouse in reach says so and fills up.
   - Inputs for workshops still come straight from storage. Wagons come later.
-- **Harbour** (the main dock): where ships dock and trade. A limestone stoa with a colonnade and tiled roof on a flagstone quay, with amphorae, sacks, crates, a wooden crane, mooring stones, an olive tree and a cypress. A stone pier with a lamp runs out to where the ships tie up. While placing it, it turns its quay to the sea by itself.
-- **Warehouse** (inland, 4 hexes, 150 gold + 4 wood): see the warehouse look above, for collecting goods far from the coast.
+- **Harbour** (the main dock): where ships dock and trade. Its look is in section 10; how it finds its place in the water is under **The harbour stands half in the water** there.
+- **Warehouse** (inland, 4 tiles, 150 gold + 4 wood): for collecting goods far from the coast.
 
 ## 6. Trade
 
@@ -305,7 +291,7 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 
 **Ship control (2026-12-17)**
 - **Right-click to sail.** With one of your ships selected, right-click the sea and it sails to exactly that spot; right-click a harbour and it ties up at the quay. The order replaces its route and any escort, and it anchors on arrival until it gets a new order or **Resume route**. **Drop anchor** stops it where it is. With a building tool in hand, right-click still cancels the tool.
-- **Free movement.** Ships are not tied to hex centres. A route is found over the sea hexes and then pulled straight wherever open water allows, keeping a little room off the coast. Ships stop on the exact spot, easing in over the last stretch. Trade routes, chases and escorts all use the same routing.
+- **Free movement.** Ships are not tied to tile centres. A route is found over the sea tiles and then pulled straight wherever open water allows, keeping a little room off the coast. Ships stop on the exact spot, easing in over the last stretch. Trade routes, chases and escorts all use the same routing.
 - **Several ships** (user, 2026-12-20): drag a box with the left button over ships to select them; touching a ship is enough, Shift adds more, pirates are never picked, and soldiers in the box go first. Right-click sends them all, spread out round the spot. The panel, its route and its buttons are about the first ship; if it sinks, the next takes its place. Screenshot: `--fleet`.
 - **On the water:** each selected ship has a gold ring, its course is dotted across the water, and a pulsing terracotta ring marks a right-click destination. Enemy ships get a red ring.
 - **Ship panel** (user, 2026-12-21: "more intuitive with only necessairy things"): picture, name, what it is doing, the hold, its route on one line, and the orders that make sense right now. The hull shows only once it is damaged; speed, attack and what the kind is for are on the card of the picture. The route editor folds out of the route line until the trading screen replaces it (`tasks/trading/TASK.md`).
@@ -396,14 +382,14 @@ Troops cost goods and population: hoplites need bronze armour + weapons + Sparti
 | Guards (pirates) | 8 | 28 | 10 | close | — | — | — | — | bounty 80 |
 
 - **Buildings (Army tab):**
-  - Barracks: 6 hexes, a drill yard, tier 3. Trains one squad at a time. Wounded squads near it heal 1.5 HP per man per second.
+  - Barracks: 6 tiles, a drill yard, tier 3. Trains one squad at a time. Wounded squads near it heal 1.5 HP per man per second.
   - Armoury: bronze + hides → armour, 4 Spartiates.
   - Bowyer: wood + hides → bows, 3 Perioikoi.
-  - Watchtower: 2 hexes, 2 Perioikoi. Shoots raiders within 9 for 6/s.
+  - Watchtower: 2 tiles, 2 Perioikoi. Shoots raiders within 9 for 6/s.
 - **Soldiers come out of the workforce.** Each squad's men are counted out of their tier's residents on their home island for as long as it lives (`Economy.drafted`). A big army empties workshops.
 - **Orders:**
   - Click a squad, or drag a box round several (Shift adds or drops one).
-  - Right-click the ground to march: free movement, string-pulled over the hexes and never across water.
+  - Right-click the ground to march: free movement, string-pulled over the tiles and never across water.
   - Right-click an enemy squad or the stockade to attack it, or your ship to go aboard.
   - Squads fight whatever comes within reach on their own. Men fall one by one as HP drops; a squad at 0 is gone.
 - **Ships carry squads:** each squad takes one hold slot. "Land troops" puts them on the nearest shore within reach. A ship that sinks drowns everyone aboard.
@@ -424,7 +410,7 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
 
 - **3D pixel art** (since December 2026, after the reference pictures in `references/`). This replaces the earlier low-poly look.
   - The world is drawn in 3D into a small picture, about 340 rows. That picture is shown enlarged by a whole number with no smoothing.
-  - **Zooming out, the pixels get finer** (2026-12-19, "i dont want it to get too pixelated"). Up to zoom 42 (`CameraRig.SHARPEN_FROM`; the game starts at 40) they keep their size. Further out they shrink step by step until one game pixel is one screen pixel: at 1080p 3×3, then 2×2, then 1×1. So a house keeps about the same number of pixels until it is three times as far away, and beyond that it is as sharp as the screen can show. At 4K they stop at 2×2 (`MOST_ROWS`). The window always shows the same stretch of land whatever the pixel size, so nothing jumps at a step. How far it goes is a setting.
+  - **Zooming out, the pixels get finer** (2026-12-19, "i dont want it to get too pixelated"). Up to about zoom 55 (the game starts at 40) they keep their size. Further out they shrink step by step until one game pixel is one screen pixel: at 1080p 3×3, 2×2 from about zoom 55, 1×1 from about 110 (`CameraRig.SHARPEN_FROM`). So a house keeps about the same number of pixels until it is three times as far away, and beyond that it is as sharp as the screen can show. At 4K they stop at 2×2 (`MOST_ROWS`). The window always shows the same stretch of land whatever the pixel size, so nothing jumps at a step. How far it goes is a setting.
   - What is drawn per picture pixel has to stand this: lines and outlines are one pixel thin, and fine patterns fade out by world units per pixel, not by zoom (the sea's dither, wave crests and glints).
   - **Zooming in, Grow makes the pixels bigger** so a model keeps the look it has at the starting zoom. The sea's dither, caustic sparkle and sun glints fade as those pixels grow (`CameraRig.pixel_grow`, `pixel_grow` in the sea shader): at the closest zoom each dither cell would otherwise sit on the screen as a block. The starting zoom keeps the old dither. `tests/test_camera.gd` and `tests/test_menu.gd` check that the sea is told how far the pixels have grown.
   - The orthographic camera is pitched 40° and turns in 90° steps. It snaps to whole pixels, so pixels never swim.
@@ -432,8 +418,7 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
   - Shadows (2026-12-17): the sun stands 36° high, so everything casts a long, crisp shadow. Sun 1.4 against a cool ambient of 0.4 (a6b4e6), so the shade is about half as bright as sunlit ground. Shadow map 8192, no fade, bias 0.01, normal bias 0.3 (the default normal bias wiped every shadow off the ground).
   - Outlines come from the depth and normal buffers: a dark line on solid silhouettes, a light line on ridges and corners, and a soft line around tree crowns.
   - One material (`shaders/world.gdshader`) covers models and plants. The pixel textures are made in code (`pixel_art.gd`) at 16 texels per world unit: plaster, masonry, barrel roof tiles, planks, thatch, grass, sand, rock, cliff, cobbles, dirt, field, marble and flagstones.
-  - Sculpted models have their own material (`shaders/painted.gdshader`), see **Sculpted houses**.
-  - Plants are camera-facing sprite cards: pine, oak and olive crowns, cypresses, bushes, grass tufts, flowers and vines.
+  - Trees are grown meshes covered with small leaf sprays (`scripts/trees.gd`, see **Trees**). Low plants (bushes, grass tufts, flowers, vines) are sprite cards.
   - **The sea** is drawn on its own grid of 8 pixels per unit:
     - Depth bands meet in ordered dithering, from water over pale sand through turquoise and teal to navy, with slow patches far out. The dither, the caustic sparkle and the sun glints fade when Grow makes the picture pixels large, so close water stays in bands and does not break into blocks (2026-12-22).
     - In the shallows you see rippled sand and moving caustic light.
@@ -447,9 +432,9 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
     - The references for all this are `references/detail guideline.jpg` (dabs of colour, broom, reeds), `rocky-area.jpg` (rocks), `landscape.jpg`, `landscape-3.jpg` and `landscape1.jpg` (village road, olives and golden grass, sea cliffs).
     - **Plots have rounded, frayed outlines** (`shaders/worked.gdshaderinc`): yards, paving and fields of several tiles run together into one shape. Crops stand in rows that run on across the tiles and stop at that outline, and the olive groves' dry-stone wall follows it round, with one gate on the farm's side.
   - Mood: cozy, old and sunlit, with fine pixels that leave room for detail.
-- **Specs for all new models** (user, 2026-12-21: "look like the trees do, not too detailed with gradient colors", "each building should fill the space of squares", "each building should be unique with props"): `tasks/modelling/`, with the style, the reusable functions, an entry for every building and all of the land. Not built yet; where they differ from what follows here, the specs count.
+- **Specs for all new models** (user, 2026-12-21: "look like the trees do, not too detailed with gradient colors", "each building should fill the space of squares", "each building should be unique with props"): `tasks/modelling/`, with the style, the reusable functions, an entry for every building and all of the land. Tier 1, tier 2, the villas and Kythera are built (2026-12-22); the fields and land, the other tier 3 buildings, ships, people and the east are still to come, and the board in `TASK.md` keeps the state. Where they differ from what follows here, the specs count.
 - **New models, one file each** (2026-12-22): `Models.building` uses `scripts/models/grown/<model>.gd` when it exists (its `build(b, tier, variant, far)`), otherwise the old model; new models are not squeezed onto their plot, they fit it by themselves. The first is the woodcutter camp (`lumberjack.gd`), its work places in a ring round the fire, each turned toward it, with open ground between them (user, 2026-12-22: "too cramped", "not everything straight, a circular pattern"): the tent with the red blanket (back), a pile of trunks (back right), the high saw frame (left), the chopping block (front) and a stack of split wood (right). `_turned` builds a part at the origin and turns it into place. `tests/test_models.gd` checks triangles, specks, the lightest tone, staying on the plot, cover per tile and that a model comes out the same twice.
-- **Models are grown the way the trees are** (2026-12-21, "all models for the game should be built this way"). Tier 1 workplaces and the yards round the tier 1 huts are `scripts/grown.gd`, from the pieces in `scripts/grown_kit.gd`: many small faces, each with its own facing so the light takes one step, coloured from a ramp by how sunny the spot is. A roof is single tiles or straw strands, a wall is a coat of render with smaller patches over it, and wood and stone are tubes and blocks. A coarser set of those triangles is kept for far away. The four tier 1 huts themselves stay the sculpted models. The older buildings are still the primitive meshes in `scripts/models/` until they are grown the same way.
+- **Models are grown the way the trees are** (2026-12-21, "all models for the game should be built this way"): many small faces, each with its own facing so the light takes one step, coloured from a ramp, from the pieces in `scripts/grown_kit.gd`. A coarser set of those triangles is kept for shadows far away. The older buildings are still the primitive meshes in `scripts/models/` until they are grown the same way.
 - **The tier 1 buildings are the standard for all models** (user, 2026-12-22: "delete the old models and start fresh", "done same as the new harbour"): `scripts/models/grown/` holds one file for each (harbour, storehouse, temple, fishery, olivehut, lumberjack, house1 with four looks), built from `scripts/grown_kit.gd` (pieces) and `scripts/grown_parts.gd` (walls, arches, roofs, goods). The old `scripts/grown.gd` and the sculpted huts are gone.
 - **The tier 2 houses** (2026-12-22, `scripts/models/grown/house2.gd`, plan approved by the user): the family's money shows in the house, not in clutter round it: two full floors, painted wall bands, brick arches, pale columns, slabs, one special thing each. A house keeps its look when it upgrades: yard house to courtyard house, flat-roofed to terrace, tall to balcony, farmer's to merchant's.
 - **Tier 3 houses join into villas** (user, 2026-12-22: "the houses should connect and become a large connected villa with a courtyard and a more luxurious style"). Up to four, 2x2, edge to edge and on about one height (`World.join_villas`, key `villa` on the house, saved). Only the look joins: people, needs, tax and upgrades stay with each house. The first house of a villa carries the model of the whole (`Models.villa`, `scripts/models/grown/house3.gd`, drawn from the edges of its plan), all stand on one plane (`Land.plot_plane`), and the villa faces the front whichever way its houses were turned. Tiers 4 and 5 stay in the villa and have no look of their own yet; `scripts/models/houses.gd` is gone.
@@ -459,19 +444,14 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
   - Brick has its own surface now (`PixelArt.Surf.BRICK`). Dark red roofs, crimson and bronze are the Spartans' colours.
   - The archipelago plan has Kythera in its pool of names: take it out there, and let the generated map keep room for the outposts.
 - **Fields from afar** (2026-12-22, user: "moving in and out with the camera makes the fields bug"): all crops go at once at one zoom (`TerrainChunk.CROP_END`), never block by block, and their colour is painted on the ground before that (`CROP_PAINT`, `crop_paint` in the land shader). It hangs on the camera's distance, not on the size of the pixels. `tests/test_camera.gd` checks that no field ever lies bare.
-- **Pixels when zooming out** (user, 2026-12-22: "there is this zoom, where everything looks too clean"): they get finer later, at zoom 55 and 110 instead of 42 and 63 in a 1080p window (`CameraRig.SHARPEN_FROM`), so a thing keeps about 7 to 20 pixels per unit. The sea's noise uses whole numbers only (`corner` in `sea.gdshader`): with `sin` some graphics cards cut the shallows along straight lines.
+- **Pixels when zooming out** (user, 2026-12-22: "there is this zoom, where everything looks too clean"): they get finer later, at zoom 55 and 110 in a 1080p window (`CameraRig.SHARPEN_FROM`), so a thing keeps about 7 to 20 pixels per unit. The sea's noise uses whole numbers only (`corner` in `sea.gdshader`): with `sin` some graphics cards cut the shallows along straight lines.
 - **The harbour stands half in the water** (2026-12-22): 4x3 tiles and a pier of two (`"quay"` in buildings.json: `edge` tiles may be land or water, `sea` tiles must be water). `World.snap_quay` finds its place, `World.berths` where ships lie, `Sea` leads them round what is built on the water, `World.gate` is where people on foot get to a building, `World.refit_harbour` turns harbours of older saves into new ones.
 - **Stone ground is one pattern of pale slabs** for yards and stone roads (2026-12-22: "too much contrast ... more subtle, blending in with stone paths"): `slab_at` in shaders/worked.gdshaderinc.
 - Every building shows **at least one worker** animated by its job (chopping, hammering, digging, harvesting, stirring, carrying, praying...).
-  - **Model files:** `scripts/models.gd` (class Models: the `building()` dispatcher, mirroring, decor/ship/rowboat/pier) extends `scripts/models/kit.gd` (helpers shared by more than one group), which extends `base.gd` (palette, material, `surface()`, Builder). Each group has its own script extending the kit: `houses`, `civic` (harbour, temple, agora, warehouse...), `war`, `rustic` (farms and old workshops), `town` (square-plot workshops), `country` (farms, mines, quarries), `east` (the Jade isles). A helper used by a second group moves to the kit.
-- UI: light translucent panels, rounded corners, soft shadows, Inter type, terracotta accent; Cinzel only for island names. Goods and buildings have pixel-art icons (`assets/icons/`).
+  - **Model files:** `scripts/models.gd` (class Models: the `building()` dispatcher, mirroring, decor/ship/rowboat/pier) extends `scripts/models/kit.gd` (helpers shared by more than one group), which extends `base.gd` (palette, material, `surface()`, Builder). A new model is one file in `scripts/models/grown/`. The models not redone yet stand in a script for each group, extending the kit: `civic`, `war`, `rustic`, `town`, `country` and `east` (the Jade isles). A helper used by a second group moves to the kit.
+- UI: smooth parchment panels with thin charcoal frames (see **Interface**), Inter for text, Cinzel for headings. Goods and buildings have pixel-art icons (`assets/icons/`).
 - West: white marble, terracotta roofs, olive greens, Aegean blues.
-- **Greek houses** have five tiers and three variants each, chosen by position. Variants mirror the layout and change the walls (whitewash, cream, honey stone), the shutters (blue, sage, ochre) and the flowers.
-  - Tier 1: four rustic houses under thatch, each its own shape (see **Tier 1 houses** in section 5 and **Sculpted houses** below).
-  - Tier 2: a whitewashed farmhouse with a walled yard, a fig tree and amphorae.
-  - Tiers 3–5: the reference house. It has a stepped upper floor, a pergola terrace with a vine, outside stairs, flower boxes and climbers. Tier 4 adds a columned porch, tier 5 cypresses, a statue and an awning.
-  - Every house shares the same details: a stone plinth and corners, tiled gable roofs with ridge caps and beam ends, stone sills and lintels, and a worn doorstep.
-  - Houses stand on a "garden" ground that blends into the meadow.
+- **Greek houses:** tiers 1 and 2 have four looks each, chosen by position; a house keeps the number of its look when it moves up. Tier 3 houses join into villas. Tiers 4 and 5 look like tier 3 until they get a look of their own. See **Building forms**.
 - East: red lacquer, dark wood, jade green, misty greys.
 - Units about 16–24 px tall, with clear silhouettes and region colours.
 
@@ -486,8 +466,8 @@ Carriers don't fetch a good whose island storage is full. The workplace then fil
 | | Cost per tile | Carrier time per tile |
 |---|---|---|
 | Open grass | - | 0.7 s |
-| Dirt path (`path`) | 1 gold | 0.45 s |
-| Stone road (`road`) | 5 gold + 1 poros | 0.3 s |
+| Dirt path (`path`) | 10 gold | 0.45 s |
+| Stone road (`road`) | 10 gold + 1 poros | 0.3 s |
 
 Drawing a stone road over a dirt path paves it (full stone price per tile). Both kinds join each other and count as road everywhere (`World.ROADS`). Icons: `assets/icons/path.png`, `assets/icons/road.png`.
 
@@ -538,40 +518,51 @@ A building id that is also a good (flax) only takes the shown name, so `flax.png
 - **Where they come from:** `tools/icons/` has the scripts that paint them and a short README. Editing a PNG by hand works just as well. `tests/test_icons.gd` checks that every good, building, field, person, god, squad, ship, sign and marker has its own picture.
 - **The window's picture** (`assets/icon.png`): the temple on a blue field in a gold ring.
 
-### Sculpted houses (2026-12-19)
-The four tier 1 houses are the first models in the look of the hand-drawn icons: every stone, bundle of straw and plank is shaped, then painted with the icons' kind of colours. They are real 3D: they turn, throw shadows and look right from all four sides.
+### Building forms (2026-12-22)
+The harbour and all tier 1 and tier 2 buildings, one file each in `scripts/models/grown/`. Each has one big thing to know it by, two or three smaller ones, and open ground. The header of each file describes it in full.
 
-- **Where:** `assets/models/house1_0.res` to `house1_3.res`, one file each (triangles, simpler versions for far away, painted skin). `Models._add_sculpted` sets one into a building's mesh beside the parts still built in code (the yards).
-- **How they are made:** `tools/houses/` (short README there). A house is written as solid shapes in C++ (`h1.cpp` to `h4.cpp`, shared stuff like thatch, field stones, clay, doors in `stuff.h`), 64 texels to a world unit. `bake.py` turns it into about 7,000 triangles and a skin, `pack.gd` into the file for the game.
-- **The skin holds no colours** but what each spot is made of: which of 24 colour ramps, how light a tone, how much open sky it sees, which way it faces. `shaders/painted.gdshader` picks one of the ramp's seven colours from that and the sun, so shade has its own warm hue, and every picture pixel is one clean colour at every zoom.
-- **Sizes against people** (0.52 units tall): doors 0.57, walls 0.75 to 0.85, field stones 0.12 to 0.2, roofs up to 1.9.
-- **Rules they follow:** own silhouette each; tier 1 is rustic, so thatch, field stones, clay and rough timber, no tiles or marble; whatever leads up leads somewhere (ladders to a roof with figs, to a loft with sacks); moss is olive, not bright green, and sparse.
-- `tests/test_houses.gd` checks that all four stay on their plot, turn and mirror properly, have their simpler versions, and leave the way clear for whoever sweeps the yard.
+| Building | Form at a glance |
+|---|---|
+| Harbour | big house with an arcade, balcony and a hoist loft in the roof; a tile roof on columns over the goods; open quay of pale slabs with a stone wall to the sea; timber pier |
+| Warehouse | tall store, white below and ochre above on beam ends, hoist beam at the loft door; open shed with bales; sunken storage jars, a cart of straw |
+| Temple | gable to the front, four columns on three steps, frieze in blue and red; beside it the walled holy place with altar, bronze statue and two cypresses |
+| Fishery | white hut with a blue door, tall drying rack, timber deck on piles with a net, traps and a basket of fish |
+| Olive grove | big old olive tree with cloths under it, small fieldstone store, crushing basin with two stones, beam press with hanging weights |
+| Woodcutter | no house: tent with a red blanket, pile of trunks, high saw frame, chopping block and split wood, in a ring round the fire |
+| Tier 1 houses | yard house with porch and clay oven · flat-roofed house with a roof terrace · tall house with a vine arbour · farmer's house of field stone with an open stable |
+| Tier 2 houses | courtyard house with columns and a basin · terrace house · balcony house over open arches · merchant's house with a shop and striped awning |
+| Agora | long stoa on columns, round tholos, bronze statue on steps, three stalls under striped awnings |
+| Shipwright | loft with a red-striped sail, the slip with trestles and pulley (the ship on it grows with the work), pitch over its fire, bent ribs |
+| Grain farm | big ochre barn with a wide arch full of straw, threshing floor with an ox and sledge, sheaves |
+| Mill | tall white granary with a hoist, the hourglass mill with its mule in full view, flour sacks, sieving table |
+| Bakery | coral upper floor over a pale one with an arched gate, tall chimney, glowing oven under a shingle roof, loaves for sale |
+| Flax farm | low fieldstone cottage, long retting pool, rows of flax set up to dry |
+| Linen weaver | wide hall open to the front with three upright looms, lengths of white linen on lines |
+| Tailor | two-floor house with dressed figures at the shop door, cutting table under a tiled porch, clothes of every dye on a line |
+| Sail maker | board loft on a stone ground floor, a mast with a great sail and a red emblem half painted, long sewing table |
+| Clay pit | broad steps in a bank of red earth, a bucket on a long pole, bricks and balls of clay drying in rows |
+| Potter | domed clay kiln with a glowing stoke hole, open workshop with the wheel, vases for sale, one as tall as a man |
+| Limestone quarry | high steps of pale stone against the rock, three-legged crane, ox before a sledge, finished blocks |
+| Stonemason | open hall on pale columns, an arch half built on its wooden frame, column drum, crane |
 
-### Workshop forms (2026-12-18)
-Each workshop and raw producer is laid out on its square plot around its own work steps; none uses the old cottage, lean-to and yard template any more.
+### Older workshop forms (2026-12-18)
+The models not redone yet (most of tier 3, tier 4 and the east). Each is laid out on its square plot around its own work steps; none uses the old cottage, lean-to and yard template any more.
 
 | Building | Form at a glance |
 |---|---|
 | Wine press | raised treading vat with a worker in it, long lever beam from a stone pier with a hung stone, jars sunk along the front |
 | Oil press | mule turning the stone crusher, screw press in an open shed, three stepped settling tanks |
-| Sail maker | long loft down the left, sail laid out on a long table, finished sail hanging from a mast frame |
-| Tailor | two-floor town house with a balcony of cloth, striped awning over the cutting table, dressed figure, garment rail |
 | Dyeworks | stone bench of three copper vats over fires, tall chimney, a frame of long coloured cloths, rinsing trough |
 | Parchment maker | lime pits, scraping beam, two rows of skins laced into drying frames |
-| Stonemason | bankers in the open, thatched shelter of squared blocks, shear-legs crane, column drums |
 | Sculptor | marble portico, a figure emerging from its block in a scaffold, statue on a plinth, herm |
 | Toolsmith | smithy with a tall chimney, open forge with bellows, anvil and quench trough, grindstone, tool rack |
-| Flax farm | stooks, retting pond with bundles under stones, flax brake, heckle |
 | Sheep farm | round dry-stone fold with the flock, shearing bench, wool bales |
 | Goat farm | flat-roofed shed with goats on the roof, rock outcrop, pen, cheese rack |
-| Clay pit | stepped red pit with a ladder, puddling trough, drying rows of clay blocks |
 | Charcoal burner | smoking turf mound, opened black mound, bark A-frame hut, billets |
 | Murex dyers | whitewashed cube house, great shell heap, lead vat under a reed shade |
 | Copper mine | adit in the hill with rails, ore sorting table, washing sluice, green tailings |
 | Tin mine | timbered shaft with a windlass, spoil heap, round buddle |
 | Marble quarry | stepped cut benches across the back, wedge slots, block on a sledge, tripod |
-| Stone quarry | cut face on the left, round lime kiln with fire and smoke, heaps of burnt lime |
 | Jade mine | rock face with bamboo scaffold and ladders, boulder on a sledge, washing trough, small pavilion |
 | Paddy farm | thatched house on stilts, seedling bed, sheaves on a bamboo rack, water buffalo |
 | Bamboo cutter | standing bamboo, canes on trestles, bundles, splitting bench, bamboo-walled hut |
@@ -598,7 +589,7 @@ Debug view: `--gallery id1,id2,... [--gzoom 10]` shows up to 8 buildings side by
   - `Land` works the same formula out four times finer, cuts the rivers in and levels the plots. Everything that stands or walks asks `TerrainChunk.height_at()`, so the picture and the rules agree. It also keeps the maps the shaders read: heights, distance to the shore and to rivers, what grows, what is built and how roads link.
   - `TerrainChunk` draws a block of 32 × 32 tiles: one shared grid bent by the height map, and everything on it as instances: `Wild` (rocks and plants, worked out once from the place alone), `Crops` (fields) and `Bridges`. `RiverView` draws the water in the rivers. Further out, trees are drawn in simpler versions and small things drop out.
   - Debug: `-- --screenshot out.png --views "x,z,zoom[,quarter turns];Naxos:40;@farm:15" [--lay "road,x,z,x,z;house,x,z"] [--sample x,z] [--hud]` takes pictures of bare places in seconds (an island's name is its harbour bay, `@type` the last building of a type).
-- **Battles:** squads and soldiers live on the world map itself, with land pathfinding over hexes and free movement within them.
+- **Battles:** squads and soldiers live on the world map itself, with land pathfinding over tiles and free movement within them.
 - **Saves:** from M3 onward. Version 6 writes the terrain packed and compressed. A version 5 save, with one character per tile, still loads.
 
 ## 12. Milestones
@@ -607,7 +598,7 @@ Debug view: `--gallery id1,id2,... [--gzoom 10]` shows up to 8 buildings side by
 
 | # | Milestone | Proves |
 |---|---|---|
-| M1 | Hex island, camera (scroll/zoom), placing and rotating buildings, roads | building feels good |
+| M1 | Island, camera (scroll/zoom), placing and rotating buildings, roads | building feels good |
 | M2 | Tier 1–2 economy: 3 chains, houses, needs, taxes, UI | the economic loop works |
 | M3 | Ships, second island, trade route, save/load | trade |
 | M4 | Battle prototype on the island map: squads, orders, morale, basic enemy AI (test armies spawned by button) | combat is fun |
@@ -680,7 +671,7 @@ Debug view: `--gallery id1,id2,... [--gzoom 10]` shows up to 8 buildings side by
   - **Right:** the buildings that tier unlocks, two rows at most, grouped by a small gap. No tier title, group names or key hints (user, 2026-12-20: "reduce unnecessary writings and fillers"). The menu is as wide as the fullest tier shown needs, so the numerals stay put when the tier changes.
   - It steps aside while a tool or building is in use or the storage or production list is open, and comes back afterwards. Esc drops the tool first, then closes the menu.
   - Keys 1 to 9 pick from the open menu, or from the pins when it is closed; the number sits on a small charcoal tab at the corner of the button, never as a light halo that eats into the picture. Tab goes to the next tier.
-- **The line over the bar** says what is in hand and its keys, and, as soon as the mouse is somewhere it can't go, why not, in red (`why_not` in `main.gd`). News shows there for seven seconds.
+- **The line over the bar** says what is in hand and its keys, and, as soon as the mouse is somewhere it can't go, why not, in red (`why_not` in `build_preview.gd`). News shows there for seven seconds.
 - **Moving buildings** is free, on the same island, and keeps people, goods and progress. Roads, the harbour and pirate buildings can't be moved.
 - `tests/test_bar.gd` plays through all of this. Screenshots: `--menu N` opens the menu at a tier (0 closes it), `--tool <id>` takes a tool or building in hand.
 - **Building icons:** hand-drawn pictures of each building's work, not of the whole building (see **Hand-drawn icons** in section 10). They nearly fill their buttons; the hotkey number has an outline so it reads over them.
@@ -826,20 +817,6 @@ Each producer or chain earns about 1.3× its upkeep. A full villa pays about 21.
 
 Armour and bows (the army's goods) are outside the town balance. A squad costs its upkeep and the workers it takes from their jobs.
 
-## Tier 2 villas
-Perioikoi live in villas that fill all four hexes of the plot:
-- **Back hex:** the family house, in one of three forms:
-  - **Two storeys:** an upper floor on one end and a side terrace on the other, reached by an outside stair.
-  - **Roof terrace:** a single storey whose whole flat roof is a terrace to walk on, reached by the outside stair. It has a parapet all round, a vine pergola over a table and stools, potted plants and a washing line.
-  - **Long villa:** no upper floor. A deep gabled main wing runs across the back, with a lower gabled wing at one side and a tall chimney.
-- **Portico:** a row of marble columns under a tiled lean-to, running along the front of the house.
-- **Garden:** each house form has its own kind of garden, laid out differently, not just with a different fountain:
-  - **Two storeys, formal parterre:** a paved cross with four flower beds of clipped box round a tiered fountain. A spring house (krene) on one side has a bronze lion head pouring into a marble basin and a runnel to the garden. A citrus row with a marble bench is on the other side. At the front: a vine pergola over a table, and amphorae.
-  - **Roof terrace, kitchen garden (kepos):** a gravel walk with a long pool and a statue between myrtle hedges. On one side: beds of cabbages, onions and beans on canes, a marble wellhead with its bucket, and a fig. On the other: lavender, thyme, sage and rosemary beds, straw beehives, and pomegranate trees. At the front: baskets of the day's pickings, a hoe and a bench.
-  - **Long villa, wild grove:** stepping stones wind to an irregular lily pond, fed by a rill from a rock grotto with ferns. A plane tree shades a curved marble bench. Laurels stand round a small altar, with wildflowers through the grass. At the front: a whitewashed dovecote with doves, and a herm.
-- **Front:** every villa has a paved walk to a pillared gate, with low walls and cypresses at the corners.
-- **Looks:** each house form has its own colour (whitewash, cream, honey stone) and its own garden. The roof terrace villa is mirrored.
-
 ## Balance approved (user, 2026-12-20)
 "The balancing is very good right now", because the surplus pays for building costs. This replaces the 15-25% profit goal and the older tier tables above; `data/gamerules.cfg` holds the real numbers. Supplied towns in `tests/test_balance.gd`:
 
@@ -856,7 +833,7 @@ Perioikoi live in villas that fill all four hexes of the plot:
 | Town (from `sized`) | Net gold / min | One chain fewer or more |
 |---|---|---|
 | 30 tier-1 houses, 1 fishery, 2 groves | +48 | no fishery: +25 |
-| 24 villas and 29 tier-1 houses, 1 bread and 1 chiton chain | +318 (was +273) | no bread: +276; one more chiton chain: +219 |
+| 24 villas and 29 tier-1 houses, 1 bread and 1 chiton chain | +412 with pottery and the agora | measured before those two (+318 then): no bread +276, one more chiton chain +219 |
 | 24 Spartiate houses, 8 villas, 30 tier-1 houses, 1 chain of each | +867 (was +822) | one wine chain fewer: +629 |
 
 - **Stone:** 1 limestone quarry (3 a minute) supplies 2 stonemasons, each using 1.5 limestone and making 1.5 poros a minute (user, 2026-12-20).
@@ -873,7 +850,24 @@ Perioikoi live in villas that fill all four hexes of the plot:
 - **Tier 2 menu order** (user, 2026-12-18): Linen → Stone (with the stone road) → Food → Sails & ships → Town (agora) → Pottery last. Set in BottomBar.ORDER; hotkeys and the tier card's "Unlocks" follow it. Buildings it doesn't name still show by category.
 - **Tier 3 menu order** (user, 2026-12-20): Wine & oil → Tools → Plans (goats, parchment, architects) → Baths & gymnasium → Statues → Bronze → Army. What Spartiates need first, then what moving up needs, then bonuses, then later tiers' goods.
 
+## After the code review (2026-12-22)
+Six reviewers read all of the code; the list and what became of it is in `tasks/code-review-2026-12-22.md`.
+- **Saves** are written beside the old file and swapped in only when complete. Cut-off or damaged ones are refused. Squads in training are saved.
+- **Production makes what the panels show:** the rest of a round carries over, but nothing is banked while a workshop waits for inputs, workers or a carrier.
+- **In debt**, whatever costs no gold can still be built.
+- **A moved field** gets its farm anew.
+- **People:** idle figures sleep, and figures out of the picture are not animated. Carriers keep walking everywhere.
+- **Controls:** dragging ends with its tool. A ship whose next stop is changed turns at once. Loading a game empties the hand.
+- **F9** loads the newest save that can be read and says if it skipped one. The autosave also counts while paused, but not in the game menu.
+- **While paused** the top bar, an open storage and the build menu still follow the camera from island to island.
+- **Ledger:** rows only change places when it is opened or a good changes its heading. Storage and ledger share one calculation (`ProductionScreen.ledger`); `Fleet.quays()` (`fleet.gd`) is the one place that knows where ships lie.
+- **Far versions of models:** buildings keep their full shape in the picture at every zoom; only their shadows get simpler, past zoom 110. Grain gets simpler from about zoom 140. The engine's own switching point was tried and broke up cloths, signs and chimneys at zoom 40.
+- **Ground and grass:** close buildings are settled into the ground in one fixed order, and thinned grass is chosen by where it stands, so building nearby or loading changes neither.
+- **Code:** `main.gd` holds the scene, input, tools, clock, building and saves. Its parts hold a reference to it (`game`): `fleet.gd` (ships, orders, routes, quays, colonies), `build_preview.gd` (ghost, reach and outlines while placing) and `debug_views.gd` (the `--screenshot` pictures).
+- **Tests** run through `python tests/run.py`, each suite with its own empty player folder.
+
 ## Building the game to share (2026-12-20)
 - `build.bat` makes both: `build/game_name_placeholder.zip` (Windows) and `build/game_name_placeholder_mac.zip` (Mac, Apple chips from macOS 13 and Intel from macOS 11).
-- The Mac build needs `macos.zip` from Godot's official 4.8 export templates in `tools/godot/`. It is signed ad hoc, not by Apple, so on the first start macOS blocks it: System Settings → Privacy & Security → Open Anyway.
+- Both need a file from Godot's official 4.8 export templates in `tools/godot/`: `windows_release_x86_64.exe` (2026-12-22; before that the editor program itself was handed out) and `macos.zip`. The Windows template is not signed, so Windows may warn on the first start.
+- The Mac build is signed ad hoc, not by Apple, so on the first start macOS blocks it: System Settings → Privacy & Security → Open Anyway.
 - Anything several threads share (tree forms, noises) is made in `Wild.prepare` before they start; making the tree forms inside the threads is the likely cause of an occasional crash at the start.

@@ -11,7 +11,6 @@ enum Card { LEAF, PINE, TUFT, BLOOM, CYPRESS, BUSH, VINE, OLIVE, STALKS, STONES,
 
 const SIZE := 64
 const CARD := 16
-const TEXELS_PER_UNIT := 16.0
 
 static var _surfaces: Texture2DArray
 static var _cards: Texture2DArray
@@ -151,7 +150,8 @@ static func _plaster(img: Image) -> void:
 ## Honey limestone blocks in courses: dark mortar, a lit upper edge, a shaded lower edge.
 static func _masonry(img: Image) -> void:
 	var course := 5
-	for row in SIZE / course:
+	for row in ceili(SIZE / float(course)):
+		var high := mini(course, SIZE - row * course)  # the topmost course is cut a little lower, or a stripe stays unpainted
 		var shift := int(_h(row, 0, 10) * 8)
 		var x := 0
 		var cuts := [0]
@@ -161,7 +161,7 @@ static func _masonry(img: Image) -> void:
 		for b in cuts.size() - 1:
 			var tone := 0.86 + _h(row, b, 12) * 0.2
 			var warm := (_h(row, b, 13) - 0.5) * 0.06
-			for yy in course:
+			for yy in high:
 				for xx in range(cuts[b], cuts[b + 1]):
 					var px := posmod(xx + shift, SIZE)
 					var py := row * course + yy
@@ -170,7 +170,7 @@ static func _masonry(img: Image) -> void:
 						v = 0.66
 					elif yy == 1:
 						v += 0.07
-					elif yy == course - 1:
+					elif yy == high - 1:
 						v -= 0.07
 					_put(img, px, py, Color(v + warm, v, v - warm))
 

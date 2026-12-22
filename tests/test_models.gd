@@ -20,7 +20,10 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	_textures()
 	_hashes()
+	_one_of_each()
+	_work_spots()
 	var names: Array = OS.get_cmdline_user_args()
 	if names.is_empty():
 		for f in DirAccess.get_files_at(DIR):
@@ -155,6 +158,69 @@ func _hashes() -> void:
 		checked += 1
 		Models._cache.clear()
 	print("  hashes checked: %d" % checked)
+
+
+## Every surface texture is painted out to its last texel: the stone once had a black stripe.
+func _textures() -> void:
+	for name: String in PixelArt.Surf:
+		var img: Image = PixelArt._surface(PixelArt.Surf[name])
+		var bare := 0
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a < 1.0 or img.get_pixel(x, y).v < 0.05:
+					bare += 1
+		check(bare == 0, "the %s texture is painted all over: %d texels are not" % [name, bare])
+
+
+## Only houses of tier 1 and 2 have more than one look; every other model is made and kept once.
+func _one_of_each() -> void:
+	var w := World.new()
+	w.load_types()
+	for id: String in w.types:
+		if not w.types[id].has("model"):
+			continue
+		var model: String = w.types[id]["model"]
+		var plot := w.plot_size(id)
+		for tier in ([1, 2, 3] if id == "house" else [1]):
+			var several: bool = id == "house" and tier < 3
+			for mirrored in [false, true]:
+				var kept := {}
+				for look in 4:
+					kept[Models.building(model, tier, look, mirrored, plot)["mesh"]] = true
+				check(kept.size() == (4 if several else 1), "%s tier %d is kept %d time(s)" % [id, tier, kept.size()])
+
+
+## Whoever works at one of the old models stands in the clear: no solid piece through his body.
+func _work_spots() -> void:
+	var w := World.new()
+	w.load_types()
+	for id: String in ["bathhouse", "incensemaker", "coppermine", "lacquerfarm"]:
+		var m: Dictionary = Models.building(w.types[id]["model"], 1, 0, false, w.plot_size(id))
+		var spot: Vector3 = m["spot"]
+		var wide := 0.6 if w.types[id]["work"] == "carry" else 0.1  # a carrier walks half a step to both sides
+		var body := AABB(Vector3(spot.x - wide, 0.08, spot.z - 0.08), Vector3(wide * 2.0, 0.6, 0.16))
+		var hit := 0
+		var mesh: ArrayMesh = m["mesh"]
+		for k in mesh.get_surface_count():
+			var a := mesh.surface_get_arrays(k)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var cards: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+			for i in range(0, v.size(), 3):
+				if cards[i].x == 0.0 and _cuts(body, [v[i], v[i + 1], v[i + 2]]):
+					hit += 1
+		check(hit == 0, "%s: the worker stands clear, %d pieces go through him" % [id, hit])
+		var half := w.plot_size(id) * 0.5
+		check(absf(spot.x) < half.x and absf(spot.z) < half.y, "%s: ... and on the plot" % id)
+
+
+## Whether a triangle reaches into a box: what is left of it when cut at the box's six sides.
+func _cuts(box: AABB, tri: PackedVector3Array) -> bool:
+	for side: Plane in [Plane(Vector3.RIGHT, box.end.x), Plane(Vector3.LEFT, -box.position.x), Plane(Vector3.UP, box.end.y),
+			Plane(Vector3.DOWN, -box.position.y), Plane(Vector3.BACK, box.end.z), Plane(Vector3.FORWARD, -box.position.z)]:
+		tri = Geometry3D.clip_polygon(tri, side)
+		if tri.is_empty():
+			return false
+	return true
 
 
 func _hash_mesh(mesh: ArrayMesh) -> String:

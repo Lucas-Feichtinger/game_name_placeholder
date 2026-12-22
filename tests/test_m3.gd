@@ -10,6 +10,61 @@ func check(ok: bool, what: String) -> void:
 		push_error("FAIL: " + what)
 
 
+func spill(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+
+
+## Saving over an old save never costs it, and a file that is cut off or damaged is turned away by read().
+func _broken_saves(w: World, e: Economy) -> void:
+	var path := SaveGame.DIR.path_join("test_m3.json")
+	e.gold = 1.0
+	check(SaveGame.write(w, e, [], path) == "", "saved")
+	e.gold = 2.0
+	check(SaveGame.write(w, e, [], path) == "" and float(SaveGame.read(path)["gold"]) == 2.0, "saved again over the old one")
+	check(Array(DirAccess.get_files_at(SaveGame.DIR)) == ["test_m3.json"], "nothing else is left beside it: %s" % [DirAccess.get_files_at(SaveGame.DIR)])
+
+	DirAccess.make_dir_absolute(path + ".tmp")  # the new file can't be written
+	e.gold = 3.0
+	check(SaveGame.write(w, e, [], path).begins_with("Could not save"), "a save that fails says so")
+	check(float(SaveGame.read(path)["gold"]) == 2.0, "and the old one is still there")
+	DirAccess.remove_absolute(path + ".tmp")
+	spill(path + ".tmp", "half a sa".to_utf8_buffer())
+	check(SaveGame.all().filter(func(p: String) -> bool: return p.begins_with(SaveGame.DIR)) == [path], "an unfinished file is not in the list of saves")
+	DirAccess.remove_absolute(path + ".tmp")
+	DirAccess.rename_absolute(path, path + SaveGame.ASIDE)  # the game stopped while the new save took the old one's place
+	check(path in SaveGame.all() and float(SaveGame.read(path)["gold"]) == 2.0, "a save that had stepped aside comes back")
+
+	var whole := FileAccess.get_file_as_bytes(path)
+	check(SaveGame.head(path)["ok"], "the whole file is fine")
+	for share in [0.02, 0.5, 0.999]:
+		spill(path, whole.slice(0, int(whole.size() * share)))
+		check(not SaveGame.head(path)["ok"] and SaveGame.read(path).is_empty(), "cut off at %.1f%% it is no save" % (share * 100))
+	var d: Dictionary = JSON.parse_string(whole.get_string_from_utf8().get_slice("\n", 1))
+	var raw := Marshalls.base64_to_raw(d["terrain"]).decompress(w.terrain.size(), FileAccess.COMPRESSION_ZSTD)
+	for bad in ["", "AAAA", d["terrain"].left(400), Marshalls.raw_to_base64(raw.slice(9).compress(FileAccess.COMPRESSION_ZSTD))]:
+		d["terrain"] = bad
+		spill(path, JSON.stringify(d).to_utf8_buffer())
+		check(SaveGame.read(path).is_empty(), "damaged terrain of %d letters is refused" % bad.length())
+	DirAccess.remove_absolute(path)
+
+
+## A loaded game shows its own people at once, and none of the last game's money, though it may still be paused.
+func _figures(w: World) -> void:
+	var e := Economy.new(w)
+	var spots := w.island.keys().filter(func(h: Vector2i) -> bool: return w.island[h] == 1 and w.check("house", h, 0) == "")
+	w.place("house", spots[0], 0)["residents"] = 5.0
+	w.place("mill", spots[-1], 0)
+	var d := SaveGame.pack(w, e, [])
+	e.income = 99.0
+	e.army_upkeep = 12.0
+	e.drafted = {0: {1: 4}}
+	SaveGame.restore(d, w, e)
+	check(e.income == 0.0 and e.army_upkeep == 0.0, "the last game's income is gone")
+	check(e.isle(1).have == {1: 5} and e.isle(1).need.size() == 1, "people and jobs are counted: %s, %s" % [e.isle(1).have, e.isle(1).need])
+
+
 func _init() -> void:
 	Ship.SLOT = 20  # its own number, whatever the rules sheet says
 	# --- generated map: three islands with different fertility, joined by sea ---
@@ -134,6 +189,9 @@ func _init() -> void:
 	check(w5.terrain == w.terrain, "a version-5 string save restores terrain")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(old_path))
 	check(SaveGame.read("user://does_not_exist.json").is_empty(), "missing save is reported as empty")
+
+	_broken_saves(w, e)
+	_figures(w)
 
 	# field owners: each field keeps the index of its own farm, then the same farms after a load
 	var ow := World.new()

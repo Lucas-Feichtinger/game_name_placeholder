@@ -43,7 +43,7 @@ func _run() -> void:
 	bar._mark()
 	e.gold = 0.0
 	g.hud.update_stats()
-	check(settle.place.disabled and g.settle_problem(settle.target) == "Not enough gold", "without gold it says so")
+	check(settle.place.disabled and g.fleet.settle_problem(settle.target) == "Not enough gold", "without gold it says so")
 	e.gold = 5000.0
 	g.hud.update_stats()
 	settle.place.pressed.emit()
@@ -58,7 +58,7 @@ func _run() -> void:
 	check(quay != Vector2i.MAX, "there is room for it in the bay")
 	g._apply()
 	check(g.tool == "" and g.message.begins_with("Your harbour stands"), "the first harbour leaves the hand")
-	check(not settle.visible and bar.menu.visible and g.settling().is_empty(), "once it stands the building menu takes over")
+	check(not settle.visible and bar.menu.visible and g.fleet.settling().is_empty(), "once it stands the building menu takes over")
 
 	# a block of houses
 	var free := Vector2i.MAX
@@ -79,7 +79,7 @@ func _run() -> void:
 	g._refresh_preview()
 	var plan: Array = g.house_plan()
 	check(plan.size() == 8 and plan.filter(func(p): return p["why"].is_empty()).size() == 5, "eight would fit, the wood is enough for five")
-	check(g.plan_sum.begins_with("5 houses") and g.message.contains("Not enough wood") and g.message.ends_with("for 3 more"), "and it says so: %s" % g.message)
+	check(g.preview.plan_sum.begins_with("5 houses") and g.message.contains("Not enough wood") and g.message.ends_with("for 3 more"), "and it says so: %s" % g.message)
 	click(g, true, MOUSE_BUTTON_RIGHT)
 	click(g, false)
 	check(w.buildings.size() == n and g.tool == "house" and stock["wood"] == price * 5, "right click drops the block, not the house")
@@ -196,15 +196,15 @@ func _run() -> void:
 		if Tile.within(h, 2).any(func(o): return w.island.get(o, -1) == melos):
 			spot = h
 			break
-	var s: Ship = g._spawn_ship(spot)
-	g.selected_ship = s
+	var s: Ship = g.fleet._spawn_ship(spot)
+	g.fleet.selected_ship = s
 	g._selection_changed()
 	check(settle.visible and settle.target["island"] == melos and settle.place.disabled, "off a free island it opens again, and asks for wood")
 	s.cargo = {"wood": 20.0}
 	g._selection_changed()
 	check(not settle.place.disabled, "with wood aboard the harbour can be taken")
 	settle.place.pressed.emit()
-	check(g.colony_ship == s and g.tool == "warehouse", "it comes out of the ship's hold")
+	check(g.fleet.colony_ship == s and g.tool == "warehouse", "it comes out of the ship's hold")
 	for h in Tile.within(spot, 10):
 		g.hover = h
 		g._refresh_preview()
@@ -218,8 +218,8 @@ func _run() -> void:
 	# a box over ships
 	var wide: Vector2i = g.sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(o: Vector2i) -> bool: return g.sea.has(o)))[0]
 	s.position = Tile.to_world(wide)
-	var s2: Ship = g._spawn_ship(wide + Vector2i(5, 0))
-	var foe: Ship = g._spawn_ship(wide + Vector2i(0, 4), "pirate")
+	var s2: Ship = g.fleet._spawn_ship(wide + Vector2i(5, 0))
+	var foe: Ship = g.fleet._spawn_ship(wide + Vector2i(0, 4), "pirate")
 	g.rig.set_view(Tile.to_plane(wide), 30.0)
 	await process_frame
 	var on: Vector2 = g._on_screen(s.global_position)
@@ -234,24 +234,24 @@ func _run() -> void:
 			m.position = a if down else b
 			g._unhandled_input(m)
 	drag.call(on - Vector2(60, 60), on - Vector2(3, 3))
-	check(g.selected_ship == s and g._my_ships() == [s], "a box that touches a ship selects it")
+	check(g.fleet.selected_ship == s and g.fleet._my_ships() == [s], "a box that touches a ship selects it")
 	var on2: Vector2 = g._on_screen(s2.global_position)
 	drag.call(on2 - Vector2(12, 12), on2 + Vector2(12, 12), true)
-	check(g._my_ships() == [s, s2], "Shift adds another")
+	check(g.fleet._my_ships() == [s, s2], "Shift adds another")
 	g._select_none()
 	drag.call(Vector2.ZERO, root.get_visible_rect().size)
-	check(g._my_ships().size() == 2 and foe not in g._my_ships(), "a big box takes all of yours, no pirates")
-	g.order_ships(Tile.to_world(wide + Vector2i(2, -3)))
+	check(g.fleet._my_ships().size() == 2 and foe not in g.fleet._my_ships(), "a big box takes all of yours, no pirates")
+	g.fleet.order_ships(Tile.to_world(wide + Vector2i(2, -3)))
 	check(s.goto != Vector2.INF and s2.goto != Vector2.INF and s.goto.distance_to(s2.goto) > 3.0, "they sail together, side by side: %s %s" % [s.goto, s2.goto])
-	var lead: Ship = g.selected_ship
-	g.ships.erase(lead)
-	g._on_ship_removed(lead)
-	check(g._my_ships().size() == 1 and g.selected_ship != lead, "the first one lost, the other stays selected")
+	var lead: Ship = g.fleet.selected_ship
+	g.fleet.ships.erase(lead)
+	g.fleet._on_ship_removed(lead)
+	check(g.fleet._my_ships().size() == 1 and g.fleet.selected_ship != lead, "the first one lost, the other stays selected")
 	drag.call(on + Vector2(0, 200), on + Vector2(30, 230))
-	check(g.selected_ship == null, "a box over nothing selects nothing")
+	check(g.fleet.selected_ship == null, "a box over nothing selects nothing")
 	var men: Squad = g._make_squad("hoplites", Tile.to_plane(wide), "player")
 	drag.call(Vector2.ZERO, root.get_visible_rect().size)
-	check(g.selected_squads == [men] and g.selected_ship == null, "soldiers in the box go first")
+	check(g.selected_squads == [men] and g.fleet.selected_ship == null, "soldiers in the box go first")
 	g._select_none()
 
 	# starting over

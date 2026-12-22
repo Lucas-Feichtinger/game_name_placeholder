@@ -20,7 +20,7 @@ static var _noises := {}
 class Batch:
 	var floats := PackedFloat32Array()  # FLOATS each
 	var on: Array[Vector2i] = []        # the tile each stands on
-
+	var under := PackedFloat32Array()   # how high the ground lay under each when it was put there; not kept for crops
 
 
 static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
@@ -39,6 +39,10 @@ static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
 		me._round_outpost(o, tiles)
 	for river in w.rivers:
 		me._spring(river["line"], tiles)
+	for batch: Batch in me.found.values():
+		batch.under.resize(batch.on.size())
+		for k in batch.on.size():
+			batch.under[k] = w.land.height_at(Vector2(batch.floats[k * FLOATS + 3], batch.floats[k * FLOATS + 11]))
 	return me.found
 
 

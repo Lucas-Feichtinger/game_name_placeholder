@@ -27,7 +27,6 @@ func _init() -> void:
 			check(box.end.y > 1.0 and box.end.y < 3.1, "tier %d look %d is as tall as a small house: %.2f" % [tier, look, box.end.y])
 			var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			seen[verts.size()] = true
-			check(not mesh.get_meta("lods").get(0, {}).is_empty(), "tier %d look %d has simpler versions for far away" % [tier, look])
 			# whoever sweeps there walks half a step to both sides of the spot: never into anything
 			var spot: Vector3 = m["spot"]
 			for x in [-0.5, 0.0, 0.5]:
@@ -37,6 +36,8 @@ func _init() -> void:
 					hit = hit or (p.y > 0.08 and p.y < 0.5 and feet.has_point(Vector2(p.x, p.z)))
 				check(not hit, "tier %d look %d: the sweeper's way is clear at %.1f" % [tier, look, x])
 			var other: ArrayMesh = Models.building("house", tier, look, true, plot)["mesh"]
+			for of: ArrayMesh in [mesh, other]:  # what the engine itself has, not what we noted
+				check(not RenderingServer.mesh_get_surface(of.get_rid(), 0).get("lods", []).is_empty(), "tier %d look %d has simpler versions for far away%s" % [tier, look, " mirrored" if of == other else ""])
 			check(is_equal_approx(other.get_aabb().position.x, -box.end.x), "tier %d look %d mirrored" % [tier, look])
 		check(seen.size() == 4, "four different houses at tier %d" % tier)
 	print("houses: %d failure(s)" % failures)

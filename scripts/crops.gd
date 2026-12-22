@@ -5,7 +5,7 @@ extends Wild
 ## the map. The rows run on from tile to tile, and everything keeps inside the rounded outline that the land shader
 ## paints (shaders/worked.gdshaderinc, plot_at), so a field looks like one field and not like tiles. Results are kept
 ## per tile: after a change only tiles within 2 are sown again, and a grove is sown whole because its gate depends on
-## the whole grove.
+## the whole grove. After a change elsewhere, regated() says which groves have a new gate.
 
 const TREES := ["pine", "pine", "oak", "oak", "cypress"]
 const WALL := 0.53  # length of one piece of dry-stone wall
@@ -266,34 +266,64 @@ func _wall(h: Vector2i) -> void:
 
 ## A grove's gate: [tile x, tile y, edge], of all its outer edges the one nearest an olive farm.
 func _gate(h: Vector2i) -> Vector3i:
-	if _gates.has(h):
-		return _gates[h]
-	var grove: Array[Vector2i] = [h]
-	var seen := {h: true}
-	var k := 0
-	while k < grove.size():
+	if not _gates.has(h):
+		_find_gate(world, h, _gates)
+	return _gates[h]
+
+
+## Works out the gate of the grove round h and enters it in `gates` for each of its tiles. Two blocks that share a grove
+## must come to the same gate, so nothing here may depend on which of its tiles was asked first.
+static func _find_gate(w: World, h: Vector2i, gates: Dictionary) -> void:
+	var kind_: String = w.occupant[h]["type"]
+	var grove := {h: true}
+	var todo: Array[Vector2i] = [h]
+	var sum := h
+	while not todo.is_empty():
+		var t: Vector2i = todo.pop_back()
 		for d in Tile.EDGES:
-			if _mine(grove[k] + d) and not seen.has(grove[k] + d):
-				seen[grove[k] + d] = true
-				grove.append(grove[k] + d)
-		k += 1
+			if not grove.has(t + d) and w.occupant.get(t + d, {}).get("type") == kind_:
+				grove[t + d] = true
+				sum += t + d
+				todo.append(t + d)
+	var mid := Vector2(sum) * Tile.SIZE / grove.size()
 	var farm := Vector2.ZERO
 	var best := INF
-	for b in world.buildings:
-		if b["type"] == world.types[kind]["module_of"] and b["island"] == world.island[h]:
-			var d := Tile.center(b["tiles"]).distance_to(Tile.to_plane(h))
+	for b in w.buildings:
+		if b["type"] == w.types[kind_]["module_of"] and b["island"] == w.island[h]:
+			var d := Tile.center(b["tiles"]).distance_to(mid)
 			if d < best:
 				best = d
 				farm = Tile.center(b["tiles"])
-	var gate := Vector3i(h.x, h.y, 0)
+	var order := grove.keys()
+	order.sort()
+	var gate := Vector3i.ZERO
 	best = INF
-	for t in grove:
+	for t: Vector2i in order:
 		for i in Tile.SIDES:
-			if not _mine(t + Tile.EDGES[i]):
+			if not grove.has(t + Tile.EDGES[i]):
 				var d := (Tile.to_plane(t) + Vector2(Tile.EDGES[i]) * 0.8).distance_to(farm)
 				if d < best:
 					best = d
 					gate = Vector3i(t.x, t.y, i)
-	for t in grove:
-		_gates[t] = gate
-	return gate
+	for t: Vector2i in grove:
+		gates[t] = gate
+
+
+## The tiles of all groves whose gate is another one since the last call. A farm built, moved or pulled down, or a tile
+## more or less, moves the gate at the far side of a grove too, perhaps in a block that nothing changed in: main.gd has
+## these blocks rebuilt as well.
+static func regated(w: World, changed: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not changed.any(func(h: Vector2i) -> bool: return not w.occupant.has(h) or _is_grove(w, h) or w.occupant[h]["type"] == "olivegrove"):
+		return out
+	var gates := {}
+	for b in w.buildings:
+		if w.types[b["type"]].get("ground", "") == "grove":
+			for h: Vector2i in b["tiles"]:
+				if not gates.has(h):
+					_find_gate(w, h, gates)
+	for h: Vector2i in gates:
+		if w.land.gates.get(h) != gates[h]:
+			out.append(h)
+	w.land.gates = gates
+	return out

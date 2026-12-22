@@ -136,7 +136,7 @@ static func _dyeworks(b: Builder) -> void:
 	var cloth := [Color("7e3561"), Color("d9a030"), Color("3a4a8a"), Color("b5532f"), Color("6a8fc0"), Color("8e3b6e"), Color("c0503a"), Color("d9bd62")]
 	for i in 8:
 		var len := 0.75 + _r(i, 211) * 0.35
-		_fb(b, Transform3D(Basis(Vector3.UP, (_r(i, 212) - 0.5) * 0.3)), Vector3(0.26, len, 0.015), Vector3(-1.2 + i * 0.34, 1.4 - len * 0.5, 0.17), cloth[i])
+		b.slab(Vector3(0.26, len, 0.015), Transform3D(Basis(Vector3.UP, (_r(i, 212) - 0.5) * 0.3), Vector3(-1.2 + i * 0.34, 1.4 - len * 0.5, 0.17)), cloth[i], S.PLAIN)
 	_fb(b, Transform3D(), Vector3(1.3, 0.25, 0.38), Vector3(-0.55, 0.125, 1.05), Color("c8bca2"), S.PLASTER)  # the rinsing trough
 	_fb(b, Transform3D(), Vector3(1.16, 0.02, 0.26), Vector3(-0.55, 0.24, 1.05), Color("5a7a9a"))
 	_fb(b, Transform3D(), Vector3(0.3, 0.012, 0.22), Vector3(-0.75, 0.255, 1.05), Color("7e3561"))
@@ -164,26 +164,26 @@ static func _parchment(b: Builder) -> void:
 		var p := Vector3(0.55 + i * 0.6, 0, -1.15)
 		_fb(b, Transform3D(), Vector3(0.52, 0.16, 0.52), p + Vector3(0, 0.08, 0), Color("c8bca2"), S.PLASTER)
 		_fb(b, Transform3D(), Vector3(0.4, 0.02, 0.4), p + Vector3(0, 0.155, 0), Color("e8e6dc"))
-		_fb(b, Transform3D(Basis(Vector3.UP, 0.4 + i), Vector3()), Vector3(0.26, 0.012, 0.2), p + Vector3(0.03, 0.17, 0.02), Color("c8a878"))
+		b.slab(Vector3(0.26, 0.012, 0.2), Transform3D(Basis(Vector3.UP, 0.4 + i), p + Vector3(0.03, 0.17, 0.02)), Color("c8a878"), S.PLAIN)
 	var beam := Vector3(0.75, 0, -0.35)  # the scraping beam with a skin over it
 	_limb(b, beam + Vector3(-0.4, 0.05, 0.0), beam + Vector3(0.3, 0.55, 0.0), 0.06, 0.05, WOOD)
 	for x in [0.05, 0.2]:
 		for z in [-0.08, 0.08]:
 			_fb(b, Transform3D(), Vector3(0.04, 0.42, 0.04), beam + Vector3(x, 0.21, z), WOOD_DARK)
-	_fb(b, Transform3D(Basis(Vector3.BACK, 0.62), Vector3()), Vector3(0.5, 0.015, 0.3), beam + Vector3(0.0, 0.36, 0.0), Color("d8b888"))
+	b.slab(Vector3(0.5, 0.015, 0.3), Transform3D(Basis(Vector3.BACK, 0.62), beam + Vector3(0.0, 0.41, 0.0)), Color("d8b888"), S.PLAIN)
 	for row in 2:  # the drying frames in two rows across the front
 		for i in 4:
 			if row == 1 and i == 3:
 				continue
 			var p := Vector3(-1.2 + i * 0.6 + row * 0.25, 0, 0.35 + row * 0.6)
-			var lean := Basis(Vector3.RIGHT, -0.18)
+			var lean := Transform3D(Basis(Vector3.RIGHT, -0.18), p + Vector3(0, 0.34, 0))  # each frame leans round its own middle
 			for x in [-0.22, 0.22]:
-				_fb(b, Transform3D(lean, Vector3()), Vector3(0.04, 0.68, 0.04), p + Vector3(x, 0.34, 0), WOOD)
-			_fb(b, Transform3D(lean, Vector3()), Vector3(0.5, 0.035, 0.035), p + Vector3(0, 0.64, -0.05), WOOD)
-			_fb(b, Transform3D(lean, Vector3()), Vector3(0.5, 0.035, 0.035), p + Vector3(0, 0.12, 0.0), WOOD)
-			_fb(b, Transform3D(lean, Vector3()), Vector3(0.36, 0.42, 0.012), p + Vector3(0, 0.38, -0.01), Color("efe2c0").darkened(_r(i + row * 4, 215) * 0.08))
+				_fb(b, lean, Vector3(0.04, 0.68, 0.04), Vector3(x, 0, 0), WOOD)
+			_fb(b, lean, Vector3(0.5, 0.035, 0.035), Vector3(0, 0.3, 0), WOOD)
+			_fb(b, lean, Vector3(0.5, 0.035, 0.035), Vector3(0, -0.22, 0), WOOD)
+			_fb(b, lean, Vector3(0.36, 0.42, 0.012), Vector3(0, 0.04, 0), Color("efe2c0").darkened(_r(i + row * 4, 215) * 0.08))
 			for k in 4:  # the lacing
-				_fb(b, Transform3D(lean, Vector3()), Vector3(0.05, 0.006, 0.008), p + Vector3(-0.2, 0.2 + k * 0.12, -0.02), Color("8a7a5a"))
+				_fb(b, lean, Vector3(0.05, 0.006, 0.008), Vector3(-0.2, -0.14 + k * 0.12, 0.01), Color("8a7a5a"))
 	_tub(b, Vector3(1.3, 0, 1.3), 0.13, Color("d8d0b8"))
 	_tufts(b, [Vector3(1.45, 0, 0.3), Vector3(-1.45, 0, 1.45), Vector3(-0.2, 0, -0.3)])
 	b.spot = beam + Vector3(0.45, 0, 0.1)  # scraping
@@ -201,7 +201,7 @@ static func _studio(b: Builder) -> void:
 		_fb(b, Transform3D(), Vector3(0.17, 0.05, 0.17), Vector3(x, 1.02, -0.7), MARBLE)
 	_fb(b, Transform3D(), Vector3(run, 0.08, 0.98), Vector3(-0.3, 0.04, -0.98), Color("bfb29a"))  # the floor
 	_fb(b, Transform3D(), Vector3(run + 0.05, 0.12, 0.14), Vector3(-0.3, 1.1, -0.7), Color("ece6d8"))  # the beam
-	_fb(b, Transform3D(Basis(Vector3.RIGHT, -0.32), Vector3()), Vector3(run + 0.25, 0.06, 0.85), Vector3(-0.3, 1.28, -1.02), Color("b0583a"), S.TILES)
+	b.slab(Vector3(run + 0.25, 0.06, 0.85), Transform3D(Basis(Vector3.RIGHT, 0.32), Vector3(-0.3, 1.28, -1.02)), Color("b0583a"), S.TILES)
 	for i in 10:
 		_fb(b, Transform3D(), Vector3(0.07, 0.09, 0.025), Vector3(-1.5 + i * 0.27, 1.2, -0.58), Color("a84e32"))
 	_statue(b, Vector3(-1.0, 0.08, -1.1), 1.1)
@@ -224,7 +224,7 @@ static func _studio(b: Builder) -> void:
 	_fb(b, Transform3D(), Vector3(0.14, 0.6, 0.14), Vector3(1.25, 0.3, 0.95), MARBLE.darkened(0.04))
 	b.ball(0.09, Vector3(1.25, 0.68, 0.95), MARBLE, 1.1, 6, S.PLAIN)
 	for i in 2:
-		_fb(b, Transform3D(Basis(Vector3.UP, i * 0.4), Vector3()), Vector3(0.42, 0.3, 0.32), Vector3(0.35 + i * 0.4, 0.15, 1.2), MARBLE.darkened(0.06 + i * 0.03))
+		b.slab(Vector3(0.42, 0.3, 0.32), Transform3D(Basis(Vector3.UP, i * 0.4), Vector3(0.35 + i * 0.4, 0.15, 1.2)), MARBLE.darkened(0.06 + i * 0.03), S.PLAIN)
 	_cypress(b, Vector3(1.35, 0, -0.45), 1.5)
 	_tufts(b, [Vector3(-1.45, 0, 1.45), Vector3(1.45, 0, 0.45), Vector3(-0.05, 0, 1.45)])
 	b.spot = w + Vector3(0.45, 0, 0.45)  # carving

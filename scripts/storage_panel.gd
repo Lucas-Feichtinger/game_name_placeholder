@@ -36,9 +36,6 @@ var _led_gen := -1
 var _goods := []
 var _goods_key := []
 var _prep_key := []  # island, buildings and unlocks the closed panel last built its cells for
-var _stores := []  # the player's warehouses, rebuilt when the buildings change
-var _stores_gen := -1
-var _berths := {}  # first tile of a warehouse -> its dock tile
 
 
 func setup(g: Node, h: Hud) -> void:
@@ -83,8 +80,7 @@ func _process(_dt: float) -> void:
 	if key != _prep_key or cells.is_empty():
 		_prep_key = key
 		refresh()
-	for b in _warehouses():
-		_berth(b)
+	game.fleet.quays()
 
 
 func toggle() -> void:
@@ -100,13 +96,17 @@ func toggle() -> void:
 
 func shut() -> void:
 	if open:
-		_left = game.selected_ship
+		_left = game.fleet.selected_ship
 		_set_open(false)
 
 
-## Back to loading the selected ship after it was closed by hand.
+## Back to loading the selected ship after it was closed by hand. What keeps the storage shut makes room.
 func load_again() -> void:
 	_left = null
+	if hud.production.visible:
+		hud.production.toggle()
+	if game.tool:
+		game.set_tool("")
 	tend()
 
 
@@ -130,7 +130,7 @@ func follow(b: Dictionary) -> void:
 		if not open:
 			_set_open(true)
 			_followed = true
-	elif _followed and not _is_moored(game.selected_ship):
+	elif _followed and not game.fleet.moored(game.fleet.selected_ship):
 		_set_open(false)
 	tend()
 
@@ -140,9 +140,9 @@ func follow(b: Dictionary) -> void:
 func tend() -> void:
 	if not is_instance_valid(ship):
 		ship = null
-	var s: Variant = game.selected_ship
+	var s: Variant = game.fleet.selected_ship
 	var next: Ship = null
-	if _is_moored(s):
+	if game.fleet.moored(s):
 		if s != _left:
 			next = s
 			if not open and game.tool == "" and not hud.production.visible:
@@ -167,7 +167,7 @@ func tend() -> void:
 
 func _take(s: Ship) -> void:
 	ship = s
-	quay = _quay_of(s) if s else {}
+	quay = game.fleet.harbour_at(s) if s else {}
 	_kept.clear()
 	if visible:
 		refresh()
@@ -176,8 +176,8 @@ func _take(s: Ship) -> void:
 
 ## A ship picked at the quay: with a ship selected that one is selected instead, so that its panel fits.
 func _pick(s: Ship) -> void:
-	if is_instance_valid(game.selected_ship):
-		game.selected_ship = s
+	if is_instance_valid(game.fleet.selected_ship):
+		game.fleet.selected_ship = s
 		game._selection_changed()
 	else:
 		_take(s)
@@ -187,48 +187,8 @@ func island() -> int:
 	return quay["island"] if ship else game.current_island()
 
 
-## The player's warehouses, kept until a building changes. Looking through every building for the quay made the click slow.
-func _warehouses() -> Array:
-	if _stores_gen == game.world.gen:
-		return _stores
-	_stores_gen = game.world.gen
-	_stores.clear()
-	_berths.clear()
-	for b in game.world.buildings:
-		if b["type"] == "warehouse":
-			_stores.append(b)
-	return _stores
-
-
-## The dock tile, kept until a building changes. Asking the sea for it on every refresh made the click slow.
-func _berth(b: Dictionary) -> Vector2i:
-	var key: Vector2i = b["tiles"][0]
-	if _berths.has(key):
-		return _berths[key]
-	var tile: Vector2i = game.sea.dock(b)
-	_berths[key] = tile
-	return tile
-
-
-func _quay_of(s: Ship) -> Dictionary:
-	var p: Vector2 = s.plane_pos()
-	for b in _warehouses():
-		var tile := _berth(b)
-		if game.world.is_mine(b["island"]) and tile != Vector2i.MAX and Tile.to_plane(tile).distance_to(p) < 4.0:
-			return b
-	return {}
-
-
-func _is_moored(s: Variant) -> bool:
-	return is_instance_valid(s) and game.ships.has(s) and not s.is_enemy() and s.path.is_empty() and s.wait <= 0.0 and not _quay_of(s).is_empty()
-
-
 func _moored_here(i: int) -> Array:
-	var out := []
-	for s: Ship in game.ships:
-		if _is_moored(s) and _quay_of(s)["island"] == i:
-			out.append(s)
-	return out
+	return game.fleet.ships.filter(func(s: Ship) -> bool: return game.fleet.moored(s) and game.fleet.harbour_at(s)["island"] == i)
 
 
 ## The click that opens storage works out the nets once, unless this frame already has them.
@@ -237,7 +197,7 @@ func _ready_nets() -> void:
 	var frame := Engine.get_process_frames()
 	if _led_i == i and _led_gen == game.world.gen and not _led.is_empty() and _led_frame == frame:
 		return
-	_led = _nets(i)
+	_led = ProductionScreen.ledger(game.economy, game.world, i)
 	_led_i = i
 	_led_gen = game.world.gen
 	_led_frame = frame
@@ -268,41 +228,6 @@ func _seat() -> void:
 	offset_top = offset_bottom
 
 
-## Net production per good on one island. The storage only needs the net, not the full production ledger.
-func _nets(i: int) -> Dictionary:
-	var e: Economy = game.economy
-	var w: World = game.world
-	var s: Economy.Isle = e.isle(i)
-	var made := {}
-	var used := {}
-	var keys := {}
-	for g in s.stock:
-		if s.stock[g] >= 0.5:
-			keys[g] = true
-	for b in w.buildings:
-		if b["island"] != i:
-			continue
-		if w.is_house(b["type"]):
-			var td: Dictionary = e.tiers[b.get("tier", 1)]
-			for g in td["needs"]:
-				if not td["needs"][g].get("service", false):
-					used[g] = used.get(g, 0.0) + td["needs"][g]["per_min"]
-					keys[g] = true
-		elif w.types[b["type"]].has("produce"):
-			var p: Dictionary = w.types[b["type"]]["produce"]
-			var per_min: float = 60.0 / p["cycle"] * e.speed(b)
-			for g in p["out"]:
-				made[g] = made.get(g, 0.0) + p["out"][g] * per_min
-				keys[g] = true
-			for g in p.get("in", {}):
-				used[g] = used.get(g, 0.0) + p["in"][g] * per_min
-				keys[g] = true
-	var out := {}
-	for g in keys:
-		out[g] = {"net": made.get(g, 0.0) - used.get(g, 0.0)}
-	return out
-
-
 ## The goods an island shows, by group: what it has, makes or uses, and what its people could make by now.
 static func goods_of(w: World, e: Economy, i: int, all: Array, ledger: Dictionary) -> Array:
 	var east := w.region(i) == "east"
@@ -324,16 +249,8 @@ func refresh() -> void:
 	if ship and not is_instance_valid(ship):  # sunk since
 		ship = null
 	var i := island()
-	var frame := Engine.get_process_frames()
-	var ledger: Dictionary
-	if _led_frame == frame and _led_i == i and _led_gen == game.world.gen:
-		ledger = _led
-	else:
-		ledger = _nets(i)
-		_led = ledger
-		_led_i = i
-		_led_gen = game.world.gen
-		_led_frame = frame
+	_ready_nets()
+	var ledger := _led
 	var keys := ledger.keys()
 	keys.sort()
 	var goods_key := [i, e.reached, e.sandbox, keys]

@@ -43,7 +43,10 @@ func buttons(m: GameMenu, text: String) -> Array:
 
 
 func _run() -> void:
-	var kept := FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()
+	if not OS.has_environment("GAME_TEST"):  # it writes the player's files: only in the runner's own folder
+		print("Run this with: python tests/run.py menu")
+		quit(1)
+		return
 	var dark := ConfigFile.new()  # a game that starts in a dark colour
 	dark.set_value("settings", "panels", "charcoal")
 	dark.save(Settings.PATH)
@@ -132,7 +135,7 @@ func _run() -> void:
 
 	# a save from before saves had a head: one line
 	var f := FileAccess.open(two, FileAccess.WRITE)
-	f.store_string(JSON.stringify(SaveGame.pack(w, e, g.ships, g.army)))
+	f.store_string(JSON.stringify(SaveGame.pack(w, e, g.fleet.ships, g.army)))
 	f.close()
 	h = SaveGame.head(two)
 	check(h["ok"] and int(h["gold"]) == 1234 and int(h["people"]) == 3, "an older save is listed too: %s" % [h])
@@ -244,10 +247,6 @@ func _run() -> void:
 	check(m.visible and m.page == "quit", "closing the window opens the quit page")
 	m.close()
 
-	if kept.is_empty():
-		DirAccess.remove_absolute(Settings.PATH)
-	else:
-		FileAccess.open(Settings.PATH, FileAccess.WRITE).store_buffer(kept)
 	check(saves() == before, "the player's own saves are as they were")
 	print("tests: %d failure(s)" % failures)
 	quit(failures)

@@ -31,17 +31,16 @@ static func _mirror(src: ArrayMesh) -> ArrayMesh:
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		var lods: Dictionary = src.get_meta("lods", {}).get(k, {}).duplicate()
-		if arrays[Mesh.ARRAY_INDEX]:
-			arrays[Mesh.ARRAY_INDEX] = _turn_over(arrays[Mesh.ARRAY_INDEX])
+		var sizes: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		if arrays[Mesh.ARRAY_INDEX]:  # the corners stay where they are, the lists name them the other way round
+			arrays[Mesh.ARRAY_INDEX] = _turn_over(arrays[Mesh.ARRAY_INDEX], sizes, true)
 			for far in lods:
-				lods[far] = _turn_over(lods[far])
+				lods[far] = _turn_over(lods[far].duplicate())  # without cards
 		else:
-			var sizes: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 			for what in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
 				arrays[what] = _turn_over(arrays[what], sizes)
-			# the vertex slots themselves swapped, so these index lists already wind the other way
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-		mesh.surface_set_material(k, _mirrored_skin(src.surface_get_material(k)))
+		mesh.surface_set_material(k, src.surface_get_material(k))
 		simpler[k] = lods
 	mesh.set_meta("lods", simpler)
 	return mesh
@@ -49,24 +48,15 @@ static func _mirror(src: ArrayMesh) -> ArrayMesh:
 
 ## The second and third corner of every triangle, swapped. Not those of cards (the ones with a size): they turn to the
 ## camera by themselves, and turned over they would show it their unlit back.
-static func _turn_over(a: Variant, sizes := PackedVector2Array()) -> Variant:
+## `named`: a is a list of corners and not the corners themselves.
+static func _turn_over(a: Variant, sizes := PackedVector2Array(), named := false) -> Variant:
 	for i in range(0, a.size(), 3):
-		if sizes and sizes[i].x > 0.0:
+		if sizes and sizes[a[i] if named else i].x > 0.0:
 			continue
 		var tmp: Variant = a[i + 1]
 		a[i + 1] = a[i + 2]
 		a[i + 2] = tmp
 	return a
-
-
-## The skin of a sculpted model knows which way each spot faces: on its mirror image that is mirrored too.
-static func _mirrored_skin(m: ShaderMaterial) -> ShaderMaterial:
-	if m in [material(), Trees.material()]:
-		return m
-	if not _cache.has(m):
-		_cache[m] = m.duplicate()
-		_cache[m].set_shader_parameter("flip", -1.0)
-	return _cache[m]
 
 
 ## A villa of tier 3 houses joined together, standing round the middle of its houses. shape: which of its 2x2 places are
@@ -94,10 +84,13 @@ static func villa(shape: int, look: int) -> Dictionary:
 
 
 ## The model for a building type ("house" uses the tier). Returns {"mesh": ArrayMesh, "spot": Vector3}.
+## variant: which of its looks a house has; every other model has one, and is made and kept once whatever is asked for.
 ## mirrored: left and right swapped (buildings placed with F).
 ## plot: the footprint's size on the ground (World.plot_size). Models laid out for the old hex plots are squeezed
 ## to fit it: each axis only as much as it needs, then shifted inside.
 static func building(model: String, tier := 1, variant := 0, mirrored := false, plot := Vector2.ZERO) -> Dictionary:
+	if model != "house" or tier > 2:
+		variant = 0
 	if mirrored:
 		var mk := "%s%d_%d_m%s" % [model, tier, variant, plot]
 		if not _cache.has(mk):
@@ -113,7 +106,6 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 			load(grown).build(b, tier, variant, 0)
 		else:
 			match model:
-				"warehouse": Civic._warehouse(b)
 				"bathhouse": Civic._bathhouse(b)
 				"gymnasium": Civic._gymnasium(b)
 				"murexhut": Country._murexhut(b)
@@ -290,7 +282,7 @@ static func decor(kind: String) -> ArrayMesh:
 			"mulberry":
 				_bush(b, Vector3.ZERO, 1.0, Color("5f8f3a"))
 				b.ball(0.04, Vector3(0.12, 0.25, 0.1), Color("3a1a3a"), 1.0, 4, S.PLAIN)
-		_cache[key] = b.commit()
+		_cache[key] = b.commit(LATER_FLAT if kind in TerrainChunk.LOW else LATER)
 	return _cache[key]
 
 

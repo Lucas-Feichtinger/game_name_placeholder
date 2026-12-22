@@ -14,6 +14,10 @@ func check(ok: bool, what: String) -> void:
 
 
 func _init() -> void:
+	if not OS.has_environment("GAME_TEST"):  # it writes the player's files: only in the runner's own folder
+		print("Run this with: python tests/run.py land")
+		quit(1)
+		return
 	_run.call_deferred()
 
 
@@ -31,6 +35,8 @@ func _run() -> void:
 	_rivers(w)
 	_surface(w)
 	_plots(w)
+	_paint(w)
+	_order(w)
 	_bridges(w)
 	_saves(w, twin)
 	_small_maps()
@@ -151,6 +157,55 @@ func _plots(w: World) -> void:
 	check(w.land.heights == before, "the hill comes back when the house is pulled down")
 
 
+## The marks on the ground under what stands there: a loaded game has those of everything in it, a harbour's water too,
+## and none of what stood there before.
+func _paint(w: World) -> void:
+	var open := [w.land._cover.get_data(), w.land._tiles.get_data()]
+	var quay: Array = []
+	for h: Vector2i in w.island:
+		for r in 4 if quay.is_empty() else 0:
+			if quay.is_empty() and w.check("warehouse", h, r).is_empty():
+				quay = [h, r]
+	check(not quay.is_empty(), "a harbour can stand")
+	var b := w.place("warehouse", quay[0], quay[1])
+	check(b["tiles"].any(func(h: Vector2i) -> bool: return not w.island.has(h)), "... partly on the water")
+	w.land.reset()  # as when a game with it is loaded
+	var loaded := [w.land._cover.get_data(), w.land._tiles.get_data()]
+	check(loaded != open, "a harbour marks the ground")
+	w.land.resettle(b["tiles"])
+	check([w.land._cover.get_data(), w.land._tiles.get_data()] == loaded, "a loaded game paints the ground under a harbour, on the water as well")
+	w.remove_at(quay[0])
+	w.land.reset()
+	check([w.land._cover.get_data(), w.land._tiles.get_data()] == open, "nothing is left of a harbour the loaded game does not have")
+	w.place("warehouse", quay[0], quay[1])
+	w.land.resettle(b["tiles"])
+	w.remove_at(quay[0])
+	w.land.resettle(b["tiles"])
+	check([w.land._cover.get_data(), w.land._tiles.get_data()] == open, "... nor of one that is pulled down")
+
+
+## The ground between houses close together is the same whichever was built first, and again after loading.
+func _order(w: World) -> void:
+	var spots: Array[Vector2i] = []
+	for h: Vector2i in w.island:
+		if spots.is_empty() and w.level[h] > 1 and w.land.rise_at(Tile.to_plane(h) + Vector2(1.6, 1.6), 2.0).length() > 0.25 \
+				and [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 2), Vector2i(2, 2)].all(func(o: Vector2i) -> bool: return w.check("house", h + o, 0).is_empty()):
+			spots = [h, h + Vector2i(2, 0), h + Vector2i(0, 2), h + Vector2i(2, 2)]
+	check(spots.size() == 4, "four houses fit on a slope")
+	var first := PackedFloat32Array()
+	for order: Array in [[0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]]:
+		for k: int in order:
+			w.land.resettle(w.place("house", spots[k], 0)["tiles"])
+		if first.is_empty():
+			first = w.land.heights.duplicate()
+		check(w.land.heights == first, "the ground between houses does not depend on which came first: %s" % [order])
+		w.land.reset()
+		check(w.land.heights == first, "... and is the same when the game is loaded")
+		for h in spots:
+			w.remove_at(h)
+		w.land.reset()
+
+
 func _bridges(w: World) -> void:
 	var line: PackedVector2Array = w.rivers[0]["line"]
 	var made := 0
@@ -231,11 +286,6 @@ func _small_maps() -> void:
 ## The same things done with the mouse in the running game: a harbour that moves up to the water by itself, a road over
 ## the river, fields, a house on a hillside; then saved, pulled down and loaded again.
 func _in_the_game() -> void:
-	var kept := {}  # the player's own saves stay untouched
-	for path in [SaveGame.PATH, SaveGame.AUTOSAVE_PATH]:
-		if FileAccess.file_exists(path):
-			kept[path] = FileAccess.get_file_as_bytes(path)
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var g: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	for f in 400:
@@ -317,11 +367,6 @@ func _in_the_game() -> void:
 	check(wet.all(func(h: Vector2i) -> bool: return w.is_road(h)), "... and the bridge")
 	g._process(0.0)
 	_drain(g)
-	for path in [SaveGame.PATH, SaveGame.AUTOSAVE_PATH]:
-		if kept.has(path):
-			FileAccess.open(path, FileAccess.WRITE).store_buffer(kept[path])
-		elif FileAccess.file_exists(path):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	g.queue_free()
 	await process_frame
 

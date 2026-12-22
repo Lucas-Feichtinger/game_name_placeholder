@@ -16,7 +16,6 @@ const S := 3.2       # a house's plot
 const RANGE := 1.12  # how deep the back range is
 const WING := 0.95   # how wide the wings are
 const PINK := Color(0.86, 0.36, 0.86)  # turns almond blossom into bougainvillea
-const FRESCO := [[2, 3], [0, 4], [1, 2]]
 
 
 ## A house alone, for lists and previews.

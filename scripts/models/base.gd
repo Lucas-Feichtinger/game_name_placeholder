@@ -2,7 +2,6 @@
 
 # Palette: warm, sun-bleached Aegean colours (see references/).
 const WALL := Color("f0e6d2")       # whitewash
-const CREAM := Color("f4e9d0")
 const WALL_WARM := Color("e2cda3")
 const HONEY := Color("dcc59a")      # honey limestone masonry
 const RUBBLE := Color("c9b48c")
@@ -15,13 +14,11 @@ const WOOD_DARK := Color("4f3724")
 const STONE := Color("aaa293")
 const MARBLE := Color("f2eee6")
 const DOOR := Color("5a3e28")
-const WINDOW := Color("2b2a33")
 const INTERIOR := Color("2a2226")   # dark doorways and window openings
 const SHUTTERS := [Color("4d7591"), Color("6a8a58"), Color("b98445")]  # blue, sage green, ochre
 const FLOWERS := [Color("d9432e"), Color("d8649a"), Color("f2eee0"), Color("e8b53a")]
 const LEAF := Color("6f9a45")
 const LEAF_DARK := Color("5a8442")
-const OLIVE_LEAF := Color("a8b283")
 const BARK := Color("6b4c38")
 const CLAY := Color("c0724a")       # pots and amphorae
 const EAST_ROOF := Color("46566a")
@@ -35,6 +32,13 @@ const MUD_DAMP := Color("a88a66")
 const Trees := preload("res://scripts/trees.gd")
 const S := PixelArt.Surf
 const C := PixelArt.Card
+
+## How much later than the engine would a far version is taken. It takes one as soon as its error is under a pixel of the
+## picture; but for the sun's own picture it reckons as if everything lay about a hundred times further off, so with
+## less than this a house near by throws the shadow of its coarsest version, all chimneys and posts gone. So what throws
+## shadows keeps its full shape in the picture at every zoom, and saves in the shadows past zoom 110.
+const LATER := 256.0
+const LATER_FLAT := 1.5  # for low plants, which throw none: grain from about zoom 140 on, where its colour is on the ground too
 
 static var _cache := {}
 static var _mat: ShaderMaterial
@@ -262,7 +266,7 @@ class Builder:
 				b.normals[i] = Vector3(n.x / k.x, n.y, n.z / k.y).normalized()
 		spot = Vector3(spot.x * k.x + shift.x, spot.y, spot.z * k.y + shift.y)
 
-	func commit() -> ArrayMesh:
+	func commit(later := LATER) -> ArrayMesh:
 		if verts.is_empty() and green:  # nothing but trees
 			var trees := green.commit()
 			trees.surface_set_material(0, Trees.material())
@@ -275,7 +279,9 @@ class Builder:
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_TEX_UV2] = sizes
 		var mesh := ArrayMesh.new()
-		var lods := _far_versions(arrays)
+		var lods := _far_versions(arrays, later)
+		if not lods.is_empty():  # the engine only takes far versions of a surface that has an index list itself
+			arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(verts.size()))
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		mesh.surface_set_material(0, Models.material())
 		if not lods.is_empty():
@@ -287,7 +293,7 @@ class Builder:
 
 	## Simpler triangles for far away, indexing this surface's own vertices. Leaf cards are left out of them:
 	## up close the full mesh draws, and a card's corners all sit on one point, which a simplifier would throw away.
-	func _far_versions(arrays: Array) -> Dictionary:
+	func _far_versions(arrays: Array, later: float) -> Dictionary:
 		var n := verts.size()
 		if n < 360 or not ClassDB.class_exists("ImporterMesh"):
 			return {}
@@ -310,5 +316,5 @@ class Builder:
 		for k in im.get_surface_lod_count(0):
 			var idc: PackedInt32Array = im.get_surface_lod_indices(0, k)
 			if idc.size() >= 24 and idc.size() < idx.size():
-				lods[im.get_surface_lod_size(0, k)] = idc
+				lods[im.get_surface_lod_size(0, k) * later] = idc
 		return lods

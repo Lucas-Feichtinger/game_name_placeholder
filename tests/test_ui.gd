@@ -32,8 +32,10 @@ static func contrast(a: Color, b: Color) -> float:
 
 
 func _run() -> void:
-	var kept := FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	if not OS.has_environment("GAME_TEST"):  # it writes the player's files: only in the runner's own folder
+		print("Run this with: python tests/run.py ui")
+		quit(1)
+		return
 	var g: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	for f in 400:
@@ -42,6 +44,7 @@ func _run() -> void:
 		await process_frame
 	g.set_process(false)  # the mouse must not move the hover tile under the test
 	var w: World = g.world
+	var debug: RefCounted = load("res://scripts/debug_views.gd").new(g)  # puts buildings somewhere
 	var e: Economy = g.economy
 	check(UiTheme.palette == "parchment", "a new player gets parchment")
 
@@ -135,11 +138,11 @@ func _run() -> void:
 	var town := Tile.from_plane(w.islands[0]["center"])
 	var made := {}
 	for id: String in ["house", "farm", "bakery", "temple", "storehouse", "agora", "barracks", "watchtower", "lumberjack", "potter"]:
-		made[id] = g._place_near(id, town)
+		made[id] = debug._place_near(id, town)
 		check(not made[id].is_empty(), "room for a %s" % id)
-	g._fill_area(made["farm"])
+	debug._fill_area(made["farm"])
 	for id: String in ["warehouse", "shipwright"]:
-		made[id] = g._place_near(id, Tile.from_plane(w.harbours[0]))
+		made[id] = debug._place_near(id, Tile.from_plane(w.harbours[0]))
 	e.sandbox = false
 	for t in 30:
 		e.tick(1.0)
@@ -173,10 +176,10 @@ func _run() -> void:
 	g.selected = made["temple"]
 	g._selection_changed()
 	check(hud.panel.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == ("Temple of Athena" if Economy.GODS_ON else "Temple")), "a temple shows its god, or none while the gods are parked")
-	var ship: Ship = g._spawn_ship(g.sea.dock(made["warehouse"]))
+	var ship: Ship = g.fleet._spawn_ship(g.sea.dock(made["warehouse"]))
 	ship.cargo = {"wood": 25.0}
 	g._select_none()
-	g.selected_ship = ship
+	g.fleet.selected_ship = ship
 	hud.panel.route_open = true
 	g._selection_changed()
 	await frames(2)
@@ -196,7 +199,7 @@ func _run() -> void:
 		check(hud.panel.visible, "%d squads have a panel" % squads.size())
 	ship.troops = [squads[0]]
 	g._select_none()
-	g.selected_ship = ship
+	g.fleet.selected_ship = ship
 	g._selection_changed()
 	check(hud.panel.find_children("*", "Button", true, false).any(func(b__: Button) -> bool: return b__.text == "Land 1 squad"), "soldiers aboard can be put ashore")
 	ship.troops = []
@@ -316,9 +319,6 @@ func _run() -> void:
 	g.hud.menu.close()
 	check(g.hud.play.visible and g.speed == 1.0 and not g.rig.locked, "and the game goes on")
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	if kept:  # the player's own settings back
-		FileAccess.open(Settings.PATH, FileAccess.WRITE).store_buffer(kept)
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
 

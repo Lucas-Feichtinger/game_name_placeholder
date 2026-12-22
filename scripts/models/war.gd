@@ -316,9 +316,9 @@ static func _stockade(b: Builder) -> void:
 	var lh := Transform3D(Basis(Vector3.UP, 0.15), Vector3(1.75, 0, 0.0))
 	_fb(b, lh, Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0), Color("7a6a58"), S.PLANKS)
 	for side in [-1, 1]:
-		_fb(b, lh * Transform3D(Basis(Vector3.RIGHT, side * 0.7), Vector3()), Vector3(1.0, 0.04, 0.6), Vector3(0, 0.62 + 0.0, side * 0.2), Color("d8c8a8"))
+		b.slab(Vector3(1.0, 0.04, 0.6), lh * Transform3D(Basis(Vector3.RIGHT, side * 0.7), Vector3(0, 0.62, side * 0.2)), Color("d8c8a8"), S.PLAIN)
 	for k in 3:  # patches of red and black sailcloth
-		_fb(b, lh * Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3()), Vector3(0.22, 0.045, 0.2), Vector3(-0.3 + k * 0.3, 0.64, 0.2), [Color("a8322a"), Color("2e2a2a"), Color("6a2a22")][k])
+		b.slab(Vector3(0.22, 0.045, 0.2), lh * Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(-0.3 + k * 0.3, 0.64, 0.2)), [Color("a8322a"), Color("2e2a2a"), Color("6a2a22")][k], S.PLAIN)
 	# the loot, the fire and the oars
 	for k in 4:
 		_amphora(b, Vector3(-0.6 + k * 0.2, 0, 0.25 + (k % 2) * 0.12), 0.8)

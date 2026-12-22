@@ -181,6 +181,25 @@ func _init() -> void:
 	check(e2.need_met(close, "bakery") == 0.0, "nor one without flour")
 	w2.buildings.filter(func(o: Dictionary) -> bool: return o["type"] == "bakery")[0]["status"] = "Working"
 	check(e2.need_met(close, "bakery") == 1.0, "a working one does")
+	# in a tick the workshops are looked up once for all houses: it must come out the same as asking house by house
+	var oven: Dictionary = w2.buildings.filter(func(o: Dictionary) -> bool: return o["type"] == "bakery")[0]
+	for flour: float in [500.0, 0.0]:
+		s2.stock["flour"] = flour
+		oven["progress"] = 1.0 if flour == 0.0 else 0.0
+		oven["held"] = {}
+		close["residents"] = 20.0  # enough people for the bakery
+		away["residents"] = 20.0
+		e2.tick(1.0)
+		var met := e2.need_met(close, "bakery")
+		check(met == (1.0 if flour else 0.0), "flour %d: bakery %s" % [flour, met])
+		check(is_equal_approx(s2.tax, e2.house_tax(close) + e2.house_tax(away)), "the tick takes what the houses' panels say: %s and %s" % [s2.tax, e2.house_tax(close) + e2.house_tax(away)])
+	var gone := w2.remove_at(oven["tiles"][0])
+	e2.tick(1.0)
+	check(is_equal_approx(s2.tax, e2.house_tax(close) + e2.house_tax(away)) and e2.need_met(close, "bakery") == 0.0, "nor does a %s that is gone" % gone["type"])
+	w2.add("bakery", gone["tiles"])["status"] = "Working"
+	s2.supply[2] = {}
+	s2.need = {2: 10}
+	s2.have = {2: 10}
 
 	# --- the bonuses never stand in for a need: no agora, no moving up, however full the house (review, 2026-12-22) ---
 	w2.add("potter", w2.footprint("potter", Vector2i(8, 4), 0))

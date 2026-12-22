@@ -156,9 +156,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			position += g - h
 			_clamp()
 	elif e is InputEventKey and e.pressed and not e.echo and not locked:
-		if e.keycode == KEY_Q:
+		if e.physical_keycode == KEY_Q:  # where the key is, as for W A S D
 			_yaw_goal += PI / 2
-		elif e.keycode == KEY_E:
+		elif e.physical_keycode == KEY_E:
 			_yaw_goal -= PI / 2
 
 

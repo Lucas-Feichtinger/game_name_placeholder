@@ -469,7 +469,9 @@ func next_tier() -> void:
 
 ## How many tiers the menu shows: those whose people have lived on your islands (all in sandbox).
 func shown_tiers() -> int:
-	return numerals.size() if game.economy.sandbox else clampi(game.economy.reached, 1, numerals.size())
+	var east := region() == "east"  # not the numerals: they follow the camera to other islands a little later
+	var all: int = game.economy.tiers.keys().filter(func(t: int) -> bool: return (t > 10) == east).size()
+	return all if game.economy.sandbox else clampi(game.economy.reached, 1, all)
 
 
 ## A numeral per tier of the region: a line in the people's colour, the numeral, how many live here.
@@ -553,7 +555,7 @@ func update() -> void:
 		numerals[t].get_node("Numeral").modulate = Color.WHITE if reached else Color(1, 1, 1, 0.4)
 		numerals[t].get_node("Face").modulate = Color.WHITE if reached else Color(0.3, 0.27, 0.25)
 		numerals[t].get_node("Count").text = str(s.have.get(people, 0)) if reached else "–"
-	_doors["ships"].get_node("Sign").modulate.a = 1.0 if game.own_ships() else 0.35
+	_doors["ships"].get_node("Sign").modulate.a = 1.0 if game.fleet.own_ships() else 0.35
 	_doors["soldiers"].get_node("Sign").modulate.a = 1.0 if game.own_squads() else 0.35
 	if settle.refresh():
 		_mark()

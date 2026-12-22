@@ -27,9 +27,10 @@ var bank_map: ImageTexture     # every river distance
 var shore_map: ImageTexture    # two per tile: distance from the shore, + inland, - out to sea
 var cover_map: ImageTexture    # one per tile, read smoothly: R open to grow, G near rock, B lushness, A woods
 var tile_map: ImageTexture     # one per tile, read exactly: R built ground, G the eight road links, B road kind
-var _from_shore: PackedFloat32Array   # what shore_map is made of, one per tile
 var _cover: Image
 var _tiles: Image
+var _open_cover: Image  # the cover map before anything stood on it
+var gates := {}  # grove tile -> its grove's gate, as Crops.regated last found them
 
 static var _crags: PackedFloat32Array  # tiling noise for the cliff lines and small bumps
 const CRAGS := 256
@@ -45,8 +46,7 @@ func _init(w: World) -> void:
 	top = natural[0]
 	for v in natural:
 		top = maxf(top, v)
-	for b in w.buildings:
-		settle(b)
+	_settle_all(w.buildings)
 	_draw_maps()
 
 
@@ -184,14 +184,6 @@ func bank_at(p: Vector2) -> float:
 	return banks[j * cols + i]
 
 
-## Distance from a point to the shoreline, + inland and - out to sea.
-func shore_at(p: Vector2) -> float:
-	var gx := clampf(p.x / Tile.SIZE, 0.0, world.cols - 1.001)
-	var gy := clampf(p.y / Tile.SIZE, 0.0, world.rows - 1.001)
-	var k := int(gy) * world.cols + int(gx)
-	return lerpf(lerpf(_from_shore[k], _from_shore[k + 1], gx - int(gx)), lerpf(_from_shore[k + world.cols], _from_shore[k + world.cols + 1], gx - int(gx)), gy - int(gy))
-
-
 ## Which way and how steeply the land rises at a point.
 func rise_at(p: Vector2, step := 0.5) -> Vector2:
 	return Vector2(height_at(p + Vector2(step, 0)) - height_at(p - Vector2(step, 0)),
@@ -257,6 +249,21 @@ func _fitted(id: String, tiles: Array) -> Vector3:
 	return Vector3(height, lean.x, lean.y)
 
 
+## Settles buildings one after the other from the back left to the front right, wherever it is asked for: where the
+## ground between two of them is drawn to both, the later one has the last word, so the order must never change.
+func _settle_all(all: Array, clip := Rect2i()) -> void:
+	var order := {}  # its first tile on the map -> building
+	for b: Dictionary in all:
+		var first: int = world.cols * world.rows
+		for t: Vector2i in b["tiles"]:
+			first = mini(first, t.y * world.cols + t.x)
+		order[first] = b
+	var firsts := order.keys()
+	firsts.sort()
+	for k: int in firsts:
+		settle(order[k], clip)
+
+
 ## Draws the ground round a building to its plot, so it stands on the hill instead of hanging over it.
 ## Only inside `clip` (in tiles), if given.
 func settle(b: Dictionary, clip := Rect2i()) -> void:
@@ -311,26 +318,26 @@ func _resettle(patch: Rect2i) -> void:
 	for j in range(clip.position.y * RES, clip.end.y * RES):
 		for i in range(clip.position.x * RES, clip.end.x * RES):
 			heights[j * cols + i] = natural[j * cols + i]
-	var done := {}
+	var near := {}  # the buildings that reach into it, by their first tile
 	for y in range(clip.position.y - 1, clip.end.y + 1):
 		for x in range(clip.position.x - 1, clip.end.x + 1):
 			var h := Vector2i(x, y)
 			var b: Dictionary = world.occupant.get(h, {})
-			if not b.is_empty() and not done.has(b["tiles"][0]):
-				done[b["tiles"][0]] = true
-				settle(b, clip)
+			if not b.is_empty():
+				near[b["tiles"][0]] = b
 			if clip.has_point(h):
 				_draw_tile(h)
+	_settle_all(near.values(), clip)
 
 
 ## Starts again from the natural land and everything that stands on it now (a loaded game).
 func reset() -> void:
 	heights = natural.duplicate()
-	for b in world.buildings:
-		settle(b)
-	for h: Vector2i in world.island:
-		_draw_tile(h)
+	_settle_all(world.buildings)
+	_draw_all()
 	_show()
+	gates = {}
+	Crops.regated(world, world.occupant.keys())  # so that the first change afterwards does not find every gate new
 
 
 func _show() -> void:
@@ -346,8 +353,7 @@ func _draw_maps() -> void:
 	var img := Image.create_from_data(cols, rows, false, Image.FORMAT_RF, banks.to_byte_array())
 	img.convert(Image.FORMAT_RH)
 	bank_map = ImageTexture.create_from_image(img)
-	_from_shore = _shore()
-	img = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RF, _from_shore.to_byte_array())
+	img = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RF, _shore().to_byte_array())
 	img.resize(world.cols * 2, world.rows * 2, Image.INTERPOLATE_CUBIC)
 	img.convert(Image.FORMAT_RH)
 	shore_map = ImageTexture.create_from_image(img)
@@ -367,10 +373,8 @@ func _draw_maps() -> void:
 	for k in world.cols * world.rows:
 		bytes[k * 4 + 1] = maxi(soft[k], rock[k])
 		bytes[k * 4 + 2] = int(wet[k] * 255.0)
-	_cover = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RGBA8, bytes)
-	_tiles = Image.create(world.cols, world.rows, false, Image.FORMAT_RGBA8)
-	for h: Vector2i in world.island:
-		_draw_tile(h)
+	_open_cover = Image.create_from_data(world.cols, world.rows, false, Image.FORMAT_RGBA8, bytes)
+	_draw_all()
 	cover_map = ImageTexture.create_from_image(_cover)
 	tile_map = ImageTexture.create_from_image(_tiles)
 
@@ -391,7 +395,7 @@ func _shore() -> PackedFloat32Array:
 		for x in range(1, w - 1):
 			var k := y * w + x
 			var c := coast[k]
-			if absf(c) < 9.0 and (c > 0.0) != (coast[k + 1] > 0.0) or (c > 0.0) != (coast[k - 1] > 0.0) or (c > 0.0) != (coast[k + w] > 0.0) or (c > 0.0) != (coast[k - w] > 0.0):
+			if absf(c) < 9.0 and ((c > 0.0) != (coast[k + 1] > 0.0) or (c > 0.0) != (coast[k - 1] > 0.0) or (c > 0.0) != (coast[k + w] > 0.0) or (c > 0.0) != (coast[k - w] > 0.0)):
 				var slope := Vector2(coast[k + 1] - coast[k - 1], coast[k + w] - coast[k - w]).length() / (2.0 * D)
 				d[k] = minf(absf(c) / maxf(slope, 0.2), D)
 	for y in range(1, h - 1):
@@ -414,10 +418,25 @@ func _shore() -> PackedFloat32Array:
 	return d
 
 
+## The marks of every tile, begun afresh. What stands out on the water (a harbour) is marked too.
+func _draw_all() -> void:
+	_cover = _open_cover.duplicate()
+	_tiles = Image.create(world.cols, world.rows, false, Image.FORMAT_RGBA8)
+	for h: Vector2i in world.island:
+		_draw_tile(h)
+	for h: Vector2i in world.occupant:
+		if not world.island.has(h):
+			_draw_tile(h)
+
+
 ## One tile's marks on the cover and tile maps.
 func _draw_tile(h: Vector2i) -> void:
 	var t: int = world.terrain.get(h, World.T.DEEP)
 	var o: Dictionary = world.occupant.get(h, {})
+	if o.is_empty() and not world.island.has(h):  # open water is as it was
+		_cover.set_pixelv(h, _open_cover.get_pixelv(h))
+		_tiles.set_pixelv(h, Color(0, 0, 0, 0))
+		return
 	var ground: String = world.types[o["type"]]["ground"] if not o.is_empty() else ""
 	var wood: float = (world.fields["wood"] as PackedFloat32Array)[h.y * world.cols + h.x]
 	var c := _cover.get_pixelv(h)

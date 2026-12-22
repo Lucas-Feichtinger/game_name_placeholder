@@ -64,7 +64,6 @@ var _fields_of := {}   # producer pid -> field buildings placed for it
 var _claims := {}      # producer pid -> claimed tiles
 var _claim_taken := {} # area module -> unowned tiles already claimed
 var _cover := {}       # island -> tile -> {service type: true}
-var _on_isle := {}     # island -> buildings in buildings order
 var _walk_ready := false
 var _walk_grids := {}  # island -> AStarGrid2D
 var _walk_box := {}    # island -> Rect2i
@@ -674,10 +673,7 @@ func claim(b: Dictionary) -> Array[Vector2i]:
 ## How many field tiles were placed for this producer.
 func owned(p: Dictionary) -> int:
 	ensure_index()
-	var n := 0
-	for f in _fields_of.get(p.get("_pid", -1), []):
-		n += f["tiles"].size()
-	return n
+	return _owned_total(p)
 
 
 ## The producer a new field belongs to: the newest one of its kind in reach that still wants fields, else the nearest.
@@ -711,13 +707,12 @@ func place(id: String, origin: Vector2i, rot: int) -> Dictionary:
 	return b
 
 
-## Put a building on exact tiles without checking the rules (placing, loading saves).
-func add(id: String, tiles: Array[Vector2i]) -> Dictionary:
+## Put a building on exact tiles without checking the rules (placing, loading saves). A load sets the owners of the
+## fields itself: looking one up for every field took seconds in a big town.
+func add(id: String, tiles: Array[Vector2i], find_owner := true) -> Dictionary:
 	var b := {"type": id, "tiles": tiles, "island": island.get(tiles[0], -1)}
-	if types[id].has("module_of"):
-		var o := field_owner(id, tiles)
-		if o:
-			b["owner"] = o
+	if find_owner:
+		_give_owner(b)
 	if is_house(id):
 		b["tier"] = int(types[id]["tier"])
 	for h in tiles:
@@ -729,6 +724,14 @@ func add(id: String, tiles: Array[Vector2i]) -> Dictionary:
 	_note_change(tiles, false)
 	changed.emit(tiles)
 	return b
+
+
+## A field goes to its farm (see field_owner); other buildings have no owner.
+func _give_owner(b: Dictionary) -> void:
+	if types[b["type"]].has("module_of"):
+		var o := field_owner(b["type"], b["tiles"])
+		if o:
+			b["owner"] = o
 
 
 ## Why a building can't stand at a new spot ("" if it can). Its own old tiles count as free.
@@ -754,6 +757,10 @@ func move(b: Dictionary, origin: Vector2i, rot: int) -> void:
 		occupant[t] = b
 		if terrain[t] == T.FOREST:
 			terrain[t] = T.GRASS
+	if b.has("owner"):  # a field works for the farm it lies at now, as if it had just been laid there
+		b.erase("owner")
+		gen += 1  # its old farm must not count it any more
+	_give_owner(b)
 	gen += 1
 	_note_change(old, b["type"] in ROADS)
 	changed.emit(old)
@@ -901,7 +908,6 @@ func ensure_index() -> void:
 	_claims.clear()
 	_claim_taken.clear()
 	_cover.clear()
-	_on_isle.clear()
 	var producers := {}  # area module -> producers in buildings order
 	for b in buildings:
 		if not b.has("_pid"):
@@ -911,9 +917,6 @@ func ensure_index() -> void:
 	for b in buildings:
 		var isle: int = b["island"]
 		var id: String = b["type"]
-		if not _on_isle.has(isle):
-			_on_isle[isle] = []
-		_on_isle[isle].append(b)
 		if not _by.has(isle):
 			_by[isle] = {}
 		if not _by[isle].has(id):
@@ -998,11 +1001,6 @@ func depots() -> Array[Dictionary]:
 func shops_on(isle: int) -> Array:
 	ensure_index()
 	return _shops.get(isle, [])
-
-
-func buildings_on(isle: int) -> Array:
-	ensure_index()
-	return _on_isle.get(isle, [])
 
 
 ## True when a building of this type on the same island reaches the tile.

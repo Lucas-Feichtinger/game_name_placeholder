@@ -89,10 +89,10 @@ static func _house(b: Models.Builder, x0: float, x1: float, z0: float, z1: float
 	var w := x1 - x0
 	var d := z1 - z0
 	var m := K.mass(-0.4, eave + 0.2)
-	var front := Transform3D(Basis(), Vector3(x0, 0, z1))
-	var back := Transform3D(Basis(Vector3.UP, PI), Vector3(x1, 0, z0))
-	var left := Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(x0, 0, z0))
-	var right := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(x1, 0, z1))
+	var all := P.sides(x0, x1, z0, z1)
+	var front: Transform3D = all[0][0]
+	var back: Transform3D = all[1][0]
+	var left: Transform3D = all[2][0]
 	# the arcade: five arches on square posts, behind them the shaded wall with its doors
 	var bays := 5
 	var half := w / bays * 0.5
@@ -111,7 +111,7 @@ static func _house(b: Models.Builder, x0: float, x1: float, z0: float, z1: float
 		K.block(b, Transform3D(Basis(), front * Vector3(x, 0, -0.1)), Vector3(0.2, spring, 0.2), P.WHITE, 140 + i, m, 0.1)
 		K.block(b, Transform3D(Basis(), front * Vector3(x, spring - 0.05, -0.1)), Vector3(0.25, 0.06, 0.24), P.WHITE, 150 + i, K.mass(0, 0.6))
 	# the walls round it, a course of stone at their foot
-	for f: Array in [[back, w], [left, d], [right, d]]:
+	for f: Array in all.slice(1):
 		P.wall(b, f[0], 0.0, f[1], 0.0, floor1, m, 160)
 		P.wall(b, f[0], 0.0, f[1], floor1, eave, m, 170)
 		P.panel(b, f[0], 0.0, f[1], 0.0, 0.2, 0.02, P.WALL[2], PixelArt.Surf.STONE)
@@ -119,14 +119,14 @@ static func _house(b: Models.Builder, x0: float, x1: float, z0: float, z1: float
 	# upstairs: tall windows in pairs, a brick line under the eaves
 	for x: float in [0.36, 0.86, w - 0.86, w - 0.36]:
 		P.window(b, front, x, floor1 + 0.2, 0.24, 0.5, false, int(x * 7))
-	for f: Array in [[left, d], [right, d]]:
+	for f: Array in all.slice(2):
 		for x: float in [0.45, d - 0.45]:
 			P.window(b, f[0], x, floor1 + 0.24, 0.22, 0.44, true, int(x * 5))
 	for x: float in [0.5, 1.6, 2.7]:
 		P.window(b, back, x, floor1 + 0.24, 0.24, 0.44, true, int(x * 5))
 		P.window(b, back, x, 0.45, 0.24, 0.36, false, int(x * 5))
 	P.window(b, left, d * 0.5, 0.42, 0.26, 0.4, true, 2)
-	for f: Array in [[front, w], [back, w], [left, d], [right, d]]:
+	for f: Array in all:
 		P.panel(b, f[0], 0.0, f[1], eave - 0.16, eave - 0.07, 0.02, P.BRICK[2], PixelArt.Surf.PLASTER)
 	# the balcony along the front: a floor of planks on beam ends, a rail
 	K.block(b, Transform3D(Basis(), front * Vector3(w * 0.5, floor1 - 0.04, 0.13)), Vector3(w + 0.08, 0.07, 0.32), K.WOOD, 190, K.mass(0.4, 1.6))

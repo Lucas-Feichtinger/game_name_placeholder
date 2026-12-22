@@ -121,10 +121,10 @@ Openings are lists: `[x, foot, width, height, kind]`, x from the middle of that 
 
 | Function | What it makes | Triangles | Now |
 |---|---|---|---|
-| `wall(b, xf, w, h, ramp, salt, openings := [], m := null)` | One side: pieces of 0.34 × 0.26, edges a little shifted, openings with frame and lintel | 2 per piece, 14 per opening | change (`cover_wall`) |
-| `room(b, xf, size: Vector3, ramp, salt, sides := {})` | Four walls. `sides`: `{"front": [openings], "right": ..., "back": ..., "left": ...}`; `"front": null` leaves it open and gives two posts and a beam | 60 to 140 | change (`hut_walls`) |
+| `wall(b, xf, w, h, ramp, salt, openings := [], m := null)` | One side: pieces of 0.34 × 0.26, edges a little shifted, openings with frame and lintel | 2 per piece, 14 per opening | built (`grown_parts.gd`) |
+| `room(b, xf, size: Vector3, ramp, salt, sides := {})` | Four walls. `sides`: `{"front": [openings], "right": ..., "back": ..., "left": ...}`; `"front": null` leaves it open and gives two posts and a beam | 60 to 140 | built (`grown_parts.gd`) |
 | `storey(b, xf, size, ramp, salt, sides, on: float)` | A room on top of another; sticks out 0.08 on beam ends | as room | new |
-| `gable(b, xf, size: Vector2, foot, rise, kind, salt)` | A roof with its ridge along x and its two gables. Courses of 0.24 × 0.3, overlapping by a fifth, a closed sheet below so no gap shows, a ridge of caps. kind: `"tile"`, `"thatch"`, `"reed"`, `"shingle"` | 120 to 220 | change (`tiled_roof`, `thatch_roof`) |
+| `gable(b, xf, size: Vector2, foot, rise, kind, salt)` | A roof with its ridge along x and its two gables. Courses of 0.24 × 0.3, overlapping by a fifth, a closed sheet below so no gap shows, a ridge of caps. kind: `"tile"`, `"thatch"`, `"reed"`, `"shingle"` | 120 to 220 | built (`grown_parts.gd`) |
 | `hip(b, xf, size, foot, rise, kind, salt)` | A roof falling to all four sides | 160 | new |
 | `lean_to(b, xf, size, high, low, kind, salt)` | A roof with one slope on posts: sheds, porches | 60 | new |
 | `swung(b, xf, size, foot, rise, salt, tiers := 1)` | The eastern roof: slate, corners swung up, ridge ornaments | 180 | new |
@@ -136,7 +136,7 @@ Openings are lists: `[x, foot, width, height, kind]`, x from the middle of that 
 | `balcony(b, xf, w, d, salt)` | Planks on beams with a rail | 60 | new |
 | `pergola(b, xf, size, h, plant, salt)` | Posts, laths, vine or roses over them; grapes if asked | 160 | new |
 | `awning(b, xf, w, d, colour, salt)` | Striped cloth on two poles | 40 | new |
-| `yard_wall(b, points, h, ramp, salt)` | A low wall along these points, broad stones | 14 per 0.35 | change (`low_wall`) |
+| `yard_wall(b, points, h, ramp, salt)` | A low wall along these points, broad stones | 14 per 0.35 | built (`grown_parts.gd`) |
 | `fence(b, points, kind, salt)` | `"wattle"`, `"rail"` or `"bamboo"` | 12 per 0.4 | new |
 | `basin(b, at, size, ramp, salt)` | Stone edge, water inside; round if both sizes are equal | 50 | new |
 

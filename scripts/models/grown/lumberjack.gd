@@ -4,6 +4,7 @@ extends RefCounted
 ## No house. Accent: the red blanket in the tent. The worker chops at the block.
 
 const K := preload("res://scripts/grown_kit.gd")
+const P := preload("res://scripts/grown_parts.gd")
 const Trees := preload("res://scripts/trees.gd")
 
 
@@ -13,23 +14,13 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	# a circular pattern"), with open ground between them ("too cramped with things")
 	var fire := Vector3(0.0, 0, -0.05)
 	_fire(b, fire)
-	_turned(b, Vector3(-0.42, 0, -0.9), 0.32, _tent)
-	_turned(b, Vector3(0.92, 0, -0.72), -0.42, _trunks)
-	_turned(b, Vector3(-1.12, 0, 0.42), 0.22, _saw_frame)
-	_turned(b, Vector3(0.18, 0, 1.0), 0.0, _block)
-	_turned(b, Vector3(1.16, 0, 0.62), -0.85, _woodstack)
+	P.turned(b, Vector3(-0.42, 0, -0.9), 0.32, _tent.bind(b, Vector3.ZERO))
+	P.turned(b, Vector3(0.92, 0, -0.72), -0.42, _trunks.bind(b, Vector3.ZERO))
+	P.turned(b, Vector3(-1.12, 0, 0.42), 0.22, _saw_frame.bind(b, Vector3.ZERO))
+	P.turned(b, Vector3(0.18, 0, 1.0), 0.0, _block.bind(b, Vector3.ZERO))
+	P.turned(b, Vector3(1.16, 0, 0.62), -0.85, _woodstack.bind(b, Vector3.ZERO))
 	_ground(b)
 	b.spot = Vector3(0.18, 0, 1.34)  # in front of the block, facing back toward it
-
-
-## Builds one work place at the origin and turns it by `yaw` (its front, +z, swings toward +x) before moving it to `at`.
-static func _turned(b: Models.Builder, at: Vector3, yaw: float, part: Callable) -> void:
-	var first := b.verts.size()
-	part.call(b, Vector3.ZERO)
-	var turn := Basis(Vector3.UP, yaw)
-	for i in range(first, b.verts.size()):
-		b.verts[i] = turn * b.verts[i] + at
-		b.normals[i] = turn * b.normals[i]
 
 
 ## A: a ridge tent open to the front, its mouth showing the bed with the red blanket.

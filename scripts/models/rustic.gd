@@ -5,7 +5,6 @@ extends "res://scripts/models/kit.gd"
 # --- the rustic kit: every small building is a cottage, a lean-to and a yard on its four hexes ---------
 # The diamond of four hexes: back (0, -1.5), left (-0.87, 0), right (0.87, 0), front (0, 1.5).
 
-const YARD := Vector3(0, 0, 1.35)  # the middle of the front hex
 
 
 # --- farms ---------------------------------------------------------------------------------------

@@ -19,11 +19,18 @@ const HIP := 0.22       # hip height: the legs hang from here, the upper body be
 const SHOULDER := 0.19  # shoulder height above the hip
 const ARM := 0.18       # shoulder to hand
 const P := PixelArt.Surf.PLAIN
+const BESIDE := 3.0     # how far outside the picture a figure still moves: its shadow may fall into it
 
 static var _meshes := {}  # look key -> Mesh, so a town of figures shares a few meshes
+static var _sides: Array[Plane] = []  # the four sides of the picture, looked up once a frame for all figures
+static var _sides_at := -1            # the frame they were looked up in
 
 var kind := "carry"
-var active := true
+var active := true:
+	set(v):
+		if v != active:
+			active = v
+			set_process(true)  # an idle figure sleeps, see _process
 var _t := randf() * 10.0
 var _body := Node3D.new()  # the whole figure: bobs and jumps
 var _hip := Node3D.new()   # the upper body, pivots at the hip (bending)
@@ -274,12 +281,30 @@ func _stride(p: float, s := 0.55) -> void:
 	_hip.rotation.y = sin(p) * 0.08  # a little sway
 
 
+## Whether the figure is in the picture, or close enough beside it. Without a camera (tests) it always is.
+func _in_picture() -> bool:
+	if _sides_at != Engine.get_process_frames():
+		_sides_at = Engine.get_process_frames()
+		var cam := get_viewport().get_camera_3d()
+		_sides.assign(cam.get_frustum().slice(2) if cam else [])  # without the near and the far plane
+	var at := global_position
+	for side in _sides:
+		if side.distance_to(at) > BESIDE:
+			return false
+	return true
+
+
 func _process(dt: float) -> void:
-	if not visible:
-		return
-	if CameraRig.away > 200.0:  # meshes already hidden past this
-		return
-	_t += dt
+	if active:
+		if not visible:
+			return
+		if CameraRig.away > 200.0:  # meshes already hidden past this
+			return
+		_t += dt
+		if not _in_picture():
+			return
+	else:
+		set_process(false)  # it takes its idle pose once, seen or not, and sleeps until there is work again
 	var t := _t
 	_body.rotation = Vector3.ZERO
 	_body.position = Vector3.ZERO

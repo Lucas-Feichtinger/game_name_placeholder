@@ -459,7 +459,7 @@ func good(g: String, pick := false) -> Dictionary:
 		if (t > 10) == (w.region(i) == "east") and e.tiers[t]["needs"].has(g) and t % 10 <= maxi(e.reached + 1, 1 if not e.sandbox else 5):
 			to.append(Art.icon(_person(t), 26))
 	for god: String in e.gods:
-		if e.gods[god]["offering"] == g:
+		if Economy.GODS_ON and e.gods[god]["offering"] == g:
 			to.append(Art.icon("god_" + god, 26))
 	for id: String in w.types:
 		var d: Dictionary = w.types[id]

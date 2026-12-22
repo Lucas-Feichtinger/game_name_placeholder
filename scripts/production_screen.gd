@@ -19,7 +19,7 @@ var _rows := UiTheme.column(2)
 var _foot := UiTheme.row(26)
 var _wait := 0.0
 var _next := {}    # good -> index of the producer the last click went to
-var _shown := []   # the island and the goods that have a row now ...
+var _shown := []   # the island, the group and the goods that have a row now, by heading ...
 var _cells := {}   # ... good -> [its button, its labels]
 var _makers := {}  # good -> the workshops that make it
 
@@ -77,7 +77,7 @@ func toggle() -> void:
 	visible = not visible
 	if visible:
 		hud.store_panel.shut()  # the ledger already lists the stock
-		refresh()  # rows stay; only the numbers move when the same goods are listed
+		refresh(true)  # rows stay; only the numbers move when the same goods are listed
 	hud.bar._mark()
 
 
@@ -181,7 +181,8 @@ func _fill_tabs() -> void:
 		_tab_of[group].set_pressed_no_signal(group == picked)
 
 
-func refresh() -> void:
+## `anew`: just opened, so the rows may also change places.
+func refresh(anew := false) -> void:
 	_fill_tabs()
 	var e: Economy = game.economy
 	var i: int = game.current_island()
@@ -202,11 +203,12 @@ func refresh() -> void:
 		for g: String in goods[0] + goods[1]:
 			listed[g] = data.get(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "net": 0.0, "stock": 0.0, "short": false})
 		data = listed
-	if _same_list(i, data.keys()):  # the same goods: only the numbers move, so nothing jumps under the mouse
+	var lists := sections.map(func(part: Array) -> Array: return part[1])
+	if _same_list(i, lists, anew):  # the same goods: only the numbers move, so nothing jumps under the mouse
 		for g in data:
 			_set_row(g, data[g])
 	else:
-		_shown = [i, picked, data.keys()]
+		_shown = [i, picked, lists]
 		_cells.clear()
 		for c in _rows.get_children():
 			_rows.remove_child(c)
@@ -224,15 +226,16 @@ func refresh() -> void:
 	_fill_foot(s, e)
 
 
-## Whether these are the island, group and goods the rows already show. Key order may change; the rows stay.
-func _same_list(i: int, keys: Array) -> bool:
-	if _shown.size() != 3 or _shown[0] != i or _shown[1] != picked:
+## Whether the rows already show this island and group with the same goods under the same headings. While the ledger is
+## open their order doesn't count, so that no row jumps when a good runs short.
+func _same_list(i: int, lists: Array, in_order: bool) -> bool:
+	if _shown.size() != 3 or _shown[0] != i or _shown[1] != picked or _shown[2].size() != lists.size():
 		return false
-	var had: Array = _shown[2]
-	if had.size() != keys.size():
-		return false
-	for g in keys:
-		if g not in had:
+	if in_order:
+		return _shown[2] == lists
+	for k in lists.size():
+		var had: Array = _shown[2][k]
+		if had.size() != lists[k].size() or not lists[k].all(func(g: String) -> bool: return g in had):
 			return false
 	return true
 

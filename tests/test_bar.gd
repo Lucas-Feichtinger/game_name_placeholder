@@ -16,8 +16,10 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var settings := FileAccess.get_file_as_bytes(BottomBar.SETTINGS) if FileAccess.file_exists(BottomBar.SETTINGS) else PackedByteArray()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(BottomBar.SETTINGS))
+	if not OS.has_environment("GAME_TEST"):  # it writes the player's files: only in the runner's own folder
+		print("Run this with: python tests/run.py bar")
+		quit(1)
+		return
 	var g: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	for f in 400:
@@ -119,9 +121,6 @@ func _run() -> void:
 	g.next_squad()
 	check(g.message.begins_with("You have no soldiers"), "no soldiers yet: says so")
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(BottomBar.SETTINGS))
-	if settings:  # the player's own pins back
-		FileAccess.open(BottomBar.SETTINGS, FileAccess.WRITE).store_buffer(settings)
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
 

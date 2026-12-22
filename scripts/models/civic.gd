@@ -1,5 +1,5 @@
 extends "res://scripts/models/kit.gd"
-## Civic buildings: furnace, warehouse, temple, agora, bathhouse, gymnasium, shipwright, architects.
+## Civic buildings: furnace, bathhouse, gymnasium, architects.
 
 
 static func _furnace(b: Builder, roof: Color) -> void:
@@ -25,45 +25,6 @@ static func _furnace(b: Builder, roof: Color) -> void:
 	b.spot = Vector3(1.2, 0, 1.0)
 
 
-static func _warehouse(b: Builder) -> void:
-	b.box(Vector3(3.2, 1.3, 1.8), Vector3(-0.2, 0, -0.3), Color("c9a77a"))
-	b.roof(Vector3(3.4, 0.8, 2.0), Vector3(-0.2, 1.3, -0.3), ROOF)
-	b.box(Vector3(0.8, 0.9, 0.05), Vector3(-0.2, 0, 0.61), DOOR)
-	for i in 4:
-		b.box(Vector3(0.35, 0.35, 0.35), Vector3(0.8 + (i % 2) * 0.4, (i / 2) * 0.35, 0.9), WOOD)
-	for i in 3:
-		b.cyl(0.15, 0.45, Vector3(-1.4 + i * 0.35, 0, 0.95), Color("c27a4a"), 0.07, 6)
-	b.spot = Vector3(0.2, 0, 1.1)
-
-
-static func _temple(b: Builder) -> void:
-	b.box(Vector3(5.6, 0.25, 2.6), Vector3(0, 0, 0), Color("ddd7c9"), 0.0, S.STONE)  # stylobate
-	b.box(Vector3(5.4, 0.15, 2.4), Vector3(0, 0.25, 0), MARBLE)
-	for i in 3:  # steps up to the door
-		b.box(Vector3(1.4, 0.13, 0.25), Vector3(0, i * 0.13, 1.42 - i * 0.12), Color("e2dccf"), 0.0, S.PLAIN)
-	_walls(b, Vector3(4.2, 1.6, 1.3), Vector3(0, 0.4, 0), Color("ebe5d8"))  # cella, its stucco weathered
-	b.box(Vector3(0.7, 1.1, 0.05), Vector3(0, 0.4, 0.66), INTERIOR, 0.0, S.PLAIN)
-	b.box(Vector3(0.9, 0.12, 0.12), Vector3(0, 1.5, 0.66), MARBLE, 0.0, S.PLAIN)
-	for z in [-1.0, 1.0]:
-		b.columns(Vector3(-2.5, 0.4, z), Vector3(2.5, 0.4, z), 8, 1.7)
-	b.box(Vector3(5.4, 0.3, 2.4), Vector3(0, 2.1, 0), MARBLE)
-	for i in 12:  # triglyphs along the frieze
-		for z in [-1.21, 1.21]:
-			b.box(Vector3(0.12, 0.2, 0.02), Vector3(-2.45 + i * 0.445, 2.15, z), Color("8a8478"), 0.0, S.PLAIN)
-	_gable(b, Vector3(5.4, 0.7, 2.4), Vector3(0, 2.4, 0), ROOF, 0.1)
-	b.ball(0.22, Vector3(0, 0.4, 1.9), Color("8a7a6a"), 0.5, 8, S.PLAIN)  # an altar stone with a fire
-	b.box(Vector3(0.5, 0.35, 0.35), Vector3(0, 0.0, 1.9), Color("d9cfae"), 0.0, S.PLAIN)
-	b.ball(0.1, Vector3(0, 0.42, 1.9), Color("e8a040"), 1.2, 5, S.PLAIN)
-	for x in [-2.2, 2.3]:
-		_amphora(b, Vector3(x, 0.4, 1.0), 1.1)
-	for i in 6:  # moss and grass in the joints of the stylobate
-		_rock(b, Transform3D(), Vector3(-2.6 + i * 1.05, 0.02, 1.32 * (1 if i % 2 else -1)), Vector3(0.25, 0.06, 0.1), MOSS.darkened(0.1), 140 + i)
-	_cypress(b, Vector3(-2.9, 0, -1.4), 1.9)
-	_cypress(b, Vector3(2.9, 0, -1.3), 1.6)
-	_tufts(b, [Vector3(-2.9, 0, 1.3), Vector3(2.9, 0, 1.4), Vector3(1.2, 0, 1.45)])
-	b.spot = Vector3(0.0, 0.4, 1.5)
-
-
 static func _bathhouse(b: Builder) -> void:
 	_walls(b, Vector3(5.6, 1.3, 2.4), Vector3(0, 0, -0.2), Color("ebe5d8"))
 	b.ball(1.0, Vector3(0, 1.3, -0.2), Color("d8d2c6"), 0.7, 12, S.PLASTER)  # dome
@@ -79,7 +40,7 @@ static func _bathhouse(b: Builder) -> void:
 		_amphora(b, Vector3(0.6 + i * 0.25, 0, 1.5), 0.8)
 	_laundry(b, Vector3(1.6, 0, 1.55), Vector3(2.6, 0, 1.55))
 	_woodpile(b, Vector3(2.4, 0, -1.55), 3, 5)  # wood for the furnace under the hot room
-	b.spot = Vector3(0.6, 0, 1.4)
+	b.spot = Vector3(0.27, 0, 1.75)  # pacing between the pool and the clothes, in front of the jars
 
 
 static func _gymnasium(b: Builder) -> void:

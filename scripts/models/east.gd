@@ -211,7 +211,7 @@ static func _lacquergrove(b: Builder) -> void:
 		var p := Vector3(-1.05 + (i % 2) * 0.55, 0, -1.0 + i * 0.75)
 		_tree(b, p, 0.9, Color("4e6e3a"), C.LEAF, 7)
 		for k in 3:  # the cuts and the cups
-			_fb(b, Transform3D(Basis(Vector3.BACK, 0.5), Vector3()), Vector3(0.08, 0.015, 0.02), p + Vector3(0, 0.25 + k * 0.17, 0.05), Color("2a1a14"))
+			b.slab(Vector3(0.08, 0.015, 0.02), Transform3D(Basis(Vector3.BACK, 0.5), p + Vector3(0, 0.25 + k * 0.17, 0.05)), Color("2a1a14"), S.PLAIN)
 		b.cyl(0.035, 0.05, p + Vector3(0.0, 0.2, 0.07), Color("8a6a40"), -1.0, 6, S.PLAIN)
 	_east_hall(b, Transform3D(Basis(), Vector3(0.65, 0, -1.0)), 1.55, 0.9, 0.82, 451, Color("d8c4a0"))
 	var fr := Vector3(0.45, 0, 0.3)  # the straining frame
@@ -227,7 +227,7 @@ static func _lacquergrove(b: Builder) -> void:
 	_basket(b, Vector3(-0.2, 0, 1.15))
 	_fb(b, Transform3D(), Vector3(0.12, 0.012, 0.03), Vector3(-0.1, 0.0, 0.8), Color("6a6a68"))
 	_tufts(b, [Vector3(1.45, 0, 0.1), Vector3(-1.45, 0, 1.45), Vector3(0.4, 0, 1.45)])
-	b.spot = Vector3(-0.65, 0, -0.1)  # tapping the trees
+	b.spot = Vector3(-0.34, 0, 0.72)  # in front of the trees, over his basket
 
 
 ## The mulberry farm: rows of pollarded mulberry trees (stout knobbed trunks, a crown of leaves) with a ladder in
@@ -303,7 +303,7 @@ static func _porcelainworks(b: Builder) -> void:
 		var yaw := atan2(-(c - a).z, (c - a).x)
 		b.slab(Vector3(0.48, 0.22 + y, 0.5), Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, (0.22 + y) * 0.5, 0)), Color("9a6a4a"), S.PLAIN)
 		b.add(_log(), Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI / 2).scaled(Vector3(2.2, 0.42, 2.2)), p + Vector3(0, 0.22 + y, 0)), Color("8a5a3c").darkened((i % 2) * 0.06), S.PLAIN)
-		_fb(b, Transform3D(Basis(Vector3.UP, yaw), Vector3()), Vector3(0.12, 0.12, 0.04), p + Vector3(0, 0.1, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.26), Color("e8742a") if i % 2 == 0 else Color("2a1a14"))
+		_fb(b, Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0.12, 0.12, 0.04), Vector3(0, 0.1, 0.26), Color("e8742a") if i % 2 == 0 else Color("2a1a14"))
 	_fb(b, Transform3D(), Vector3(0.26, 1.1, 0.26), c + Vector3(0.2, 0.55, -0.15), Color("8a6a4a"))
 	for i in 2:
 		b.ball(0.1 + i * 0.05, c + Vector3(0.22 + i * 0.05, 1.22 + i * 0.22, -0.15), Color(0.8, 0.79, 0.76), 0.8, 6, S.PLAIN)
@@ -357,7 +357,7 @@ static func _incenseworks(b: Builder) -> void:
 	for i in 2:
 		_sack(b, Vector3(1.25, 0, 0.0 + i * 0.3), Color("b06a3a"))
 	_tufts(b, [Vector3(1.45, 0, 1.45), Vector3(-1.45, 0, -0.45), Vector3(-0.2, 0, 1.45)])
-	b.spot = m + Vector3(0.75, 0.0, 0.0)  # on the lever
+	b.spot = m + Vector3(0.75, 0.0, -0.27)  # behind the lever, facing it
 
 
 ## The lacquer works: a turner's lathe under a pavilion where the wooden cores are shaped, a low table where coat
@@ -420,7 +420,7 @@ static func _silkworms(b: Builder) -> void:
 	var c := Vector3(0.55, 0, 0.55)  # the leaf block
 	b.cyl(0.18, 0.35, c, WOOD_DARK, 0.17, 10, S.PLAIN)
 	b.card(c + Vector3(0, 0.4, 0), Vector2(0.26, 0.2), Color("6a9a42"), C.LEAF, Vector3.UP)
-	_fb(b, Transform3D(Basis(Vector3.UP, 0.4), Vector3()), Vector3(0.2, 0.02, 0.06), c + Vector3(0.05, 0.37, 0.05), Color("6a6a68"))
+	b.slab(Vector3(0.2, 0.02, 0.06), Transform3D(Basis(Vector3.UP, 0.4), c + Vector3(0.05, 0.37, 0.05)), Color("6a6a68"), S.PLAIN)
 	for i in 3:
 		_heap_basket(b, Vector3(-0.8 + i * 0.35, 0, 0.6 + (i % 2) * 0.2), Color("f6f2e6"), 0.9)
 	for i in 2:

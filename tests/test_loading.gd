@@ -38,21 +38,22 @@ func _run() -> void:
 		await process_frame
 	g.set_process(false)  # the mouse must not move the hover tile under the test
 	var w: World = g.world
+	var debug: RefCounted = load("res://scripts/debug_views.gd").new(g)  # puts buildings somewhere
 	var e: Economy = g.economy
 	var hud: Hud = g.hud
 	var store: StoragePanel = hud.store_panel
 	hud.bar.toggle_menu()
 	g.rig.position = Vector3(w.islands[0]["center"].x, 0, w.islands[0]["center"].y)
-	var harbour: Dictionary = g._place_near("warehouse", Tile.from_plane(w.harbours[0]))
+	var harbour: Dictionary = debug._place_near("warehouse", Tile.from_plane(w.harbours[0]))
 	check(not harbour.is_empty(), "room for a harbour")
 	var stock: Dictionary = e.isle(0).stock
 	stock.clear()
 	stock.merge({"wood": 45.0, "fish": 30.0, "olives": 12.0})
-	var ship: Ship = g._spawn_ship(g.sea.dock(harbour))
+	var ship: Ship = g.fleet._spawn_ship(g.sea.dock(harbour))
 	var total := func(good: String) -> float: return stock.get(good, 0.0) + ship.cargo.get(good, 0.0)
 
 	# a ship at the quay opens the storage, its hold on top and not in its own panel too
-	g.selected_ship = ship
+	g.fleet.selected_ship = ship
 	g._selection_changed()
 	check(store.visible and store.ship == ship, "selecting a ship at the quay opens the storage to load it")
 	check(button(hud.panel, "Load and unload") == null, "its panel doesn't show the hold a second time")
@@ -102,10 +103,10 @@ func _run() -> void:
 	check(store.visible and store.ship == ship, "which opens it again")
 
 	# another ship at the same quay, picked by its name; the harbour's own panel loads the ships too
-	var other: Ship = g._spawn_ship(g.sea.dock(harbour), "gaulos")
+	var other: Ship = g.fleet._spawn_ship(g.sea.dock(harbour), "gaulos")
 	hud.update_stats()
 	button(store, other.title).pressed.emit()
-	check(g.selected_ship == other and store.ship == other, "the other ship at the quay can be picked")
+	check(g.fleet.selected_ship == other and store.ship == other, "the other ship at the quay can be picked")
 	g._select_none()
 	check(not store.visible, "nothing selected: it closes")
 	g.selected = harbour
@@ -132,7 +133,7 @@ func _run() -> void:
 	store.shut()
 
 	# it goes when the ship sails, comes when it arrives, and leaves ships on their route alone
-	g.selected_ship = ship
+	g.fleet.selected_ship = ship
 	g._selection_changed()
 	check(store.visible, "open again")
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1100, 900)]:
@@ -146,7 +147,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var far: Vector2 = Tile.to_plane(g.sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.to_plane(h).distance_to(ship.plane_pos()) > 30.0 and Tile.within(h, 3).all(func(n: Vector2i) -> bool: return g.sea.has(n)))[0])
 	var berth := ship.position
-	g.order_ship(ship, Vector3(far.x, 0, far.y))
+	g.fleet.order_ship(ship, Vector3(far.x, 0, far.y))
 	hud.update_stats()
 	check(not store.visible and store.ship == null, "it closes when the ship sails")
 	ship.path = PackedVector2Array()
@@ -170,5 +171,5 @@ func _run() -> void:
 
 
 func ships_gone(g: Node, s: Ship) -> void:
-	g.ships.erase(s)
-	g._on_ship_removed(s)
+	g.fleet.ships.erase(s)
+	g.fleet._on_ship_removed(s)

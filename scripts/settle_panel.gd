@@ -5,7 +5,7 @@ extends PanelContainer
 
 var game: Node
 var hud: Hud
-var target := {}    # what can be settled now (see settling() in main.gd)
+var target := {}    # what can be settled now (see settling() in fleet.gd)
 var shut := false   # closed by the player; it opens again for another island or ship
 var place: Button
 var _who := ""
@@ -19,12 +19,12 @@ func setup(g: Node, h: Hud) -> void:
 
 ## Looks at what can be settled now. True if anything on the screen changed.
 func refresh() -> bool:
-	target = game.settling()
+	target = game.fleet.settling()
 	var who := "" if target.is_empty() else "%d %s" % [target["island"], target["ship"]]
 	if who != _who:
 		_who = who
 		shut = false
-	var why: String = "" if target.is_empty() else game.settle_problem(target)
+	var why: String = "" if target.is_empty() else game.fleet.settle_problem(target)
 	var seen := "%s %s %s" % [who, why, game.economy.sandbox]
 	if seen == _seen:
 		return false
@@ -50,7 +50,7 @@ func _fill(why: String) -> void:
 	place.disabled = why != ""
 	place.pressed.connect(func() -> void:
 		if ship:
-			game.found_colony(ship)
+			game.fleet.found_colony(ship)
 		else:
 			game.set_tool("warehouse"))
 	whole.add_child(place)
@@ -71,7 +71,7 @@ func _fill(why: String) -> void:
 	if game.economy.sandbox:
 		costs.add_child(UiTheme.small("Free in sandbox", UiTheme.GOOD_INK))
 	else:
-		for f: Array in hud.card.price(game.settle_cost(target), -1 if ship else i):  # -1: the wood is in the hold, not on the island
+		for f: Array in hud.card.price(game.fleet.settle_cost(target), -1 if ship else i):  # -1: the wood is in the hold, not on the island
 			costs.add_child(UiTheme.fact(f[0], f[1], "", f[3]))
 		if ship:
 			costs.add_child(UiTheme.small("the wood from the %s" % ship.title))

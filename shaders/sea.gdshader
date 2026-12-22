@@ -64,13 +64,13 @@ void fragment() {
 	float mouth = -texture(bank_map, ((q + 0.6) / 0.4 + 0.5) / vec2(textureSize(bank_map, 0))).r;
 	if (out_ < 1.5) out_ = max(out_, min(mouth, 1.5));
 	float d = clamp(out_ / 10.0, 0.0, 1.0);
-	float shelf = smoothstep(11.0, 5.0, out_ + (noise(q * 0.06) - 0.5) * 9.0);  // shallows, reaching out unevenly
+	float shelf = 1.0 - smoothstep(5.0, 11.0, out_ + (noise(q * 0.06) - 0.5) * 9.0);  // shallows, reaching out unevenly
 	float wobble = noise(q * 0.35 + vec2(t * 0.05, 0.0)) - 0.5;  // irregular shore lines
 
 	// depth: shallow shelves stay light far out, open water darkens more quickly
 	float far = clamp(out_ / 13.5, 0.0, 1.0);
 	float depth = mix(smoothstep(0.0, 0.85, far), min(far * 1.3, 0.42), shelf);
-	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.07 * smoothstep(0.42, 0.22, pxw) * fine_keep;  // far out, or close with grown pixels, the dither would only make specks
+	depth += wobble * 0.08 + (bayer4(px) - 0.5) * 0.07 * (1.0 - smoothstep(0.22, 0.42, pxw)) * fine_keep;  // far out, or close with grown pixels, the dither would only make specks
 	depth += (noise(q * 0.05 + vec2(t * 0.01, 0.0)) - 0.5) * 0.22 * smoothstep(0.45, 0.8, depth);  // slow patches out at sea
 	vec3 c = deeper;
 	if (depth < 0.86) c = deep;
@@ -86,7 +86,7 @@ void fragment() {
 		if (ripple > 0.82) c *= 1.06;
 		float n1 = noise(q * 1.7 + vec2(t * 0.35, t * 0.2));
 		float n2 = noise(q * 1.7 * 1.31 + vec2(-t * 0.25, t * 0.31) + 7.0);
-		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.35 * smoothstep(0.26, 0.12, pxw) * fine_keep);
+		if (abs(n1 - n2) < 0.035 * (1.0 - depth)) c = mix(c, foam, 0.35 * (1.0 - smoothstep(0.12, 0.26, pxw)) * fine_keep);
 	}
 
 	// the surface: low wave crests lying across the picture, each rising, drifting a little and fading again

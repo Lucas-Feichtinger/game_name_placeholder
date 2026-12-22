@@ -9,6 +9,7 @@ set MAC=build\%NAME%_mac.zip
 
 if not exist "%ENGINE%.exe" set "WHY=%ENGINE%.exe is missing: get Godot 4.8 from godotengine.org" & goto failed
 if not exist "%ENGINE%_console.exe" set "WHY=%ENGINE%_console.exe is missing: it comes with Godot 4.8" & goto failed
+if not exist tools\godot\windows_release_x86_64.exe set "WHY=tools\godot\windows_release_x86_64.exe is missing: it is in Godot's 4.8 export templates" & goto failed
 if not exist tools\godot\macos.zip set "WHY=tools\godot\macos.zip is missing: it is in Godot's 4.8 export templates" & goto failed
 if not exist build mkdir build
 rem The old files go first, so that a failed step can't pass off an old version as new.
@@ -25,7 +26,8 @@ echo [2/3] Windows ...
 "%ENGINE%_console.exe" --headless --path . --export-pack "Windows Desktop" "build\%NAME%.pck" >>build\log.txt 2>&1
 if errorlevel 1 set "WHY=The Windows version failed, see build\log.txt" & goto failed
 if not exist "build\%NAME%.pck" set "WHY=The Windows version failed, see build\log.txt" & goto failed
-copy /y "%ENGINE%.exe" "build\%NAME%.exe" >nul
+rem The release template, not the editor: smaller and quicker. It plays the .pck of the same name beside it.
+copy /y tools\godot\windows_release_x86_64.exe "build\%NAME%.exe" >nul
 if errorlevel 1 set "WHY=Could not copy the Windows program" & goto failed
 powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; Compress-Archive -Force -Path 'build\%NAME%.exe', 'build\%NAME%.pck' -DestinationPath '%WIN%'"
 if errorlevel 1 set "WHY=Could not pack the Windows zip" & goto failed

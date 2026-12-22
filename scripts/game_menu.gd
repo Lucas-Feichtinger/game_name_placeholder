@@ -29,6 +29,7 @@ var _tab: String = Settings.PAGES[0]
 var _speed := 1.0  # what the game goes back to
 var _photo: Image  # the world as it was when the menu opened
 var _note := ""    # shown once at the foot of the page
+var _note_bad := false
 var _shade := ColorRect.new()
 var _panel := PanelContainer.new()
 var _title := UiTheme.title("", 22)
@@ -173,7 +174,7 @@ func show_page(id: String) -> void:
 		"quit":
 			_quit()
 	if _note:
-		_body.add_child(UiTheme.small(_note, UiTheme.GOOD_INK))
+		_body.add_child(UiTheme.small(_note, UiTheme.BAD_INK if _note_bad else UiTheme.GOOD_INK))
 		_note = ""
 
 
@@ -324,15 +325,15 @@ func _save_row(path: String, saving: bool) -> Control:
 			_explain(go, "Load", "Goes on from here. What you did since you last saved is lost.")
 		row.add_child(go)
 	else:
-		col.add_child(UiTheme.small("From an older version of the game: it can't be loaded any more", UiTheme.BAD_INK))
+		col.add_child(UiTheme.small("Damaged: it can't be loaded" if d.get("version") == null or SaveGame._readable(d["version"]) else "From an older version of the game: it can't be loaded any more", UiTheme.BAD_INK))
 	var bin := _button("✕", Callable())
 	bin.custom_minimum_size = Vector2(36, 36)
 	bin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_explain(bin, "Delete this save")
 	_twice(bin, func() -> void:
-		DirAccess.remove_absolute(path)
+		var err := DirAccess.remove_absolute(path)
 		_shots.erase(path)
-		_note = "Deleted."
+		_say("Could not delete it: " + error_string(err) if err else "", "Deleted.")
 		show_page(page), ALWAYS)
 	row.add_child(bin)
 	return frame
@@ -521,7 +522,7 @@ func _quit() -> void:
 	var save := _button("Save and quit", func() -> void:
 		var err: String = game.save_game(SaveGame.fresh_path())
 		if err:
-			_note = err
+			_say(err)
 			show_page("quit")
 		else:
 			game.leave())
@@ -534,10 +535,16 @@ func _quit() -> void:
 
 # --- saving and loading ------------------------------------------------------
 
+## What to show at the foot of the next page: what went wrong, or else `good`.
+func _say(err: String, good := "") -> void:
+	_note = err if err else good
+	_note_bad = err != ""
+
+
 func _save_to(path: String) -> void:
 	var err: String = game.save_game(path)
 	_shots.erase(path)
-	_note = err if err else "Saved."
+	_say(err, "Saved.")
 	show_page("save")
 
 

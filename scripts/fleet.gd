@@ -1,0 +1,576 @@
+extends RefCounted
+## The ships in the running game and the player's hand on them: which are selected, orders, routes and their stops,
+## escorts, ships built, arriving and lost, their marks and courses on the water, the quays they lie at, and the colonies
+## founded from their holds. How ships move and look for a way is in ship.gd and sea.gd.
+## Use it with `const Fleet := preload("res://scripts/fleet.gd")`.
+
+const BuildPreview := preload("res://scripts/build_preview.gd")
+const COLONY_WOOD := 10.0          # wood a ship must carry to found a colony (gold comes from the treasury)
+const FLEET_GAP := 4.0  # how far apart ships stop that were sent off together
+const SHIP_DOTS := 0.9  # from one dot of a course to the next
+const SQUAD_DOTS := 0.6
+const SHIP_RING := Color(1.0, 0.85, 0.3, 0.85)
+const COURSE := Color(1.0, 0.95, 0.8, 0.7)
+const GOTO_MARK := Color(0.85, 0.35, 0.2, 0.9)
+
+var game: Node  # main.gd
+var world: World
+var economy: Economy
+var sea: Sea
+var army: Army
+var ships: Array[Ship] = []
+var selected_ship: Ship = null
+var picked: Array[Ship] = []  # the ships picked together with selected_ship, itself included; read it through _my_ships()
+var colony_ship: Ship = null       # founding a colony: the harbour is placed from this ship's hold
+var ship_marks := MeshInstance3D.new()  # the selected ship's ring and where it is bound
+var courses := MultiMeshInstance3D.new()  # ... and the dots of its way there
+var _courses_for := []  # the ways those dots were laid for
+var _quays := []      # [harbour, where ships lie at it], kept until a building changes
+var _quays_gen := -1
+
+
+func setup(g: Node) -> void:
+	game = g
+	world = g.world
+	economy = g.economy
+	sea = g.sea
+	army = g.army
+	var om: Material = g.preview.overlay.material_override
+	ship_marks.mesh = ImmediateMesh.new()
+	ship_marks.material_override = om
+	game.add_child(ship_marks)
+	var disc := ImmediateMesh.new()  # 1 wide; how big each dot is stands in its transform
+	disc.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(disc, Vector2.ZERO, 1.0, 1.0, COURSE, 0.0, 8)
+	disc.surface_end()
+	courses.multimesh = MultiMesh.new()
+	courses.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	courses.multimesh.mesh = disc
+	courses.material_override = om
+	game.add_child(courses)
+
+
+func own_ships() -> Array:
+	return ships.filter(func(s: Ship) -> bool: return not s.is_enemy())
+
+
+## The player's selected ships, the one the panel is about first.
+func _my_ships() -> Array[Ship]:
+	var out: Array[Ship] = []
+	if not is_instance_valid(selected_ship) or selected_ship.is_enemy():
+		return out
+	out.append(selected_ship)
+	if selected_ship in picked:
+		for s in picked:
+			if is_instance_valid(s) and s != selected_ship and ships.has(s):
+				out.append(s)
+	return out
+
+
+# --- colonies -------------------------------------------------------------------
+
+## The island a ship lies off, if it isn't yours (free or held by pirates), or -1.
+func colony_island(s: Ship) -> int:
+	var c := Tile.from_plane(s.plane_pos())
+	for r in range(1, 7):
+		for h in Tile.within(c, r):
+			if Tile.distance(h, c) == r and world.island.has(h) and not world.is_mine(world.island[h]):
+				return world.island[h]
+	return -1
+
+
+## What the settling screen is about: {island, ship}. The free island the selected ship lies off, or, as long as the
+## player has no harbour at all, their first island (ship: null). {} if there is nothing to settle.
+func settling() -> Dictionary:
+	if is_instance_valid(selected_ship) and not selected_ship.is_enemy():
+		var i := colony_island(selected_ship)
+		if i >= 0 and world.owner(i) == "":
+			return {"island": i, "ship": selected_ship}
+	var home := range(world.islands.size()).find_custom(world.is_mine)
+	if home < 0 or world.buildings.any(func(b: Dictionary) -> bool: return b["type"] == "warehouse" and world.is_mine(b["island"])):
+		return {}
+	return {"island": home, "ship": null}
+
+
+func settle_cost(t: Dictionary) -> Dictionary:
+	var cost: Dictionary = world.types["warehouse"]["cost"]
+	return {"gold": cost.get("gold", 0), "wood": COLONY_WOOD} if t["ship"] else cost
+
+
+## Why it can't be paid for yet ("" if it can).
+func settle_problem(t: Dictionary) -> String:
+	if t["ship"] == null:
+		return economy.cost_problem("warehouse", t["island"])
+	if economy.sandbox:
+		return ""
+	if economy.gold < world.types["warehouse"]["cost"].get("gold", 0):
+		return "Not enough gold"
+	if t["ship"].cargo.get("wood", 0.0) < COLONY_WOOD:
+		return "The ship needs %d wood in its hold to build the harbour" % COLONY_WOOD
+	return ""
+
+
+## Start placing the colony's harbour from this ship's hold.
+func found_colony(s: Ship) -> void:
+	var i := colony_island(s)
+	if i < 0 or world.owner(i) != "":
+		return
+	game.set_tool("warehouse")
+	colony_ship = s
+	game.message = "Place the harbour on the coast of %s, near the ship" % world.islands[i]["name"]
+	game.hud.update_info()
+
+
+func _colony_problem(isle: int, tiles: Array[Vector2i]) -> String:
+	if isle != colony_island(colony_ship):
+		return "Found the colony on %s, near the ship" % world.islands[colony_island(colony_ship)]["name"] if colony_island(colony_ship) >= 0 else "The ship has sailed away from the coast"
+	if Tile.center(tiles).distance_to(colony_ship.plane_pos()) > 16.0:
+		return "Too far from the ship: put the harbour on the coast close to it"
+	return settle_problem({"island": isle, "ship": colony_ship})
+
+
+func _pay_colony(isle: int) -> void:
+	if economy.sandbox:
+		return
+	economy.gold -= world.types["warehouse"]["cost"].get("gold", 0)
+	colony_ship.unload("wood", COLONY_WOOD)
+
+
+## Every harbour with room for a ship and where ships lie at it: [[building, spot], ...]. Kept until a building changes:
+## looking for them anew with every question made a click on a harbour slow.
+func quays() -> Array:
+	if _quays_gen != world.gen:
+		_quays_gen = world.gen
+		_quays.clear()
+		for b in world.buildings:
+			if b["type"] == "warehouse":
+				var tile := sea.dock(b)
+				if tile != Vector2i.MAX:
+					_quays.append([b, Tile.to_plane(tile)])
+	return _quays
+
+
+## The harbour of yours a ship lies at (its quay within reach), or {}.
+func harbour_at(s: Ship) -> Dictionary:
+	var at := s.plane_pos()
+	for q: Array in quays():
+		if world.is_mine(q[0]["island"]) and q[1].distance_to(at) < 4.0:
+			return q[0]
+	return {}
+
+
+## Whether a ship of yours lies still at one of your harbours, ready to be loaded by hand. One that only calls there on
+## its route is not.
+func moored(s: Variant) -> bool:
+	return is_instance_valid(s) and ships.has(s) and not s.is_enemy() and s.path.is_empty() and s.wait <= 0.0 and not harbour_at(s).is_empty()
+
+
+# --- ships -----------------------------------------------------------------
+
+func ship_at_mouse() -> Ship:
+	var p: Vector3 = game.rig.ground_at(game.get_viewport().get_mouse_position())
+	if p == Vector3.INF:
+		return null
+	for s in ships:
+		if s.plane_pos().distance_to(Vector2(p.x, p.z)) < (4.0 if s.kind == "kraken" else 1.8):
+			return s
+	return null
+
+
+func _spawn_ship(h: Vector2i, kind := "trade") -> Ship:
+	var s := Ship.new()
+	s.set_kind(kind)
+	var used := ships.map(func(o): return o.title)
+	var free := Ship.NAMES.filter(func(n): return n not in used)
+	s.title = free[0] if free else "%s %d" % [Ship.NAMES[ships.size() % Ship.NAMES.size()], ships.size()]
+	s.position = Tile.to_world(h)
+	s.arrived.connect(_on_ship_arrived)
+	s.departed.connect(_on_ship_departed)
+	ships.append(s)
+	_dress(s)
+	return s
+
+
+## A ship the army needs (the raiders' ship): spawned on the sea with its view.
+func _make_ship(kind: String, at: Vector2) -> Ship:
+	var s := Ship.new()
+	s.set_kind(kind)
+	s.position = Vector3(at.x, 0, at.y)
+	ships.append(s)
+	_dress(s)
+	return s
+
+
+## The view of a ship: model and health bar.
+func _dress(s: Ship) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Models.ship(s.kind)
+	s.add_child(m)
+	var bar := _health_bar(Vector2(2.0, 0.22), 5.0 if s.kind == "kraken" else 2.4, s.is_enemy())
+	s.add_child(bar)
+	s.bar = bar
+	s.game_speed = game.speed
+	game.add_child(s)
+	_update_bar(s)
+
+
+## A flat bar that always faces the camera and shows through everything: red for enemies, olive for your own.
+## Its x scale is the share of strength left.
+func _health_bar(size: Vector2, y: float, enemy: bool) -> MeshInstance3D:
+	var bar := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	bar.mesh = q
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.no_depth_test = true
+	mat.albedo_color = Color("c0392b") if enemy else Color("6d8a3a")
+	bar.material_override = mat
+	bar.position.y = y
+	return bar
+
+
+func _update_bar(s: Ship) -> void:
+	var share := clampf(s.hp / float(s.stats()["hp"]), 0.0, 1.0)
+	s.bar.visible = share < 1.0 or s.is_enemy()
+	s.bar.scale.x = maxf(share, 0.02)
+
+
+## Sunk ships keel over and go under; ships that sail away just vanish.
+func _on_ship_removed(s: Ship) -> void:
+	army.lost_with(s)
+	var news: String = game.message  # that it was sunk: putting the tool away would wipe it
+	if s == colony_ship:
+		game.set_tool("")
+	if s == selected_ship:
+		var rest := _my_ships()
+		rest.erase(s)
+		game._select_none()
+		if rest:  # another one of them takes the lead
+			picked = rest
+			selected_ship = rest[0]
+			game._selection_changed()
+	if game.message != news:
+		game.message = news
+		game.hud.update_info()
+	if s.hp > 0:
+		s.queue_free()
+		return
+	s.bar.visible = false
+	s.game_speed = 0.0
+	var tw: Tween = game.create_tween()
+	tw.tween_property(s, "rotation:x", 1.2, 2.0)
+	tw.parallel().tween_property(s, "position:y", -2.5, 2.5)
+	tw.tween_callback(s.queue_free)
+
+
+func build_ship(yard: Dictionary, kind := "trade") -> void:
+	var why: String = game.shipyard.problem(yard, kind)
+	game.message = why
+	if why.is_empty() and game.shipyard.order(yard, kind) and not economy.sandbox:
+		game.message = "%s ordered" % Ship.KINDS[kind]["name"]
+	game._show_slip(yard)
+	game.hud.update_info()
+	game.hud.update_stats()
+	game.hud.update_details()
+
+
+func cancel_ship(yard: Dictionary, k: int) -> void:
+	game.shipyard.cancel(yard, k)
+	game.message = "Order cancelled: its price is back" if not economy.sandbox else ""
+	game._show_slip(yard)
+	game.hud.update_info()
+	game.hud.update_stats()
+	game.hud.update_details()
+
+
+## A finished ship goes into the water. The key for the next ship goes to this one.
+func _launch(yard: Dictionary, kind: String) -> Ship:
+	var s := _spawn_ship(sea.dock(yard), kind)
+	game._turn_of["ship"] = own_ships().size() - 2
+	return s
+
+
+func route_ok(s: Ship) -> bool:
+	return s.stops.all(func(b): return not b.is_empty() and world.buildings.has(b))
+
+
+## Send the ship toward the spot it was ordered to, else its current stop (idle when the route is incomplete).
+func _sail(s: Ship) -> void:
+	s.path = PackedVector2Array()
+	if s.goto != Vector2.INF:
+		s.path = sea.route(s.plane_pos(), s.goto)
+	elif route_ok(s):
+		s.path = sea.to_dock(s.plane_pos(), s.stops[s.leg])
+
+
+## Right click with ships selected: the first sails to that spot, the others to open water round it.
+func order_ships(p: Vector3) -> void:
+	var list := _my_ships()
+	order_ship(list[0], p)
+	if game.message or p == Vector3.INF:
+		return
+	var spots := [p]
+	if sea.is_sea(Vector2(p.x, p.z)):  # at a harbour they all go to its quay
+		for ring in [1, 2, 3]:
+			for k in ring * 6:
+				var at := p + Vector3(FLEET_GAP * ring, 0, 0).rotated(Vector3.UP, TAU * k / (ring * 6))
+				if sea.is_sea(Vector2(at.x, at.z)):
+					spots.append(at)
+	for k in range(1, list.size()):
+		order_ship(list[k], spots[k % spots.size()])
+		if game.message:  # that spot can't be reached: next to the first, then
+			order_ship(list[k], p)
+
+
+## Right click with a ship selected: sail to that spot on the sea, or to a harbour's quay. It leaves its route
+## and any escort and anchors there until sent on or put back on its route.
+func order_ship(s: Ship, p: Vector3) -> void:
+	if p == Vector3.INF:
+		return
+	var at := Vector2(p.x, p.z)
+	var b: Dictionary = world.occupant.get(Tile.from_plane(at), {})
+	var quay: bool = b.get("type") == "warehouse" and sea.has_dock(b)
+	if quay:
+		at = Tile.to_plane(sea.dock(b))
+	elif not sea.is_sea(at):
+		game.message = "Ships sail only on the open sea"
+		game.hud.update_info()
+		return
+	var path := sea.to_dock(s.plane_pos(), b) if quay else sea.route(s.plane_pos(), at)
+	if path.is_empty():
+		game.message = "No way there by sea"
+		game.hud.update_info()
+		return
+	s.goto = at
+	s.escort = null
+	s.wait = 0.0
+	s.path = path
+	game.message = ""
+	game.hud.update_info()
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+## The selected ship: a gold ring round it, its course dotted across the water, and a terracotta ring where
+## a right-click order sends it. The rings are redrawn every frame, the dots when one of them is passed.
+func _draw_ship_marks() -> void:
+	_lay_courses()
+	var im: ImmediateMesh = ship_marks.mesh
+	im.clear_surfaces()
+	var marked := false
+	var squads: Array[Squad] = game.selected_squads
+	for q in squads:  # soldiers: a ring under each squad, its march dotted, a red ring on its foe
+		if not is_instance_valid(q) or q.aboard:
+			continue
+		if not marked:
+			im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			marked = true
+		var y := q.position.y + 0.05
+		_ring(im, q.plane_pos(), 0.95, 0.09, SHIP_RING if q.side == "player" else BuildPreview.BAD_COLOR, y)
+		if q.target != null and army.squads.has(q.target) if q.target is Squad else q.target != null and world.buildings.has(q.target):
+			var tp: Vector2 = q.target.plane_pos() if q.target is Squad else world.gate(q.target)
+			_ring(im, tp, 1.0 if q.target is Squad else 2.2, 0.1, GOTO_MARK, TerrainChunk.height_at(world, tp) + 0.06)
+	var s := selected_ship
+	if s == null or not ships.has(s):
+		if marked:
+			im.surface_end()
+		return
+	if not marked:
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for one: Ship in _my_ships() if not s.is_enemy() else [s]:
+		_draw_ship_mark(im, one)
+	im.surface_end()
+
+
+func _draw_ship_mark(im: ImmediateMesh, s: Ship) -> void:
+	var r := 4.2 if s.kind == "kraken" else 1.7
+	_ring(im, s.plane_pos(), r, 0.12, SHIP_RING if not s.is_enemy() else BuildPreview.BAD_COLOR)
+	if s.goto != Vector2.INF and not s.is_enemy():
+		var pulse := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.006)
+		_ring(im, s.goto, 0.7 * pulse, 0.12, GOTO_MARK)
+		_ring(im, s.goto, 0.16, 0.16, GOTO_MARK)
+
+
+## The dots along the way of everything selected. They lie still, counted back from the end of the way, and are only
+## laid again when one has been passed or the way is another: a long course has hundreds.
+func _lay_courses() -> void:
+	var ways := []  # [where it is now, its path, from dot to dot, first dot, size, on land]
+	var now := []
+	var squads: Array[Squad] = game.selected_squads
+	for q in squads:
+		if is_instance_valid(q) and not q.aboard and not q.path.is_empty():
+			ways.append([q.plane_pos(), q.path, SQUAD_DOTS, 1.2, 0.11, true])
+	if ships.has(selected_ship):
+		for s in _my_ships():
+			if not s.path.is_empty():
+				ways.append([s.plane_pos(), s.path, SHIP_DOTS, 1.7, 0.2, false])
+	for w: Array in ways:
+		var long := 0.0
+		var from: Vector2 = w[0]
+		for p: Vector2 in w[1]:
+			long += from.distance_to(p)
+			from = p
+		w.append(long)
+		now.append_array([hash(w[1]), int((long - w[3]) / w[2] + 0.5)])
+	if now == _courses_for:
+		return
+	_courses_for = now
+	var dots: Array[Transform3D] = []
+	for w: Array in ways:
+		var from: Vector2 = w[0]
+		var size := Basis.from_scale(Vector3(w[4], 1.0, w[4]))
+		var first := fmod(w[6] + w[2] * 0.5, w[2])  # the last one lies half a gap before the end
+		var walked: float = first + ceilf((w[3] - first) / w[2]) * w[2]
+		for p: Vector2 in w[1]:
+			var leg := from.distance_to(p)
+			while walked < leg:
+				var c := from.lerp(p, walked / leg)
+				dots.append(Transform3D(size, Vector3(c.x, 0.06 + (TerrainChunk.height_at(world, c) if w[5] else 0.0), c.y)))
+				walked += w[2]
+			walked -= leg
+			from = p
+	var mm := courses.multimesh
+	mm.instance_count = dots.size()
+	for k in dots.size():
+		mm.set_instance_transform(k, dots[k])
+
+
+## A flat ring on the water (a filled disc when the width reaches the middle).
+func _ring(im: ImmediateMesh, c: Vector2, r: float, w: float, col: Color, y := 0.06, n := 24) -> void:
+	if r <= 0.3:
+		n = 8
+	var inner := maxf(0.0, r - w)
+	for k in n:
+		var a0 := TAU * k / n
+		var a1 := TAU * (k + 1) / n
+		var o0 := Vector2(cos(a0), sin(a0))
+		var o1 := Vector2(cos(a1), sin(a1))
+		var q := [c + o0 * r, c + o1 * r, c + o1 * inner, c + o0 * inner]
+		for i in [0, 1, 2, 0, 2, 3]:
+			im.surface_set_color(col)
+			im.surface_add_vertex(Vector3(q[i].x, y, q[i].y))
+
+
+## Drop a right-click order: back to the trade route, or anchored where it is.
+func resume_route(s: Ship) -> void:
+	s.goto = Vector2.INF
+	_sail(s)
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+func anchor(s: Ship) -> void:
+	s.goto = s.plane_pos()
+	s.escort = null
+	s.path = PackedVector2Array()
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+func _on_ship_arrived(s: Ship) -> void:
+	if s.goto != Vector2.INF or not route_ok(s) or s.fighting or s.escort:  # an order, a chase or escort leg, not a stop
+		return
+	economy.trade(s, s.leg)
+	s.wait = Ship.LOAD_TIME
+
+
+func _on_ship_departed(s: Ship) -> void:
+	s.leg = (s.leg + 1) % s.stops.size()
+	_sail(s)
+
+
+## Warships: the next click on one of your ships sets the ship to guard.
+func pick_escort() -> void:
+	game.set_tool("escort")
+	game.message = "Click one of your ships to escort it"
+	game.hud.update_info()
+
+
+func _set_escort() -> void:
+	var s := ship_at_mouse()
+	if s == null or s.is_enemy() or s == selected_ship or selected_ship == null:
+		game.message = "Click one of your other ships"
+		return
+	selected_ship.escort = s
+	selected_ship.goto = Vector2.INF
+	game.set_tool("")
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+func stop_escort(s: Ship) -> void:
+	s.escort = null
+	_sail(s)
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+## Start picking stop k of the selected ship: the next click on a harbour sets it.
+func pick_stop(k: int) -> void:
+	game.set_tool("stop%d" % k)
+	game.message = "Click a harbour for stop %d" % (k + 1)
+	game.hud.update_info()
+
+
+func _set_stop(k: int) -> void:
+	var b: Dictionary = world.occupant.get(game.hover, {})
+	if b.get("type") != "warehouse":
+		game.message = "That's not a harbour"
+		return
+	if selected_ship == null:
+		return
+	var s := selected_ship
+	s.stops[k] = b
+	if s.goto == Vector2.INF and s.wait <= 0.0 and not s.fighting and not s.escort:
+		if s.path.is_empty():
+			s.leg = 0
+			_sail(s)
+		elif s.leg == k:  # on its way to the stop that is another harbour now
+			_sail(s)
+	game.set_tool("")
+	game.hud.update_details()
+
+
+func add_stop(s: Ship) -> void:
+	s.add_stop()
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+func remove_stop(s: Ship) -> void:
+	s.remove_stop()
+	if s.wait <= 0.0:
+		_sail(s)
+	game.hud.rebuild_actions()
+	game.hud.update_details()
+
+
+func stop_name(s: Ship, k: int) -> String:
+	var b: Dictionary = s.stops[k]
+	if b.is_empty() or not world.buildings.has(b):
+		return "not set"
+	return world.islands[b["island"]]["name"]
+
+
+func _berth(s: Ship) -> String:
+	var b := harbour_at(s)
+	return "At anchor" if b.is_empty() else "In harbour on %s" % world.islands[b["island"]]["name"]
+
+
+func ship_status(s: Ship) -> String:
+	if s.is_enemy():
+		return "Hunting ships in the Deep" if s.fighting else "Lurking in the Deep"
+	if s.fighting:
+		return "Fighting!"
+	if s.escort and ships.has(s.escort):
+		return "Escorting a ship"
+	if s.goto != Vector2.INF:
+		return ("Sailing to the marked spot" if not s.path.is_empty() else _berth(s)) + ("  ·  route paused" if route_ok(s) else "")
+	if not route_ok(s):
+		return _berth(s)
+	if s.wait > 0.0:
+		return "Loading at " + stop_name(s, s.leg)
+	return "Sailing to " + stop_name(s, s.leg)

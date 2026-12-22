@@ -116,6 +116,22 @@ func _init() -> void:
 	check(mw.owned(older) == 6, "moved farm still owns its fields")
 	check(mw.claim(younger).size() == younger_before, "younger farm keeps the unowned fields after the older one moves: %d" % mw.claim(younger).size())
 
+	# a field moved over to another farm works for that one, and its old farm wants a new one
+	var vw := World.new()
+	vw.load_types()
+	small_farms(vw)
+	vw.fill(40, 40, World.T.GRASS)
+	var from := vw.place("farm", Vector2i(5, 5), 0)
+	var laid := {}
+	for h in Tile.within(vw.hub(from), 3):
+		if vw.owned(from) < 6 and vw.check("wheatfield", h, 0) == "":
+			laid = vw.place("wheatfield", h, 0)
+	var to := vw.place("farm", Vector2i(30, 30), 0)
+	var goal: Vector2i = Tile.within(vw.hub(to), 3).filter(func(h: Vector2i) -> bool: return vw.check_move(laid, h, 0) == "")[0]
+	vw.move(laid, goal, 0)
+	check(is_same(laid.get("owner"), to), "the field belongs to the farm it was moved to")
+	check(vw.area_tiles(to) == Vector2i(1, 6) and vw.area_tiles(from) == Vector2i(5, 6), "and works for it: %s, the old farm %s" % [vw.area_tiles(to), vw.area_tiles(from)])
+
 	# plateaus: a cliff blocks buildings and roads across it, and quarries fit at its foot
 	var g := World.new()
 	g.load_types()

@@ -213,12 +213,14 @@ func _ready() -> void:
 var wild := {}           # what nature put here (see Wild), before buildings cleared some of it
 var _things := {}        # mesh name -> its MultiMeshInstance3Ds (near, and far for trees)
 var _sown := {}          # tile -> that tile's last Crops.sow batches
+var _worked := {}        # tiles beside a building, now or once: the ground there may have been drawn to its plot
 
 
 ## Rebuild the plants of this chunk. `changed` is the tiles that moved since the last rebuild; empty means sow all.
 func rebuild(changed: Array = []) -> void:
 	if wild.is_empty():
 		wild = Wild.grow(world, tiles)
+	_mark_worked(changed)
 	var all := Crops.sow(world, tiles, changed, _sown)
 	_keep_low(all)
 	for name: String in wild:
@@ -227,6 +229,8 @@ func rebuild(changed: Array = []) -> void:
 		var room: int = Wild.ROOM.get(kind, 0)
 		var stays := PackedByteArray()
 		stays.resize(batch.on.size())
+		var floats := batch.floats
+		var moved := false
 		var gone := 0
 		for k in batch.on.size():
 			var h := batch.on[k]
@@ -234,14 +238,20 @@ func rebuild(changed: Array = []) -> void:
 				gone += 1
 			else:
 				stays[k] = 1
+				if _worked.has(h):
+					var up := _lift(batch, k, kind)
+					if absf(up) > 0.001:
+						if not moved:
+							moved = true
+							floats = floats.duplicate()  # the wild keeps its own
+						floats[k * Wild.FLOATS + 7] += up
 		if gone or all.has(name):
-			var floats: PackedFloat32Array = (all[name] as Wild.Batch).floats if all.has(name) else PackedFloat32Array()
+			var kept: PackedFloat32Array = (all[name] as Wild.Batch).floats if all.has(name) else PackedFloat32Array()
 			for k in stays.size():
 				if stays[k]:
-					floats.append_array(batch.floats.slice(k * Wild.FLOATS, (k + 1) * Wild.FLOATS))
-			_show(name, floats)
-		else:
-			_show(name, batch.floats)
+					kept.append_array(floats.slice(k * Wild.FLOATS, (k + 1) * Wild.FLOATS))
+			floats = kept
+		_show(name, floats)
 	for name: String in all:
 		if not wild.has(name):
 			_show(name, (all[name] as Wild.Batch).floats)
@@ -249,6 +259,37 @@ func rebuild(changed: Array = []) -> void:
 		if not wild.has(name) and not all.has(name):
 			_show(name, PackedFloat32Array())
 	_bridges.mesh = Bridges.make(world, tiles)
+
+
+## Notes the tiles round what was built or pulled down; without `changed` round everything that stands here.
+func _mark_worked(changed: Array) -> void:
+	if changed.is_empty():
+		changed = []
+		for h in tiles:
+			if world.occupant.has(h):
+				changed.append(h)
+		var lo: Vector2i = tiles[0]  # and in the strip round the block
+		var hi: Vector2i = tiles[0]
+		for h in tiles:
+			lo = lo.min(h)
+			hi = hi.max(h)
+		for y in range(lo.y - 2, hi.y + 3):
+			for x in range(lo.x - 2, hi.x + 3):
+				var h := Vector2i(x, y)
+				if (x < lo.x or x > hi.x or y < lo.y or y > hi.y) and world.occupant.has(h):
+					changed.append(h)
+	for h: Vector2i in changed:
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				_worked[h + Vector2i(dx, dy)] = true
+
+
+## How far the ground under a wild thing has been moved since it was put there: bushes and rocks beside a plot go with
+## it. A piece of cliff stands in the face, from its foot to its top, and stays.
+func _lift(batch: Wild.Batch, k: int, kind: String) -> float:
+	if kind in ["cliff", "spire"]:
+		return 0.0
+	return world.land.height_at(Vector2(batch.floats[k * Wild.FLOATS + 3], batch.floats[k * Wild.FLOATS + 11])) - batch.under[k]
 
 
 ## Trees beside a building or a road stand as young ones, so that they hide nothing: here they are added in that form
@@ -276,6 +317,8 @@ func _keep_low(all: Dictionary) -> void:
 					var small := "tree:%s%d" % [kind, Trees.count(kind) - 1]
 					if not all.has(small):
 						all[small] = Wild.Batch.new()
+					if source == wild and _worked.has(h):
+						floats[7] += _lift(batch, k, kind)
 					for i in [0, 2, 5, 8, 10]:  # the young form at its own size, whatever the tall one's was
 						floats[i] *= 0.95 / batch.floats[k * Wild.FLOATS + 5]
 					all[small].floats.append_array(floats)

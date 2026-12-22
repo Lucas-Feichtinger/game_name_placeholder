@@ -51,7 +51,7 @@ static func _sheepfarm(b: Builder) -> void:
 		_beast(b, c + Vector3(cos(a), 0, sin(a)) * (0.25 + (i % 3) * 0.18), i * 1.9, Color("f0ebdc").darkened((i % 3) * 0.04), Color("3a3430"))
 	b.card(c + Vector3(0.1, 0.12, -0.2), Vector2(0.3, 0.24), Color("b5ad66"), C.TUFT, Vector3.UP)
 	_fb(b, Transform3D(), Vector3(0.04, 0.4, 0.04), c + Vector3(0.95, 0.2, 0.32), WOOD_DARK)  # the gate
-	_fb(b, Transform3D(Basis(Vector3.UP, -0.9), Vector3()), Vector3(0.36, 0.25, 0.03), c + Vector3(1.05, 0.2, 0.48), WOOD)
+	b.slab(Vector3(0.36, 0.25, 0.03), Transform3D(Basis(Vector3.UP, -0.9), c + Vector3(1.05, 0.2, 0.48)), WOOD, S.PLAIN)
 	var f := Transform3D(Basis(), Vector3(0.9, 0, -1.0))
 	_cottage(b, f, 1.15, 0.9, 0.75, 0.42, 273, MUD, Color("6f8590"), true, 0.2, [-0.25])
 	var sb := Vector3(1.0, 0, 0.1)  # the shearing bench with a sheep on it, fleeces piled beside
@@ -163,7 +163,7 @@ static func _murexhut(b: Builder) -> void:
 	for x in [-0.45, 0.45]:
 		for z in [-0.4, 0.4]:
 			_fb(b, Transform3D(), Vector3(0.04, 0.95, 0.04), v + Vector3(x, 0.475, z), WOOD)
-	_fb(b, Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3()), Vector3(1.05, 0.04, 0.95), v + Vector3(0, 0.97, 0), Color("c4a463"), S.THATCH)
+	b.slab(Vector3(1.05, 0.04, 0.95), Transform3D(Basis(Vector3.RIGHT, 0.1), v + Vector3(0, 0.97, 0)), Color("c4a463"), S.THATCH)
 	for i in 2:  # the cracking slabs, crushed shells and purple stains
 		_rock(b, Transform3D(), Vector3(0.45 + i * 0.4, 0.06, 0.2), Vector3(0.36, 0.12, 0.3), Color("a89f8c"), 330 + i)
 		b.cyl(0.12, 0.004, Vector3(0.5 + i * 0.4, 0.12, 0.25), Color("6a1f4f"), -1.0, 7, S.PLAIN)
@@ -223,7 +223,7 @@ static func _coppermine(b: Builder) -> void:
 	for i in 5:
 		_rock(b, Transform3D(), Vector3(1.0 + (i % 3) * 0.17, 0.06 + (i / 3) * 0.08, 1.15), Vector3(0.16, 0.13, 0.15), ore.darkened(_r(i, 347) * 0.2), 348 + i)
 	_tufts(b, [Vector3(1.45, 0, 1.45), Vector3(-1.45, 0, 0.2), Vector3(0.0, 0, 1.45)])
-	b.spot = t + Vector3(0.0, 0, 0.35)  # sorting
+	b.spot = Vector3(1.2, 0, 0.87)  # behind the heap of ore, breaking it up
 
 
 ## The tin mine: a square shaft framed in timber with a windlass over it, its rope down the hole, a bucket coming
@@ -248,9 +248,10 @@ static func _tinmine(b: Builder) -> void:
 	b.cyl(0.5, 0.12, bu, Color("b9ae98"), 0.5, 14, S.PLAIN)
 	b.cyl(0.42, 0.01, bu + Vector3(0, 0.12, 0), Color("7a8a8a"), -1.0, 14, S.PLAIN)
 	b.cyl(0.05, 0.3, bu + Vector3(0, 0.12, 0), WOOD_DARK, -1.0, 6, S.PLAIN)
-	_fb(b, Transform3D(Basis(Vector3.UP, 0.6), Vector3()), Vector3(0.75, 0.04, 0.04), bu + Vector3(0.0, 0.38, 0), WOOD)
+	var arm := Transform3D(Basis(Vector3.UP, 0.6), bu)
+	_fb(b, arm, Vector3(0.75, 0.04, 0.04), Vector3(0, 0.38, 0), WOOD)
 	for i in 3:
-		_fb(b, Transform3D(Basis(Vector3.UP, 0.6), Vector3()), Vector3(0.03, 0.15, 0.03), bu + Vector3(-0.25 + i * 0.25, 0.25, 0), WOOD_DARK)
+		_fb(b, arm, Vector3(0.03, 0.15, 0.03), Vector3(-0.25 + i * 0.25, 0.25, 0), WOOD_DARK)
 	var f := Transform3D(Basis(), Vector3(1.0, 0, -0.95))
 	_block(b, f, 0.9, 0.85, 0.72, 371, Color("c8b898"))
 	_old_roof(b, f, 0.9, 0.85, 0.72, 0.34)

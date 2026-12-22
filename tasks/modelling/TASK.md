@@ -56,7 +56,7 @@ The **mill** (his own example), the **shipwright** (six tiles, today the empties
 
 After every wave: one picture of the whole wave side by side for him, then the next.
 
-**The four tier 1 huts** are sculpted models from `tools/houses/` today. They are rebuilt too **(default)**, because he said "all models" and they are what a new town is made of. Their characters stay (stone hut, mud house, big stone house, hen yard).
+**The four tier 1 houses** are rebuilt (`scripts/models/grown/house1.gd`); the old sculpted huts and their scripts are gone.
 
 ## Many agents at once
 
@@ -100,8 +100,6 @@ The main session keeps it. States: open, building, to check, sent back, done.
 | house3 (villas of 1 to 4 houses) | main session | done | 2026-12-22, his idea; `tests/test_villas.gd`, `tests/test_villa_game.gd` |
 | Kythera, the Spartans' fort (`grown/spartan_fort.gd`, its island in `World.OUTPOSTS`) | main session | done | 2026-12-22; look only, trade and troops come later; `tests/test_outposts.gd` |
 | the 13 tier 2 workplaces | main session | done | 2026-12-22, wave 2 complete |
-| mill | | open | stage 1 |
-| shipwright | | open | stage 1 |
 | wheat | | open | stage 1 |
 
 ## Done when

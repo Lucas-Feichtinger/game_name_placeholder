@@ -657,7 +657,6 @@ static func _barracks(b: Models.Builder) -> void:
 		P.window(b, all[2][0], x, 1.3, 0.24, 0.36, false, 2)
 	box(b, at(Vector3(x0 + 0.5, y + 0.2, z0 + 1.0)), Vector3(0.36, 0.95, 0.36), BRICKS, S.BRICK, 860, K.mass(1.5, 3.4))
 	box(b, at(Vector3(x0 + 0.5, y + 1.15, z0 + 1.0)), Vector3(0.44, 0.08, 0.44), PALE, S.PLASTER, 861)
-	T.table(b, 0.01, 0.01, 0.01, 862)
 
 
 ## The smithy: a brick house with a great chimney, in front of it the open forge under a roof on posts: fire, bellows,

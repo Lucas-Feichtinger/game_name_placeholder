@@ -43,6 +43,8 @@ var speed_buttons := {}
 var problems_button := Button.new()
 var ready_button := Button.new()
 var drag_box := Panel.new()  # the box drawn while dragging to pick soldiers
+var _isle := -1  # whose numbers are shown: this island's ...
+var _post := {}  # ... or the name of this outpost
 var _lists := {"warn": [], "up": []}  # [[building, what], ...]
 var _next := {"warn": 0, "up": 0}
 
@@ -223,6 +225,7 @@ func _corner(root: Control) -> void:
 		game.economy.sandbox = on
 		game.message = "Sandbox on: everything is free" if on else "Sandbox off: costs and upkeep are back"
 		update_stats()
+		update_details()
 		update_info())
 	row.add_child(sandbox_button)
 	card.on(sandbox_button, func() -> Dictionary: return card.ui("sandbox"))
@@ -335,14 +338,6 @@ func nice(g: String) -> String:
 	return Texts.good_name(g)
 
 
-## {tier: count} as "8 Spartiates, 2 Perioikoi".
-func people_text(d: Dictionary) -> String:
-	var parts := PackedStringArray()
-	for t in d:
-		parts.append("%d %s" % [d[t], game.economy.tiers[t]["name"]])
-	return ", ".join(parts)
-
-
 func goods_text(d: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for g in d:
@@ -366,6 +361,16 @@ func set_speed(v: float) -> void:
 		speed_buttons[k].set_pressed_no_signal(k == v)
 
 
+## The camera has gone to another island: its numbers at once, also while the game is paused.
+func follow() -> void:
+	if game.current_island() != _isle or _post != _outpost():
+		update_stats()
+
+
+func _outpost() -> Dictionary:
+	return game.world.outpost_at(Vector2(game.rig.position.x, game.rig.position.z))
+
+
 func update_stats() -> void:
 	store_panel.tend()
 	var e: Economy = game.economy
@@ -375,10 +380,11 @@ func update_stats() -> void:
 	island_title.text = isl["name"]
 	tier_badge.get_node("Numeral").text = UiTheme.ROMAN[clampi(e.reached % 10, 0, 6)]
 	fertility.text = ", ".join(PackedStringArray(isl["fertility"])).capitalize() if game.world.is_mine(i) else game.world.owner_text(i).capitalize()
-	var post: Dictionary = game.world.outpost_at(Vector2(game.rig.position.x, game.rig.position.z))
-	if post:
-		island_title.text = post["name"]
-		fertility.text = post["about"]
+	_isle = i
+	_post = _outpost()
+	if _post:
+		island_title.text = _post["name"]
+		fertility.text = _post["about"]
 	gold_label.text = UiTheme.thousands(e.gold)
 	income.text = ("+" if e.income >= 0.0 else "") + UiTheme.thousands(e.income) + " / min"
 	income.add_theme_color_override("font_color", UiTheme.GOOD_INK if e.income >= 0.0 else UiTheme.BAD_INK)
@@ -422,9 +428,9 @@ func update_info() -> void:
 	var line := ""
 	var bad := false
 	if game.house_from != game.NO_HEX:
-		line = game.plan_sum
-	elif tool != "" and game.why_not:
-		line = game.why_not
+		line = game.preview.plan_sum
+	elif tool != "" and game.preview.why_not:
+		line = game.preview.why_not
 		bad = true
 	_hint_line.text = line
 	_hint_line.visible = line != ""
