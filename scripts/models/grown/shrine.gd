@@ -26,6 +26,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.tree(b, Vector3(-1.72, 0, -0.98), 2.0, "pine")
 	E.tree(b, Vector3(2.02, 0, -1.02), 1.25, "almond")
 	K.rock(b, Vector3(-1.12, 0, -1.2), Vector3(0.24, 0.3, 0.18), 210, E.PLINTH)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for q: Array in [[-1.46, 0.0], [2.2, -0.2], [-0.9, 1.42]]:
+		E.stone_lantern(b, Vector3(q[0], 0, q[1]), 500 + int(q[0] * 9))
+	for i in 3:  # rice cakes, fruit and flowers before the hall
+		P.basket(b, Vector3(-1.4 + i * 0.26, 0, 0.42), 0.1, [P.WHITE, P.OCHRE, P.FLOWER][i], 530 + i * 4)
 	b.spot = Vector3(0.44, 0, 1.24)
 
 

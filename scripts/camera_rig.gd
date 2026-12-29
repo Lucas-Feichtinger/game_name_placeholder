@@ -6,6 +6,7 @@ extends Node3D
 ## The camera snaps to whole pixels and the picture is shifted by the leftover fraction, so panning
 ## is smooth and pixels never swim. WASD/arrows or middle-drag to pan, wheel to zoom, Q/E to turn 90 degrees.
 
+const Keys := preload("res://scripts/keys.gd")
 const MIN_DIST := 9.0
 const MAX_DIST := 620.0
 const PAN_SPEED := 1.1  # screen heights per second
@@ -17,6 +18,7 @@ const SHARPEN_FROM := 34.0
 ## With `rows` < 0 (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed"): nearer than this a picture
 ## pixel keeps its size in the world, so zooming in makes it bigger on the screen and a model always looks the same.
 const GROW_FROM := 32.0
+const GROW_LITTLE := 0.45  # rows -2: they grow about half as much (user, 2026-12-23: "the battles look a bit too pixelated close up")
 const GROW_MOST := 8    # at most this many times bigger than the normal pixels
 const MOST_ROWS := 1440.0   # a picture finer than this is not worth drawing (4K: pixels of 2 x 2 at the least)
 const SIZE_PER_DIST := 0.69  # ortho height per unit of "dist" (matches the old perspective framing)
@@ -45,7 +47,10 @@ var _yaw_goal := yaw
 var _drag := false
 var _anchor := Vector3.INF  # the ground point that stays under the mouse while a zoom eases in
 const ZOOM_STEP := 1.15
-const UI_GROWTH := 0.33  # how much of a bigger window the HUD grows with
+const HIGHEST := 36.0  # nothing in the world stands higher over the sea ...
+const DEEPEST := 11.0  # ... or lies deeper under it
+const UI_FULL := 1.5  # up to this many times 1280x720 (1080p) the HUD keeps its size: a bigger window means more room
+const UI_GROWTH := 0.45  # how much of a still bigger window it grows with
 const HUD_ROOM := Vector2(1200, 684)  # what the HUD needs to fit: it never gets so big that the window has less
 const ZOOM_EASE := 11.0  # how quickly a zoom settles (per second)
 
@@ -60,8 +65,6 @@ func _ready() -> void:
 	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.near = 1.0
-	cam.far = 4000.0
 	cam.current = true
 	view.add_child(cam)
 	add_child(view)
@@ -100,12 +103,17 @@ func resize() -> void:
 	_fit_picture(true)
 
 
-## How much bigger the HUD is drawn than the window stretches it. It is laid out for 1280x720; on big screens it grows
-## only a third as fast (1080p: 1.17x instead of 1.5x, 4K: 1.67x instead of 3x), so panels keep about the same physical
-## size. Small windows still shrink it.
+## How much bigger the HUD is drawn than the window stretches it. It is laid out for 1280x720 and keeps that
+## size up to 1080p, so there the panels have room beside each other (user, 2026-12-23: "a normal screen size has not
+## enough space for everything"). Beyond that it grows slowly (1440p: 1.22x, 4K: 1.67x). Small windows shrink it.
 func hud_factor(win: Vector2) -> float:
+	return hud_scale(win, ui_scale)
+
+
+## The same for the home screen, which has no camera.
+static func hud_scale(win: Vector2, ui: float) -> float:
 	var stretch := maxf(minf(win.x / 1280.0, win.y / 720.0), 0.01)
-	var wanted := (stretch if stretch < 1.0 else 1.0 + (stretch - 1.0) * UI_GROWTH) * ui_scale
+	var wanted := (stretch if stretch < 1.0 else 1.0 + maxf(stretch - UI_FULL, 0.0) * UI_GROWTH) * ui
 	return minf(wanted, minf(win.x / HUD_ROOM.x, win.y / HUD_ROOM.y)) / stretch
 
 
@@ -120,7 +128,7 @@ func show_outlines(on: bool, clouds := true) -> void:
 func pixel_at(d: float) -> int:
 	var most := maxi(1, int(_window.y / (TARGET_ROWS if rows < 0 else rows)))
 	if rows < 0 and d < GROW_FROM:
-		return clampi(roundi(most * GROW_FROM / d), most, most * GROW_MOST)
+		return clampi(roundi(most * pow(GROW_FROM / d, 1.0 if rows == -1 else GROW_LITTLE)), most, most * GROW_MOST)
 	var least := mini(most, [most, ceili(most / 2.0), 1][far_detail])
 	least = clampi(ceili(_window.y / MOST_ROWS), least, most)
 	return clampi(ceili(_window.y / (TARGET_ROWS if rows < 0 else rows) * SHARPEN_FROM / d), least, most)
@@ -159,16 +167,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			position += g - h
 			_clamp()
 	elif e is InputEventKey and e.pressed and not e.echo and not locked:
-		if e.physical_keycode == KEY_Q:  # where the key is, as for W A S D
+		if Keys.hit("turn_left", e):
 			_yaw_goal += PI / 2
-		elif e.physical_keycode == KEY_E:
+		elif Keys.hit("turn_right", e):
 			_yaw_goal -= PI / 2
 
 
 func _process(dt: float) -> void:
 	var v := Vector2(
-		int(_key(KEY_D) or _key(KEY_RIGHT)) - int(_key(KEY_A) or _key(KEY_LEFT)),
-		int(_key(KEY_S) or _key(KEY_DOWN)) - int(_key(KEY_W) or _key(KEY_UP)))
+		int(Keys.held("view_right") or _key(KEY_RIGHT)) - int(Keys.held("view_left") or _key(KEY_LEFT)),
+		int(Keys.held("view_down") or _key(KEY_DOWN)) - int(Keys.held("view_up") or _key(KEY_UP)))
 	if v != Vector2.ZERO and not locked:
 		position += Vector3(v.x, 0, v.y).normalized().rotated(Vector3.UP, yaw) * PAN_SPEED * pan_speed * dist * dt
 		_clamp()
@@ -205,6 +213,12 @@ func _apply() -> void:
 	var pos := global_position + back * lens_distance()
 	# snap to the pixel grid; show the remainder by shifting the picture
 	var ws := cam.size / float(view.size.y)
+	# It sees no nearer and no further than the picture goes. The engine spreads the shadow map over all of that, for this
+	# kind of camera whatever the light's own range says: with 4000 of it one dot of the shadows was as big as a house,
+	# and the ground fell into stripes of shade (user, 2026-12-23: "low and medium shaders look buggy").
+	var slant := cam.size * 0.5 / tan(pitch)
+	cam.near = maxf(1.0, lens_distance() - slant - HIGHEST / sin(pitch))
+	cam.far = lens_distance() + slant + DEEPEST / sin(pitch)
 	var fx := pos.dot(basis.x) / ws
 	var fy := pos.dot(basis.y) / ws
 	fx -= roundf(fx)

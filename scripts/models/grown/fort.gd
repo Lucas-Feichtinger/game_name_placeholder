@@ -28,6 +28,22 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.drum(b, Vector3(1.76, 0, 0.2), 0.3, 280)
 	E.banner(b, Vector3(-2.3, 0, 0.8), 1.5, E.SILK[3], 290)
 	E.banner(b, Vector3(2.36, 0, 0.78), 1.5, E.SILK[3], 296)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	# the yard: tents, fires, a table with maps, weapons ready
+	for i in 2:
+		var at := Vector3(-0.5 + i * 0.86, 0, -0.62)
+		for s: float in [-1.0, 1.0]:
+			P.face(b, [at + Vector3(s * 0.34, 0, -0.26), at + Vector3(s * 0.34, 0, 0.26), at + Vector3(0, 0.52, 0.26), at + Vector3(0, 0.52, -0.26)], (E.LIME[3] if s < 0 else E.LIME[1]) if i else (E.LACQUER[3] if s < 0 else E.LACQUER[1]), Vector3(s, 0.6, 0), PixelArt.Surf.PLASTER)
+		P.face(b, [at + Vector3(-0.34, 0, 0.255), at + Vector3(0.34, 0, 0.255), at + Vector3(0, 0.52, 0.255)], E.LIME[2] if i else E.LACQUER[2], Vector3.BACK, PixelArt.Surf.PLASTER)
+		P.face(b, [at + Vector3(-0.1, 0, 0.262), at + Vector3(0.1, 0, 0.262), at + Vector3(0, 0.38, 0.262)], K.HOLE, Vector3.BACK)
+		K.beam(b, at + Vector3(0, 0.52, -0.3), at + Vector3(0, 0.52, 0.32), 0.05, K.WOOD, 500)
+	T.brazier(b, Vector3(-1.5, 0, 0.36), 0.5, 504)
+	T.brazier(b, Vector3(1.4, 0, 0.36), 0.5, 514)
+	P.turned(b, Vector3(1.3, 0, -0.42), 0.0, func() -> void: T.table(b, 0.62, 0.34, 0.28, 524))
+	P.face(b, [Vector3(1.06, 0.3, -0.54), Vector3(1.5, 0.3, -0.54), Vector3(1.5, 0.3, -0.3), Vector3(1.06, 0.3, -0.3)], P.WHITE[4], Vector3.UP, PixelArt.Surf.PLASTER)
+	for i in 3:
+		T.shield(b, Vector3(-2.1 + i * 0.36, 0.18, 0.62), Vector3(0, 0.6, 1), 0.16, [E.LACQUER, E.JADE, E.GOLD][i], T.BRONZE[4], 530 + i * 3)
+	T.sacks(b, Vector3(1.9, 0, -0.5), 3, 542)
 	b.spot = Vector3(0.1, 0, 0.1)
 
 

@@ -107,18 +107,19 @@ int main(){
     if(c.mat==JD){V q=ry(c.p-v(-2,-2,0),-.45f);c.dt+=(fbm(c.p*.1f)-.5f)*2-.1f;if(c.part==1){Cell e=cells(v(q.x*.13f+.5f,q.y*.1f,q.z*.13f+.5f));if(e.b-e.a<.13f)c.dt-=1.7f;}if(c.part==2&&fr(atan2f(q.z,q.x)*3.2f)<.18f)c.dt-=1.4f;}
     if(c.mat==WD)wood(c,v(1,0,0),.9f);if(c.mat==LK)c.dt+=.5f;
   },{.e=26,.oy=-1.5f,.k=1.06f});
-  // house of the Jade isles: white walls in a red timber frame under a swept slate roof, on a stone yard
+  // house of the Jade isles: clay walls in a dark timber frame under a deep roof of thatch, as tier I has them in the game
   render("jadehouse",GEO{
     V q=ry(p-v(0,-3,0),PI/4);auto roof=[](V q,F wx,F wz,F y0,F h){F ax=fabsf(q.x)/wx,az=fabsf(q.z)/wz;F a=mx(ax,az),b=mn(ax,az);F c=b/mx(a,.01f);F up=3.4f*powf(c,6)*ss(.5f,1,a);F y=y0+h*powf(1-cl(a),1.6f)+up;return mx(mx((q.y-y)*.62f,-(q.y-y+2)*.62f),mx(fabsf(q.x)-wx,fabsf(q.z)-wz));};
     s(box(q-v(0,-23.5f,0),v(20.5f,1.8f,20.5f),.8f)+(ns(p*.3f)-.5f)*.8f,ST,1);
     s(box(q-v(-1,-12.5f,-1),v(14,9.5f,14),.2f),LN,2);
-    for(int i=0;i<3;i++){F x=-14+i*13.2f;s(box(q-v(x-.3f,-12.5f,13.1f),v(1.2f,9.6f,.9f)),LR,3);s(box(q-v(-15.1f,-12.5f,x-.3f),v(.9f,9.6f,1.2f)),LR,3);}
-    s(box(q-v(-1,-4.4f,13.2f),v(14.4f,1.1f,.9f)),LR,4);s(box(q-v(-15.2f,-4.4f,-1),v(.9f,1.1f,14.4f)),LR,4);
+    for(int i=0;i<3;i++){F x=-14+i*13.2f;s(box(q-v(x-.3f,-12.5f,13.1f),v(1.2f,9.6f,.9f)),WD,3);s(box(q-v(-15.1f,-12.5f,x-.3f),v(.9f,9.6f,1.2f)),WD,3);}
+    s(box(q-v(-1,-4.4f,13.2f),v(14.4f,1.1f,.9f)),WD,4);s(box(q-v(-15.2f,-4.4f,-1),v(.9f,1.1f,14.4f)),WD,4);
     s(box(q-v(-15.4f,-15.4f,5.6f),v(.7f,6.6f,4.2f)),WD,5); s(box(q-v(5.6f,-11.6f,13.5f),v(3.9f,3.6f,.6f)),WD,6); s(box(q-v(-15.4f,-11.6f,-7.4f),v(.6f,3.6f,3.6f)),WD,7);
-    s(roof(q-v(-1,0,-1),21.5f,21.5f,-3.4f,11.5f),SR,8); s(box(q-v(-1,9.6f,-1),v(6.4f,3.2f,6.4f),.2f),LN,9); s(roof(q-v(-1,0,-1),11,11,11.4f,8),SR,10); s(sph(p-v(0,18.4f,0),1.7f),GD,11);
+    {V r=q-v(-1,0,-1);F az=fabsf(r.z)/18.f,ax=fabsf(r.x)/19.f;F y=1.f+18*(1-mx(az,ax*1.15f-.15f))-1.6f*ss(.8f,1,mx(az,ax));F d=mx((r.y-y)*.6f,mx(-(r.y-y+4.2f)*.6f,mx(fabsf(r.x)-19,fabsf(r.z)-18.f)));s(d+(fbm(p*.5f)-.5f)*1.3f,SW,8);s(cap(r,v(-6,18.8f,0),v(6,18.8f,0),2.3f)+(ns(p*.6f)-.5f)*.8f,SW,10);for(int k=-1;k<2;k++)s(cap(r,v(k*5.f,19.8f,-3),v(k*5.f,19.8f,3),.9f),BK,11);}
     {V k=q-v(-17.6f,-8.2f,13.4f);s(ell(k,v(2.3f,2.9f,2.3f)),LR,12);s(cyl(k-v(0,-3,0),1.1f,.5f),GD,13);s(cyl(k-v(0,3,0),1.1f,.5f),GD,13);}
   },PNT{
     V q=ry(c.p-v(0,-3,0),PI/4);
+    if(c.mat==SW){V r=q-v(-1,0,-1);bool zf=fabsf(r.z)/20.5f>fabsf(r.x)/22.f;F uu=zf?r.x:r.z;c.dt+=(ns(v(uu*1.5f,r.y*.16f,zf?1:9))-.5f)*2.6f;if(fr(r.y/5.6f)<.16f)c.dt-=1;if(c.part==10)c.dt+=.5f;}
     if(c.mat==SR){V r=q-v(-1,0,-1);F ax=fabsf(r.x),az=fabsf(r.z);bool zf=az>ax;F u=zf?r.x:r.z;F w=c.part==8?21.5f:11;if(c.n.y>.2f){c.dt+=.3f;if(fr(u/2.7f+.5f)<.38f)c.dt-=1.1f;if(w-mx(ax,az)<1.3f)c.dt+=.9f;if(fabsf(ax-az)<.8f)c.dt+=1.2f;}else c.dt-=.8f;}
     if(c.mat==ST)laid(c,c.p,6.5f,.12f); if(c.mat==LR)c.dt-=.2f; if(c.part==2)c.dt+=(fbm(c.p*.2f)-.5f)*1.2f;
     if(c.part==5){if(fr(q.z/2.1f)<.25f)c.dt-=1.4f;} if(c.part==6||c.part==7){F u=c.part==6?q.x:q.z;F a=fr(u/2.5f+.3f),b=fr(q.y/2.5f+.1f);if(a>.36f&&b>.36f){c.mat=PM;c.dt+=.2f;}}

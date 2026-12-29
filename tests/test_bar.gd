@@ -42,14 +42,17 @@ func _run() -> void:
 			if w.types[id].has("category") and w.types[id].get("region", "west") in ["any", region]:
 				check(seen.has(id), "%s can be found in the %s menu" % [id, region])
 	var t2 := BottomBar.tools_of(w, e, "west", 2)
-	check(t2.slice(0, 2) == ["flax", "weaver"] and t2.find("stonequarry") < t2.find("sailmaker") and t2.find("shipwright") < t2.find("claypit") and t2.back() == "potter",
-		"tier 2 runs linen, stone, ..., sails & ships, ..., pottery last: %s" % [t2])
+	check(t2.slice(0, 2) == ["flax", "weaver"] and t2.find("stonequarry") < t2.find("sailmaker") and t2.find("shipwright") < t2.find("claypit") and t2.slice(-4) == ["potter", "wall", "gate", "watchtower"],
+		"tier 2 runs linen, stone, ..., sails & ships, ..., pottery, defence last: %s" % [t2])
 	check(BottomBar.tools_of(w, e, "west", 4) == ["sheep", "murex", "dyeworks"], "tier 4 makes purple cloth")
 	var t3 := BottomBar.tools_of(w, e, "west", 3)
-	check(t3.slice(0, 3) == ["vineyard", "winepress", "olivepress"] and t3.find("toolsmith") < t3.find("goats") and t3.find("architects") + 1 == t3.find("bathhouse") and t3.back() == "watchtower",
+	check(t3.slice(0, 3) == ["vineyard", "winepress", "olivepress"] and t3.find("toolsmith") < t3.find("goats") and t3.find("architects") + 1 == t3.find("bathhouse") and t3.back() == "harbourtower",
 		"tier 3 runs wine & oil, tools, plans, baths, ..., army last: %s" % [t3])
 	check(BottomBar.materials(w, "west", g.GOODS) == ["wood", "poros", "tools", "diagrammata"], "the middle holds the Greek building materials")
 	check(BottomBar.maker_of(w, "west", "wood") == "lumberjack" and BottomBar.maker_of(w, "east", "poles") == "bambooworks" and "poles" in BottomBar.materials(w, "east", ["bamboo", "poles"]) and "bamboo" not in BottomBar.materials(w, "east", ["bamboo", "poles"]), "a material knows its maker")
+
+	for t in [1, 2, 3]:
+		check("lumberjack" not in BottomBar.tools_of(w, e, "east", t), "no woodcutter on the Jade isles, tier %d" % t)
 
 	# the menu and the number keys
 	bar.toggle_menu()  # past the settling screen
@@ -100,7 +103,7 @@ func _run() -> void:
 	check(is_same(w.occupant[to], b), "checking changes nothing")
 	for o in w.buildings:
 		if o["type"] == "stockade":
-			check(g.move_problem(o) != "", "the pirates' stockade stays")
+			check(g.move_problem(o) != "", "the Telchines' stockade stays")
 
 	g.set_tool("copy")
 	g.hover = to

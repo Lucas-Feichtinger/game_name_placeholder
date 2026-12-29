@@ -4,9 +4,12 @@ extends RefCounted
 ## founded from their holds. How ships move and look for a way is in ship.gd and sea.gd.
 ## Use it with `const Fleet := preload("res://scripts/fleet.gd")`.
 
+const Sounds := preload("res://scripts/sounds.gd")
 const BuildPreview := preload("res://scripts/build_preview.gd")
-const COLONY_WOOD := 10.0          # wood a ship must carry to found a colony (gold comes from the treasury)
-const FLEET_GAP := 4.0  # how far apart ships stop that were sent off together
+const COLONY_LOAD := 10.0          # wood or bamboo poles a ship must carry to found a colony (gold comes from the treasury)
+const Conquest := preload("res://scripts/conquest.gd")
+const ShipView := preload("res://scripts/ship_view.gd")
+const FLEET_GAP := 6.6  # how far apart ships stop that were sent off together
 const SHIP_DOTS := 0.9  # from one dot of a course to the next
 const SQUAD_DOTS := 0.6
 const SHIP_RING := Color(1.0, 0.85, 0.3, 0.85)
@@ -54,6 +57,11 @@ func own_ships() -> Array:
 	return ships.filter(func(s: Ship) -> bool: return not s.is_enemy())
 
 
+## Gold a minute for all of them.
+func upkeep() -> float:
+	return own_ships().reduce(func(sum: float, s: Ship) -> float: return sum + Ship.upkeep(s.kind), 0.0)
+
+
 ## The player's selected ships, the one the panel is about first.
 func _my_ships() -> Array[Ship]:
 	var out: Array[Ship] = []
@@ -69,7 +77,7 @@ func _my_ships() -> Array[Ship]:
 
 # --- colonies -------------------------------------------------------------------
 
-## The island a ship lies off, if it isn't yours (free or held by pirates), or -1.
+## The island a ship lies off, if it isn't yours (free or held by the Telchines), or -1.
 func colony_island(s: Ship) -> int:
 	var c := Tile.from_plane(s.plane_pos())
 	for r in range(1, 7):
@@ -92,9 +100,15 @@ func settling() -> Dictionary:
 	return {"island": home, "ship": null}
 
 
+## What a ship builds the harbour of an island from: what they build with there if it has enough of that, else the other.
+func colony_good(s: Ship, isle: int) -> String:
+	var goods := ["poles", "wood"] if world.region(isle) == "east" else ["wood", "poles"]
+	return goods[1] if s.cargo.get(goods[0], 0.0) < COLONY_LOAD and s.cargo.get(goods[1], 0.0) >= COLONY_LOAD else goods[0]
+
+
 func settle_cost(t: Dictionary) -> Dictionary:
 	var cost: Dictionary = world.types["warehouse"]["cost"]
-	return {"gold": cost.get("gold", 0), "wood": COLONY_WOOD} if t["ship"] else cost
+	return {"gold": cost.get("gold", 0), colony_good(t["ship"], t["island"]): COLONY_LOAD} if t["ship"] else cost
 
 
 ## Why it can't be paid for yet ("" if it can).
@@ -105,8 +119,8 @@ func settle_problem(t: Dictionary) -> String:
 		return ""
 	if economy.gold < world.types["warehouse"]["cost"].get("gold", 0):
 		return "Not enough gold"
-	if t["ship"].cargo.get("wood", 0.0) < COLONY_WOOD:
-		return "The ship needs %d wood in its hold to build the harbour" % COLONY_WOOD
+	if t["ship"].cargo.get(colony_good(t["ship"], t["island"]), 0.0) < COLONY_LOAD:
+		return "The ship needs %d wood or bamboo poles in its hold to build the harbour" % COLONY_LOAD
 	return ""
 
 
@@ -133,7 +147,7 @@ func _pay_colony(isle: int) -> void:
 	if economy.sandbox:
 		return
 	economy.gold -= world.types["warehouse"]["cost"].get("gold", 0)
-	colony_ship.unload("wood", COLONY_WOOD)
+	colony_ship.unload(colony_good(colony_ship, isle), COLONY_LOAD)
 	economy.first_poles(isle)
 
 
@@ -173,7 +187,7 @@ func ship_at_mouse() -> Ship:
 	if p == Vector3.INF:
 		return null
 	for s in ships:
-		if s.plane_pos().distance_to(Vector2(p.x, p.z)) < (4.0 if s.kind == "kraken" else 1.8):
+		if s.plane_pos().distance_to(Vector2(p.x, p.z)) < (4.0 if s.kind == "kraken" else 2.6):
 			return s
 	return null
 
@@ -192,9 +206,10 @@ func _spawn_ship(h: Vector2i, kind := "trade") -> Ship:
 	return s
 
 
-## A ship the army needs (the raiders' ship): spawned on the sea with its view.
-func _make_ship(kind: String, at: Vector2) -> Ship:
+## A ship no shipwright of ours built, on the sea with its view: the Telchines' or the other player's.
+func _make_ship(kind: String, at: Vector2, remote := false) -> Ship:
 	var s := Ship.new()
+	s.remote = remote
 	s.set_kind(kind)
 	s.position = Vector3(at.x, 0, at.y)
 	ships.append(s)
@@ -204,15 +219,40 @@ func _make_ship(kind: String, at: Vector2) -> Ship:
 
 ## The view of a ship: model and health bar.
 func _dress(s: Ship) -> void:
-	var m := MeshInstance3D.new()
-	m.mesh = Models.ship(s.kind)
-	s.add_child(m)
-	var bar := _health_bar(Vector2(2.0, 0.22), {"kraken": 5.0, "junk": 3.3}.get(s.kind, 2.4), s.is_enemy())
+	var bar := _health_bar(Vector2(2.6, 0.24), {"kraken": 5.0, "junk": 4.9}.get(s.kind, 4.0), s.is_enemy())
+	_view(s)
 	s.add_child(bar)
 	s.bar = bar
 	s.game_speed = game.speed
 	game.add_child(s)
 	_update_bar(s)
+
+
+## What one sees of it.
+func _view(s: Ship) -> void:
+	if s.kind == "kraken":
+		var m := MeshInstance3D.new()
+		m.mesh = Models.ship(s.kind)
+		s.add_child(m)
+	else:
+		var view := ShipView.new()
+		s.add_child(view)
+		s.set_meta("view", view)
+		view.setup(s, ship_colour(s))
+
+
+## The colour of whoever sails it. The first of the colours is the soldiers' own red.
+func ship_colour(s: Ship) -> Color:
+	if s.kind == "pirate":
+		return Color("4a3a40")
+	return game.colour_of("rival" if s.remote else "player")
+
+
+## The players have other colours.
+func repaint() -> void:
+	for s in ships:
+		if s.has_meta("view"):
+			s.get_meta("view").paint(ship_colour(s))
 
 
 ## A flat bar that always faces the camera and shows through everything: red for enemies, olive for your own.
@@ -234,8 +274,8 @@ func _health_bar(size: Vector2, y: float, enemy: bool) -> MeshInstance3D:
 
 
 func _update_bar(s: Ship) -> void:
-	var share := clampf(s.hp / float(s.stats()["hp"]), 0.0, 1.0)
-	s.bar.visible = share < 1.0 or s.is_enemy()
+	var share := clampf(s.hp / s.full(), 0.0, 1.0)
+	s.bar.visible = share < 1.0 or s.is_wild() or (s.remote and world.war)
 	s.bar.scale.x = maxf(share, 0.02)
 
 
@@ -259,6 +299,7 @@ func _on_ship_removed(s: Ship) -> void:
 	if s.hp > 0:
 		s.queue_free()
 		return
+	Sounds.at("wreck", s.position)
 	s.bar.visible = false
 	s.game_speed = 0.0
 	var tw: Tween = game.create_tween()
@@ -291,11 +332,17 @@ func cancel_ship(yard: Dictionary, k: int) -> void:
 func _launch(yard: Dictionary, kind: String) -> Ship:
 	var s := _spawn_ship(sea.dock(yard), kind)
 	game._turn_of["ship"] = own_ships().size() - 2
+	Sounds.at("launch", s.position)
 	return s
 
 
 func route_ok(s: Ship) -> bool:
-	return s.stops.all(func(b): return not b.is_empty() and world.buildings.has(b))
+	return s.stops.all(stands)
+
+
+## Whether a stop is a harbour of ours, or a place of others that is there.
+func stands(b: Dictionary) -> bool:
+	return not b.is_empty() and (game.market.stands(b) if b.has("market") else world.still_here(b))
 
 
 ## Send the ship toward the spot it was ordered to, else its current stop (idle when the route is incomplete).
@@ -305,6 +352,34 @@ func _sail(s: Ship) -> void:
 		s.path = sea.route(s.plane_pos(), s.goto)
 	elif route_ok(s):
 		s.path = sea.to_dock(s.plane_pos(), s.stops[s.leg])
+
+
+## A quay or a pier was built over a ship, or shuts it in: it is moved to open water beside it (user, 2026-12-23: "my ship
+## got stuck in the harbour"). Asked when something was built and after loading.
+func free_ships() -> void:
+	if _freed == world.gen:
+		return
+	_freed = world.gen
+	for s in ships:
+		if s.remote or s.is_enemy() or sea.is_free(s.plane_pos()):
+			continue
+		var at := s.plane_pos()
+		var to := Vector2.INF
+		var b := harbour_at(s)
+		if b:  # to where ships lie at this harbour
+			to = Tile.to_plane(sea.dock(b))
+		if to == Vector2.INF or not sea.is_free(to):
+			to = sea.free_spot(at)
+		if to == Vector2.INF:
+			continue
+		s.position = Vector3(to.x, s.position.y, to.y)
+		if s.goto != Vector2.INF and (s.goto.distance_to(at) < 3.0 or not sea.is_free(s.goto)):
+			s.goto = to
+		if not s.path.is_empty() or (s.goto == Vector2.INF and s.wait <= 0.0):
+			_sail(s)
+
+
+var _freed := -1
 
 
 ## Right click with ships selected: the first sails to that spot, the others to open water round it.
@@ -334,6 +409,21 @@ func order_ship(s: Ship, p: Vector3) -> void:
 	var at := Vector2(p.x, p.z)
 	var b: Dictionary = world.occupant.get(Tile.from_plane(at), {})
 	var quay: bool = b.get("type") == "warehouse" and sea.has_dock(b)
+	var post := world.outpost_at(at) if b.is_empty() and not sea.is_sea(at) else {}
+	var lair: bool = post.get("kind") == "lair"
+	if post.has("kind"):  # a rock without a pier: off its beach, where soldiers go ashore
+		at = sea.free_spot(post["center"] + Vector2(0, post["half"].y + 3.0))
+	elif post:  # the pier of a neutral
+		b = game.market.stop(post["name"])
+		quay = not b.is_empty()
+	if quay and b.has("foreign") and s.stats()["attack"] > 0:  # a warship sent at the other player's harbour
+		if not world.war:
+			game.message = "You are at peace with %s. Declare war first" % world.rival
+			game.hud.update_info()
+			return
+		s.assault = b if Conquest.walls(b) else {}
+	else:
+		s.assault = game.telchines.wall() if lair and s.stats()["attack"] > 0 and game.telchines.stands() else {}
 	if quay:
 		at = Tile.to_plane(sea.dock(b))
 	elif not sea.is_sea(at):
@@ -346,6 +436,7 @@ func order_ship(s: Ship, p: Vector3) -> void:
 		game.hud.update_info()
 		return
 	s.goto = at
+	s.fetch = lair and not game.telchines.loot().is_empty()
 	s.escort = null
 	s.wait = 0.0
 	s.path = path
@@ -363,17 +454,35 @@ func _draw_ship_marks() -> void:
 	im.clear_surfaces()
 	var marked := false
 	var squads: Array[Squad] = game.selected_squads
-	for q in squads:  # soldiers: a ring under each squad, its march dotted, a red ring on its foe
+	for q in squads:  # soldiers: the march dotted, a ring on the building they storm; battle_marks.gd has the rest
 		if not is_instance_valid(q) or q.aboard:
+			continue
+		var storms: bool = q.target is Dictionary and (q.target.has("foreign") or q.target["type"] == "lair" or world.buildings.has(q.target))
+		if q.side == "player" and not storms:
 			continue
 		if not marked:
 			im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 			marked = true
 		var y := q.position.y + 0.05
-		_ring(im, q.plane_pos(), 0.95, 0.09, SHIP_RING if q.side == "player" else BuildPreview.BAD_COLOR, y)
-		if q.target != null and army.squads.has(q.target) if q.target is Squad else q.target != null and world.buildings.has(q.target):
-			var tp: Vector2 = q.target.plane_pos() if q.target is Squad else world.gate(q.target)
-			_ring(im, tp, 1.0 if q.target is Squad else 2.2, 0.1, GOTO_MARK, TerrainChunk.height_at(world, tp) + 0.06)
+		if q.side != "player":
+			_ring(im, q.plane_pos(), 0.95, 0.09, BuildPreview.BAD_COLOR, y)
+		if storms:
+			var tp: Vector2 = game.army._pos(q.target)
+			_ring(im, tp, 2.2, 0.1, GOTO_MARK, TerrainChunk.height_at(world, tp) + 0.06)
+	for b: Dictionary in game.conquest.theirs + _besieged():  # the ring round a harbour they fight for
+		if b.get("foes", 0) or b.get("siege", 0.0) > 0.0:
+			if not marked:
+				im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+				marked = true
+			var c := world.gate(b)
+			_ring(im, c, Conquest.RING, 0.16, GOTO_MARK if b.has("foreign") else BuildPreview.BAD_COLOR, TerrainChunk.height_at(world, c) + 0.25, 64)
+	for o: Dictionary in game.places.sites("lighthouse"):  # and round a lighthouse that is being taken
+		var st: Dictionary = game.places.state(o)
+		if st["bar"] > 0.0:
+			if not marked:
+				im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+				marked = true
+			_ring(im, o["center"], float(game.places.rule("lighthouse_ring", 8.0)), 0.16, GOTO_MARK if st["by"] == "player" else BuildPreview.BAD_COLOR, o["high"] + 0.25, 64)
 	var s := selected_ship
 	if s == null or not ships.has(s):
 		if marked:
@@ -386,8 +495,13 @@ func _draw_ship_marks() -> void:
 	im.surface_end()
 
 
+## Our harbours that are fought for.
+func _besieged() -> Array:
+	return game.conquest.ours.filter(func(b: Dictionary) -> bool: return b.get("foes", 0))
+
+
 func _draw_ship_mark(im: ImmediateMesh, s: Ship) -> void:
-	var r := 4.2 if s.kind == "kraken" else 1.7
+	var r: float = 4.2 if s.kind == "kraken" else ShipView.ShipModels.KINDS[s.kind]["ring"]
 	_ring(im, s.plane_pos(), r, 0.12, SHIP_RING if not s.is_enemy() else BuildPreview.BAD_COLOR)
 	if s.goto != Vector2.INF and not s.is_enemy():
 		var pulse := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.006)
@@ -407,7 +521,7 @@ func _lay_courses() -> void:
 	if ships.has(selected_ship):
 		for s in _my_ships():
 			if not s.path.is_empty():
-				ways.append([s.plane_pos(), s.path, SHIP_DOTS, 1.7, 0.2, false])
+				ways.append([s.plane_pos(), s.path, SHIP_DOTS, 3.3, 0.2, false])
 	for w: Array in ways:
 		var long := 0.0
 		var from: Vector2 = w[0]
@@ -458,6 +572,7 @@ func _ring(im: ImmediateMesh, c: Vector2, r: float, w: float, col: Color, y := 0
 ## Drop a right-click order: back to the trade route, or anchored where it is.
 func resume_route(s: Ship) -> void:
 	s.goto = Vector2.INF
+	s.fetch = false
 	_sail(s)
 	game.hud.rebuild_actions()
 	game.hud.update_details()
@@ -465,6 +580,7 @@ func resume_route(s: Ship) -> void:
 
 func anchor(s: Ship) -> void:
 	s.goto = s.plane_pos()
+	s.fetch = false
 	s.escort = null
 	s.path = PackedVector2Array()
 	game.hud.rebuild_actions()
@@ -474,12 +590,23 @@ func anchor(s: Ship) -> void:
 func _on_ship_arrived(s: Ship) -> void:
 	if s.goto != Vector2.INF or not route_ok(s) or s.fighting or s.escort:  # an order, a chase or escort leg, not a stop
 		return
+	if s.stops[s.leg].has("market"):
+		game.market.visit(s, s.leg)
+		return
 	economy.trade(s, s.leg)
 	s.wait = Ship.LOAD_TIME
+	Sounds.cargo(s)
 
 
 func _on_ship_departed(s: Ship) -> void:
-	s.leg = (s.leg + 1) % s.stops.size()
+	for k in range(1, s.stops.size() + 1):  # past those where nobody trades now
+		var next := (s.leg + k) % s.stops.size()
+		if not s.stops[next].has("market") or game.market.shut(s.stops[next]).is_empty():
+			if k == s.stops.size() and s.stops.any(func(b: Dictionary) -> bool: return b.has("market")):
+				s.wait = 5.0  # all others are shut: it lies here and asks again
+				return
+			s.leg = next
+			break
 	_sail(s)
 
 
@@ -627,8 +754,10 @@ func route_problem(s: Ship) -> String:
 	if s.stops.all(func(b: Dictionary) -> bool: return b.is_empty()):
 		return "No route yet"
 	for k in s.stops.size():
-		if s.stops[k].is_empty() or not world.buildings.has(s.stops[k]):
+		if not stands(s.stops[k]):
 			return "Choose harbour %d" % (k + 1)
+		if s.stops[k].has("market") and game.market.shut(s.stops[k]):
+			return game.market.shut(s.stops[k])
 	if not s.plans.any(func(p: Dictionary) -> bool: return not p["aboard"].is_empty()):
 		return "Nothing to carry yet"
 	for p: Dictionary in s.plans:
@@ -636,6 +765,8 @@ func route_problem(s: Ship) -> String:
 			if not s.lands(g):
 				return "Never unloaded: %s" % game.hud.nice(g).to_lower()
 	for g: String in s.stuck:
+		if s.stops[s.stuck[g]].has("market"):
+			return "%s has enough %s for now" % [stop_name(s, s.stuck[g]), game.hud.nice(g).to_lower()]
 		return "No room for %s on %s" % [game.hud.nice(g).to_lower(), stop_name(s, s.stuck[g])]
 	if s.forecast().any(func(one: Dictionary) -> bool: return not one["short"].is_empty()):
 		return "The hold is too small for all of it"
@@ -644,19 +775,25 @@ func route_problem(s: Ship) -> String:
 
 func stop_name(s: Ship, k: int) -> String:
 	var b: Dictionary = s.stops[k]
-	if b.is_empty() or not world.buildings.has(b):
+	if not stands(b):
 		return "not set"
+	if b.has("market"):
+		return game.market.name_of(b)
 	return world.islands[b["island"]]["name"]
 
 
 func _berth(s: Ship) -> String:
 	var b := harbour_at(s)
+	if b.is_empty() and game.market.post_at(s):
+		return "At the pier of %s" % game.market.post_at(s)
 	return "At anchor" if b.is_empty() else "In harbour on %s" % world.islands[b["island"]]["name"]
 
 
 func ship_status(s: Ship) -> String:
+	if s.remote and not s.is_wild():
+		return "Fighting!" if s.fighting else "Under way" if s.path else "At anchor"
 	if s.is_enemy():
-		return "Hunting your ships" if s.fighting else "Lurking at sea"
+		return "Fighting!" if s.fighting else "After a trading ship" if s.hunts else "Lurking at sea"
 	if s.fighting:
 		return "Fighting!"
 	if s.escort and ships.has(s.escort):
@@ -666,5 +803,5 @@ func ship_status(s: Ship) -> String:
 	if not route_ok(s):
 		return _berth(s)
 	if s.wait > 0.0:
-		return "Loading at " + stop_name(s, s.leg)
+		return ("Trading at " if s.stops[s.leg].has("market") else "Loading at ") + stop_name(s, s.leg)
 	return "Sailing to " + stop_name(s, s.leg)

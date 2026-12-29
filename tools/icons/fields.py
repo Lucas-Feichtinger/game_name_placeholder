@@ -65,9 +65,18 @@ i.rim(); i.save('herb_beds')
 i=I(); i.solid('_f_lacquer'); i.save('lacquer_trees')
 i=I(); i.solid('_f_mulb'); i.save('mulberry_bushes')
 I.save=_save
-# ---------- pirate stockade with its flag
+# ---------- the Telchines' stockade: their sea-green banner, torn at its end, with a trident of bronze
 i=I(); i.solid('_stock')
 def wave(u): return 1.5*np.sin(u*.42+.3)
-u=X-39; m=(u>=0)&(u<=19)&(Y-wave(u)>=3)&(Y-wave(u)<=15.5-u*.0); i.put(m,'CH',1.4+np.cos(u*.42+.3)*.9)
-for x,y in [(46,6),(47,6),(48,6),(49,6),(45,7),(46,7),(47,7),(48,7),(49,7),(50,7),(45,8),(47,8),(48,8),(50,8),(45,9),(46,9),(47,9),(48,9),(49,9),(50,9),(46,10),(47,10),(48,10),(49,10),(46,11),(48,11)]: i.px(x,y+int(round(wave(x-39))),5 if x<49 else 4,'LN')
-i.save('pirate_stockade')
+u=X-39; v=Y-wave(u); m=(u>=0)&(u<=21-3.4*abs(np.sin(v*.62)))&(v>=2)&(v<=17); i.put(m,'GR',1.9+np.cos(u*.42+.3)*.9)
+TR=["#..#..#","#..#..#","##.#.##",".#####.","...#...","...#...","...#...","...#...","...#..."]
+for y,r in enumerate(TR):
+    for x,c in enumerate(r):
+        if c=='#':
+            a,b=45+x,5+y+int(round(wave(x+6)))
+            if not i.full()[b+5,a+5]: continue
+            i.px(a+1,b+1,0,'GR')
+for y,r in enumerate(TR):
+    for x,c in enumerate(r):
+        if c=='#': i.px(45+x,5+y+int(round(wave(x+6))),4 if y<3 else 3,'SL')
+i.save('telchines_stockade')

@@ -53,6 +53,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.basket(b, Vector3(0.36, 0, 1.3), 0.17, COCOON, 194)
 	P.basket(b, Vector3(-1.32, 0, 1.24), 0.16, COCOON, 196)
 	P.slabs(b, -0.36, 0.4, 0.1, 1.0, 0.02, true, 198)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.basket(b, Vector3(-1.2, 0, 0.92), 0.15, P.GREEN, 500)
+	P.basket(b, Vector3(-0.86, 0, 1.0), 0.14, T.WOOL, 504)
+	E.stone_lantern(b, Vector3(-0.24, 0, 1.38), 508)
+	T.cat(b, Vector3(1.3, 0, -0.3), 3.2, T.GOAT, 512)
 	b.spot = Vector3(0.62, 0, 0.62)
 
 

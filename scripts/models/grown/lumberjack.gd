@@ -3,6 +3,7 @@ extends RefCounted
 ## the high saw frame with a two-man saw (front left), the chopping block (front) and a stack of split wood (right).
 ## No house. Accent: the red blanket in the tent. The worker chops at the block.
 
+const T := preload("res://scripts/grown_things.gd")
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 const Trees := preload("res://scripts/trees.gd")
@@ -20,6 +21,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.turned(b, Vector3(0.18, 0, 1.0), 0.0, _block.bind(b, Vector3.ZERO))
 	P.turned(b, Vector3(1.16, 0, 0.62), -0.85, _woodstack.bind(b, Vector3.ZERO))
 	_ground(b)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.dog(b, Vector3(1.1, 0, 0.06), 2.7, T.GOAT, 500)
+	P.basket(b, Vector3(0.36, 0, 0.36), 0.13, P.OCHRE, 506)
+	T.stack(b, Vector3(1.24, 0, 1.4), 3, 3, Vector3(0.13, 0.1, 0.3), K.WOOD, 510)
 	b.spot = Vector3(0.18, 0, 1.34)  # in front of the block, facing back toward it
 
 

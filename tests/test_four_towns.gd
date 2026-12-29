@@ -5,7 +5,6 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_four_towns.gd   (exit code = number of failures)
 
 const TownPlan := preload("res://tests/town_plan.gd")
-const Supply := preload("res://scripts/supply.gd")
 const THERA := 0
 const NAXOS := 1
 const LIANHUA := 3
@@ -33,7 +32,6 @@ var game := Game.new()
 var w: World
 var e: Economy
 var sea: Sea
-var supply: RefCounted
 var harbour := {}  # island -> its harbour
 var spots := {}    # island -> its tiles, nearest to the middle of town first
 var low := {}      # good -> [island, least it ever had]
@@ -53,7 +51,6 @@ func _init() -> void:
 	sea = Sea.new(w)
 	game.world = w
 	game.economy = e
-	supply = Supply.new(game)
 	# what each town makes and what it waits for, worked out from the rules sheet
 	var naxos := TownPlan.sized(2, 24, ["clay", "olives", "bread", "chitons"])
 	var yushan := TownPlan.sized(12, 24, ["silk", "ceramics", "incense"])
@@ -95,22 +92,6 @@ func _init() -> void:
 			if b["island"] == i and w.types[b["type"]].has("produce") and (e.speed(b) < 0.99 or b.get("status", "") != "Working"):
 				print("    %s: %d%%, %s" % [b["type"], e.speed(b) * 100, b.get("status", "")])
 
-	# one route less
-	game.fleet.ships.erase(clay_east)
-	clay_east.free()
-	var warned := -1.0
-	var empty := -1.0
-	for t in 60 * 60:
-		_second()
-		supply.look(LIANHUA)
-		if warned < 0.0 and "clay" in supply.shortage(LIANHUA).to_lower():
-			warned = t / 60.0
-			print("  the warning: ", supply.shortage(LIANHUA))
-		if e.isle(LIANHUA).stock.get("clay", 0.0) < 0.5:
-			empty = t / 60.0
-			break
-	print("  without the clay ship: the red ! after %.1f minutes, no clay after %.1f" % [warned, empty])
-	check(warned >= 0.0 and empty - warned >= 5.0, "the red ! comes at least 5 minutes before the clay is gone")
 	print("tests: %d failure(s)" % failures)
 	for s: Ship in game.fleet.ships:
 		s.free()
@@ -120,6 +101,7 @@ func _init() -> void:
 
 ## One second of the game: economy, instant carriers, ships.
 func _second() -> void:
+	e.fleet_upkeep = game.fleet.ships.reduce(func(sum: float, s: Ship) -> float: return sum + Ship.upkeep(s.kind), 0.0)
 	e.tick(1.0)
 	for b: Dictionary in w.buildings:
 		var held: Dictionary = b.get("held", {})
@@ -140,8 +122,6 @@ func _run(seconds: int, strict: bool) -> void:
 			for i: int in harbour:
 				var worst := _worst(i)
 				check(worst[0] >= 0.99, "minute %d: %s gets only %d%% of its %s" % [t / 60, w.islands[i]["name"], worst[0] * 100, worst[1]])
-				supply.look(i)
-				check(supply.shortage(i) == "", "minute %d: %s warns: %s" % [t / 60, w.islands[i]["name"], supply.shortage(i)])
 		if strict:
 			for i: int in harbour:
 				for g: String in e.isle(i).stock:

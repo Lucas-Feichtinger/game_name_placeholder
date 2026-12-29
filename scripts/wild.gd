@@ -60,9 +60,9 @@ static func grow(w: World, tiles: Array[Vector2i]) -> Dictionary:
 
 ## Rocks at the foot of an outpost's cliffs and scrub on their rim; nothing before its quay.
 func _round_outpost(o: Dictionary, tiles: Array[Vector2i]) -> void:
-	var over: Array = load("res://scripts/models/grown/%s.gd" % o["model"]).BUILT
+	var over := World.built_on(o)
 	for h in tiles:
-		if not world.outposts.has(h):
+		if not world.outposts.has(h) or not is_same(world.outpost_at(Tile.to_plane(h)), o) or (o.has("kind") and Tile.to_plane(h).y > o["center"].y + World.SITE_BEACH.x):
 			continue
 		r.seed = hash(h) + 5
 		for k in 3:

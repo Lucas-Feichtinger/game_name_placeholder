@@ -30,6 +30,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.banner(b, Vector3(-0.42, 0, -1.4), 1.8, E.SILK[3], 170)
 	E.banner(b, Vector3(0.24, 0, -1.4), 1.8, E.SILK[0], 176)
 	E.banner(b, Vector3(2.12, 0, 0.36), 1.4, E.SILK[2], 182)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for x: float in [-2.1, 2.1]:
+		T.brazier(b, Vector3(x, 0, 0.02 if x < 0.0 else 0.2), 0.5, 500 + int(x) * 9)
+	for i in 4:
+		E.lantern(b, Vector3([-1.96, -1.28, 1.2, 1.9][i], 0.82, -0.42), 530 + i * 3)
 	b.spot = Vector3(0.62, 0.16, 0.66)
 
 

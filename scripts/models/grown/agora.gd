@@ -18,6 +18,32 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.turned(b, Vector3(0.86, 0, 0.98), -0.12, func() -> void: T.stall(b, P.OCHRE[2], T.CLOTHS, 380))
 	P.slabs(b, -2.3, 2.3, -0.3, 1.5, 0.02, true, 420)
 	P.potted(b, Vector3(0.72, 0.02, -0.12), 1.0, true, 430)
+	# (user, 2026-12-25: "the next set of ... buildings") garlands along the hall, pennants to the round house, pots on a
+	# carpet, baskets at the stalls, flowers round the speaker
+	for i in 7:
+		var x := lerpf(-2.15, 0.85, i / 7.0)
+		if i % 2 == 0:
+			T.garland(b, Vector3(x + 0.05, 1.12, -0.3), Vector3(x + 0.38, 1.12, -0.3), 0.12, 500 + i * 10, 4)
+	var from := Vector3(-2.1, 1.42, -0.2)
+	var to := Vector3(1.72, 1.86, -0.8)
+	var last := from
+	for i in 13:
+		var t := (i + 1) / 13.0
+		var p := from.lerp(to, t) - Vector3(0, sin(t * PI) * 0.12, -sin(t * PI) * 0.34)
+		K.beam(b, last, p, 0.03, P.ROPE, 580)
+		var c := (last + p) * 0.5
+		for n: float in [1.0, -1.0]:
+			P.face(b, [c + Vector3(-0.1, 0, n * 0.008), c + Vector3(0.1, 0, n * 0.008), c + Vector3(0.0, -0.22, 0.03 + n * 0.008)], [K.RED[2], P.WHITE[4], P.BLUE[3], P.OCHRE[3]][i % 4], Vector3(0, 0.3, n), PixelArt.Surf.PLASTER)
+		last = p
+	P.face(b, [Vector3(-2.2, 0.035, -0.16), Vector3(-1.2, 0.035, -0.16), Vector3(-1.2, 0.035, 0.22), Vector3(-2.2, 0.035, 0.22)], K.RED[1], Vector3.UP, PixelArt.Surf.PLASTER)
+	P.face(b, [Vector3(-2.12, 0.04, -0.1), Vector3(-1.28, 0.04, -0.1), Vector3(-1.28, 0.04, 0.16), Vector3(-2.12, 0.04, 0.16)], P.OCHRE[3], Vector3.UP, PixelArt.Surf.PLASTER)
+	for i in 4:
+		T.vase(b, Vector3(-2.02 + i * 0.22, 0.04, 0.03), 0.42 + 0.1 * (i % 2), i % 2 == 0, 590 + i * 8)
+	P.basket(b, Vector3(-2.2, 0.02, 1.2), 0.14, P.GREEN, 630)
+	P.basket(b, Vector3(1.42, 0.02, 1.32), 0.13, K.RED, 634)
+	P.basket(b, Vector3(2.24, 0.02, 1.0), 0.13, T.LOAF, 638)
+	for s: float in [-1.0, 1.0]:
+		P.potted(b, Vector3(-0.22 + s * 0.62, 0.02, 0.62), 0.8, true, 642 + int(s) * 4)
 	b.spot = Vector3(-0.75, 0.02, 1.12)
 
 

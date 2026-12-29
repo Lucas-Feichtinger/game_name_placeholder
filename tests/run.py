@@ -12,7 +12,7 @@ import argparse, concurrent.futures, os, pathlib, re, subprocess, sys, tempfile,
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GODOT = ROOT / "tools/godot/Godot_v4.8-stable_win64_console.exe"
-LONGEST = 180  # seconds
+LONGEST = 240  # seconds; archipelago takes up to 180 beside others
 FIRST = ["balance", "town", "logistics"]  # the slow ones start first
 
 

@@ -3,7 +3,11 @@ extends PanelContainer
 ## refresh(), once a second, only moves its numbers and bars (the functions in _live), so nothing flickers under the
 ## mouse. When the buttons it needs have changed (_key) it is laid out again.
 
+const Sounds := preload("res://scripts/sounds.gd")
+const Conquest := preload("res://scripts/conquest.gd")
+const Keys := preload("res://scripts/keys.gd")
 const Texts := preload("res://scripts/texts.gd")
+const Telchines := preload("res://scripts/telchines.gd")
 const HoverCard := preload("res://scripts/hover_card.gd")
 const ROOM := 288.0  # what a line of it has to itself
 const WORD := 64.0
@@ -46,13 +50,11 @@ func rebuild() -> void:
 		_body.remove_child(c)
 		c.queue_free()
 	var was := visible
-	visible = _shown != "" and not hud.trade.visible
+	visible = _shown != "" and not hud.trade.visible and _squads().size() < 2
 	if not visible:
 		return
 	var squads := _squads()
-	if squads.size() > 1:
-		_several(squads)
-	elif squads:
+	if squads:  # several have their cards in the battle menu
 		_squad(squads[0])
 	elif game.fleet.selected_ship:
 		_ship(game.fleet.selected_ship)
@@ -72,7 +74,7 @@ func fit() -> void:
 		return
 	var screen := get_viewport_rect().size
 	var bar: BottomBar = hud.bar
-	var foot := bar.foot()
+	var foot := maxf(bar.foot(), hud.battle.top())
 	for over: Control in [bar.menu, bar.settle]:
 		if over.visible and over.position.x + over.size.x > screen.x - custom_minimum_size.x - Hud.GAP:
 			foot = bar.top()
@@ -104,7 +106,7 @@ func _key() -> String:
 	var b: Dictionary = game.selected
 	if b.is_empty():
 		return ""
-	return "%s %s %s %s %s %d" % [b["type"], b["tiles"], b.get("tier", 0), b.get("god", ""), game.economy.sandbox, game.army.queue_of(b).size() + Shipyard.orders(b).size()]
+	return "%s %s %s %s %s %s" % [b["type"], b["tiles"], b.get("tier", 0), b.get("god", ""), game.economy.sandbox, (game.army.queue_of(b) + Shipyard.orders(b)).map(func(q: Dictionary) -> String: return q["kind"])]
 
 
 func _squads() -> Array:
@@ -257,6 +259,14 @@ func _dim(b: Button, off: bool) -> void:
 func _building(b: Dictionary) -> void:
 	var id: String = b["type"]
 	var d: Dictionary = game.world.types[id]
+	if b.has("foreign"):  # the other player's: whose it is, no more
+		_add(UiTheme.headline(game.thumbs.get(id), (game.economy.tiers[b["tier"]]["name"] if game.world.is_house(id) else d["name"]).get_slice(" (", 0), Texts.building(id), ROOM))
+		_line("Built by", [["", game.world.rival, ""]])
+		if id == "warehouse":
+			_harbour_walls(b)
+		elif id in World.FORTS:
+			_stands(b)
+		return
 	if game.world.is_house(id):
 		_house(b)
 	elif d.has("produce"):
@@ -278,6 +288,8 @@ func _building(b: Dictionary) -> void:
 			_field(b, d)
 		elif d.has("guard"):
 			_tower(b, d)
+		if id in World.FORTS:
+			_stands(b)
 		elif d.has("boosts"):
 			_hall(b, d)
 		elif d.has("reach"):
@@ -410,7 +422,7 @@ func _house(b: Dictionary) -> void:
 		var up := _deed(Art.icon("up", 40), "Move up", func() -> Array: return hud.card.price(td["upgrade"], b["island"]) if not e.sandbox else [["", "free", "in sandbox", 1]], game.upgrade_selected,
 			func() -> Dictionary:
 				var why := e.upgrade_problem(b)
-				return {"name": "Move up", "says": "It becomes a house of %s." % next, "key": "U"} if why.is_empty() else {"name": "Move up", "says": "It becomes a house of %s." % next, "key": "U", "lock": ["", why]}, "U")
+				return {"name": "Move up", "says": "It becomes a house of %s." % next, "key": Keys.word("upgrade")} if why.is_empty() else {"name": "Move up", "says": "It becomes a house of %s." % next, "key": Keys.word("upgrade"), "lock": ["", why]}, "U")
 		_live.append(func() -> void: _dim(up, not e.upgrade_problem(b).is_empty()))
 
 
@@ -448,16 +460,14 @@ func _barracks(b: Dictionary) -> void:
 	var d: Dictionary = game.world.types[b["type"]]
 	_add(UiTheme.headline(game.thumbs.get(b["type"]), d["name"], Texts.building(b["type"]), ROOM))
 	var mine: int = army.squads.filter(func(s: Squad) -> bool: return s.side == "player").size()
-	if army.queue_of(b):
-		_meter("Building" if b["type"] == "warworkshop" else "Training", func() -> Array:
-			var q: Array = army.queue_of(b)
-			if q.is_empty():
-				return [0.0, "", UiTheme.METER]
-			var whole: float = Squad.KINDS[q[0]["kind"]]["train"]
-			return [1.0 - q[0]["left"] / whole, "%d s" % int(q[0]["left"]), UiTheme.GOOD])
-		_says(func() -> String:
-			var names: Array = army.queue_of(b).map(func(q: Dictionary) -> String: return Squad.KINDS[q["kind"]]["name"].get_slice(" (", 0))
-			return ", then ".join(PackedStringArray(names)), UiTheme.INK)
+	var row: Array = army.queue_of(b)
+	if row:
+		var first: Dictionary = row[0]
+		var whole: float = Squad.KINDS[first["kind"]]["train"]
+		_in_work("Building now" if b["type"] == "warworkshop" else "In training", Art.icon("squad_" + first["kind"], 40), Squad.KINDS[first["kind"]]["name"].get_slice(" (", 0),
+			func() -> Array: return [1.0 - first["left"] / whole, UiTheme.clock(maxf(first["left"], 0.0)), true],
+			_drop_squad.bind(first))
+		_waiting(row.slice(1).map(func(q: Dictionary) -> Array: return ["squad_" + q["kind"], Squad.KINDS[q["kind"]]["name"].get_slice(" (", 0), Squad.KINDS[q["kind"]]["train"], _drop_squad.bind(q)]))
 	for kind: String in Army.trained_at(b["type"]):
 		var k: Dictionary = Squad.KINDS[kind]
 		var btn := _deed(Art.icon("squad_" + kind, 40), k["name"].get_slice(" (", 0), func() -> Array: return hud.card.price(k["cost"], b["island"]), func() -> void:
@@ -467,7 +477,82 @@ func _barracks(b: Dictionary) -> void:
 			hud.update_info(), func() -> Dictionary: return hud.card.squad(kind, army.train_problem(b, kind)))
 		_live.append(func() -> void: _dim(btn, not army.train_problem(b, kind).is_empty()))
 	if mine:
-		_line("Army", [["", str(mine), "squad" if mine == 1 else "squads"], ["gold", str(int(game.economy.army_upkeep)), "a minute"]])
+		_line("Army", [["", str(mine), "squad" if mine == 1 else "squads"]] + ([] if game.economy.sandbox else [["gold", str(int(game.economy.army_upkeep)), "a minute"]]))
+
+
+func _drop_squad(q: Dictionary) -> void:
+	game.army.cancel(q)
+	refresh()
+	hud.update_stats()
+
+
+## Where one stands in a list: by what it is, for two orders may say the same.
+static func _place_of(list: Array, o: Dictionary) -> int:
+	for k in list.size():
+		if is_same(list[k], o):
+			return k
+	return list.size()
+
+
+## What is being made just now: its picture, name and time over a bar. `how`: [share, time, whether it goes on].
+func _in_work(head: String, pic: Texture2D, name_: String, how: Callable, off: Callable) -> void:
+	var col := UiTheme.column(5)
+	var r := UiTheme.row(10)
+	r.add_child(UiTheme.picture(pic, Vector2(40, 40)))
+	var says := UiTheme.column(-2)
+	says.alignment = BoxContainer.ALIGNMENT_CENTER
+	says.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	says.add_child(UiTheme.small(head))
+	says.add_child(UiTheme.label(name_, UiTheme.INK, 15))
+	r.add_child(says)
+	var time := UiTheme.label("", UiTheme.INK, 14)
+	r.add_child(time)
+	var shut := UiTheme.shut(off)
+	shut.custom_minimum_size = Vector2(24, 24)
+	shut.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hud.card.on(shut, func() -> Dictionary: return HoverCard.plain("Cancel", "" if game.economy.sandbox else "Its whole price comes back."))
+	r.add_child(shut)
+	col.add_child(r)
+	var bar := UiTheme.meter(how.call()[0], UiTheme.GOOD, ROOM - 20.0)
+	col.add_child(bar)
+	_add(UiTheme.well(col))
+	_live.append(func() -> void:
+		var now: Array = how.call()
+		time.text = now[1]
+		time.add_theme_color_override("font_color", UiTheme.INK if now[2] else UiTheme.BAD_INK)
+		create_tween().tween_property(bar, "value", clampf(now[0], 0.0, 1.0), 0.9))
+
+
+## What waits its turn, apart from what is in work (user, 2026-12-23: "show queued ones differently"): a row of small
+## pictures with their number in line. A click takes one out. Each: [icon, name, seconds, what cancels it].
+func _waiting(list: Array) -> void:
+	if list.is_empty():
+		return
+	_add(UiTheme.small("Queue"))
+	var flow := HFlowContainer.new()
+	flow.custom_minimum_size.x = ROOM
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	for k in list.size():
+		var q: Array = list[k]
+		var b := UiTheme.button("", q[3])
+		b.custom_minimum_size = Vector2(42, 42)
+		b.add_child(_centred(Art.icon(q[0], 32)))
+		var n := UiTheme.label(str(k + 1), UiTheme.SOFT, 10)
+		n.position = Vector2(4, 0)
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(n)
+		b.set_meta("waits", q[1])
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain(q[1], "Number %d in the queue, takes %s. Click to take it out%s." % [k + 1, UiTheme.clock(q[2]), "" if game.economy.sandbox else ", its whole price comes back"]))
+		flow.add_child(b)
+	_add(flow)
+
+
+static func _centred(t: Texture2D) -> Control:
+	var p := UiTheme.picture(t, Vector2(32, 32))
+	p.position = Vector2(5, 6)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
 
 
 ## A shipwright: the ship on the slip and how long it still takes, what is ordered after it, and what can be ordered.
@@ -475,32 +560,12 @@ func _yard(b: Dictionary) -> void:
 	var yard: Shipyard = game.shipyard
 	var list := Shipyard.orders(b)
 	if list:
-		var col := UiTheme.column(6)
-		for k in list.size():
-			var o: Dictionary = list[k]
-			var r := UiTheme.row(8)
-			r.add_child(UiTheme.icon("ship_" + o["kind"], 30 if k == 0 else 22))
-			var name_ := UiTheme.label(Ship.KINDS[o["kind"]]["name"], UiTheme.INK if k == 0 else UiTheme.SOFT, 14 if k == 0 else 13)
-			name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.add_child(name_)
-			var time := UiTheme.label("", UiTheme.INK if k == 0 else UiTheme.SOFT, 13)
-			r.add_child(time)
-			var off := UiTheme.shut(func() -> void: game.fleet.cancel_ship(b, list.find(o)))
-			off.custom_minimum_size = Vector2(24, 24)
-			hud.card.on(off, func() -> Dictionary: return HoverCard.plain("Cancel", "Its whole price comes back." if not game.economy.sandbox else ""))
-			r.add_child(off)
-			col.add_child(r)
-			if k:
-				time.text = UiTheme.clock(o["left"])
-				continue
-			var bar := UiTheme.meter(Shipyard.done(o), UiTheme.GOOD, ROOM - 20.0)
-			col.add_child(bar)
-			_live.append(func() -> void:
-				var left := yard.eta(b)
-				time.text = UiTheme.clock(left) if left < INF else "stands still"
-				time.add_theme_color_override("font_color", UiTheme.INK if left < INF else UiTheme.BAD_INK)
-				create_tween().tween_property(bar, "value", Shipyard.done(o), 0.9))
-		_add(UiTheme.well(col))
+		var first: Dictionary = list[0]
+		_in_work("On the slip", Art.icon("ship_" + first["kind"], 40), Ship.KINDS[first["kind"]]["name"], func() -> Array:
+			var left := yard.eta(b)
+			return [Shipyard.done(first), UiTheme.clock(left) if left < INF else "stands still", left < INF],
+			func() -> void: game.fleet.cancel_ship(b, _place_of(list, first)))
+		_waiting(list.slice(1).map(func(o: Dictionary) -> Array: return ["ship_" + o["kind"], Ship.KINDS[o["kind"]]["name"], o["left"], func() -> void: game.fleet.cancel_ship(b, _place_of(list, o))]))
 		_says(func() -> String:
 			var v: float = game.economy.speed(b)
 			if v >= 0.995:
@@ -517,13 +582,46 @@ func _yard(b: Dictionary) -> void:
 func _depot(b: Dictionary, d: Dictionary) -> void:
 	var log: Logistics = game.logistics
 	if b["type"] == "warehouse":
-		_says(func() -> String: return b.get("short", ""), UiTheme.BAD_INK)
+		_harbour_walls(b)
 	_meter("Carriers", func() -> Array:
 		var out := log.carriers.filter(func(c: Dictionary) -> bool: return is_same(c["home"], b)).size()
 		return [out / float(d["carriers"]), "%d of %d" % [out, int(d["carriers"])], UiTheme.METER],
 		func() -> Dictionary: return HoverCard.plain("Carriers on their way", "When all of them are always busy, another warehouse helps."))
 	_line("Reach", [["", str(int(d["reach"])), "tiles"]])
 	_line("Room", [["", str(game.economy.capacity(b["island"])), "of each good on this island"]])
+	if b["type"] == "warehouse" and not Conquest.fortified(b):
+		var cost: Dictionary = Conquest.cost(game.world.region(b["island"]))
+		var says := "Walls and two towers with archers, against ships and soldiers. Whoever takes an island must break them first."
+		var go := _deed(Art.icon("squad_archers", 40), "Fortify", func() -> Array: return hud.card.price(cost, b["island"]) if not game.economy.sandbox else [["", "free", "in sandbox", 1]],
+			func() -> void: game.fortify(b),
+			func() -> Dictionary:
+				var why: String = game.economy.cost_problem_of(cost, b["island"])
+				return {"name": "Fortify the harbour", "says": says} if why.is_empty() else {"name": "Fortify the harbour", "says": says, "lock": ["", why]})
+		_live.append(func() -> void: _dim(go, not game.economy.cost_problem_of(cost, b["island"]).is_empty()))
+
+
+## A harbour's walls, and how far it is taken.
+func _harbour_walls(b: Dictionary) -> void:
+	var theirs := b.has("foreign")
+	if Conquest.fortified(b):
+		_meter("Walls", func() -> Array: return [game.conquest.strength(b), "broken" if b.get("down", false) else "%d%%" % roundi(game.conquest.strength(b) * 100.0), UiTheme.BAD if b.get("down", false) or theirs else UiTheme.GOOD],
+			func() -> Dictionary: return HoverCard.plain("Walls", "Ships and war machines break them, spears and arrows do little. They are mended when nobody attacks."))
+		_line("Arrows", [["", UiTheme.plain(Squad.blow(Conquest.guard()["attack"])), "damage a second, %d tiles far" % roundi(Conquest.guard()["range"] / Tile.W)]])
+	if game.world.second < 0:
+		return  # nobody to take it
+	_meter("Held", func() -> Array: return [b.get("siege", 0.0), "%d%%" % roundi(b.get("siege", 0.0) * 100.0), UiTheme.GOOD if theirs else UiTheme.BAD],
+		func() -> Dictionary: return HoverCard.plain("Who holds the harbour", "With the walls broken and no defender in the ring, the attacker holds it. When the bar is full, the island is his."))
+	if theirs:
+		_says(func() -> String:
+			if not game.world.war:
+				return ""
+			if game.conquest.home(b["island"]):
+				return "Their main island. It can't be taken yet."
+			if not b.get("main", false):
+				return "Their main harbour on this island is another one."
+			if Conquest.walls(b):
+				return "Break the walls: with warships from the sea, or with trebuchets."
+			return "Beat the defenders and hold the ring for %d seconds." % int(Conquest.hold(b)), UiTheme.INK)
 
 
 func _service(b: Dictionary, d: Dictionary) -> void:
@@ -559,12 +657,20 @@ func _hall(b: Dictionary, d: Dictionary) -> void:
 	_line("Gives", [["", "+%d%%" % roundi(float(d["boost"]) * 100), "faster work on them", 1]])
 
 
+## How much of a wall, a gate or a tower stands.
+func _stands(b: Dictionary) -> void:
+	_meter("Stands", func() -> Array: return [game.conquest.strength(b), "%d / %d" % [int(b.get("hp", game.conquest.full(b))), int(game.conquest.full(b))], UiTheme.BAD if b.has("foreign") or game.conquest.strength(b) < 0.5 else UiTheme.GOOD],
+		func() -> Dictionary: return HoverCard.plain("How it stands", "Ships and war machines break it, spears and arrows do little. It is mended when nobody attacks."))
+
+
 func _tower(b: Dictionary, d: Dictionary) -> void:
 	var t: int = game.economy.worker_tier(d, b["island"])
 	_meter("Workers", func() -> Array:
 		var v: float = game.economy.staffing(b["island"], t)
 		return [v, "%d%%" % roundi(v * 100), _by(v)], func() -> Dictionary: return hud.card.people(t))
-	_line("Arrows", [["", str(int(d["guard"]["attack"])), "damage a second, %d tiles far" % roundi(d["guard"]["range"] / Tile.W)]])
+	_line("Arrows", [["", UiTheme.plain(Squad.blow(d["guard"]["attack"])), "damage a second, %d tiles far" % roundi(d["guard"]["range"] / Tile.W)]])
+	if d["guard"].has("ships"):
+		_line("Ships", [["", UiTheme.plain(Squad.blow(d["guard"]["sea"])), "damage a second, %d tiles far" % roundi(d["guard"]["ships"] / Tile.W)]])
 
 
 func _field(b: Dictionary, d: Dictionary) -> void:
@@ -579,7 +685,7 @@ func _stockade(b: Dictionary, d: Dictionary) -> void:
 		var hp: float = b.get("hp", whole)
 		return [hp / whole, "%d / %d" % [maxi(0, int(hp)), int(whole)], UiTheme.BAD])
 	_says(func() -> String: return b.get("status", ""), UiTheme.BAD_INK)
-	_line("Arrows", [["", str(int(d["guard"]["attack"])), "damage a second, %d tiles far" % roundi(d["guard"]["range"] / Tile.W)]])
+	_line("Arrows", [["", UiTheme.plain(Squad.blow(d["guard"]["attack"])), "damage a second, %d tiles far" % roundi(d["guard"]["range"] / Tile.W)]])
 	_add(UiTheme.prose("Select soldiers and right-click it to storm it.", ROOM))
 
 
@@ -587,9 +693,9 @@ func _stockade(b: Dictionary, d: Dictionary) -> void:
 
 ## What the buttons of a ship's panel depend on.
 func _ship_key(ship: Ship) -> String:
-	return "%s %s %d %d %d %s %s %s %s %d %s %s %s %s" % [game.fleet.moored(ship), _loading(ship), game.fleet.colony_island(ship), ship.troops.size(), _near(ship).size(),
-		ship.cargo, ship.goto != Vector2.INF, ship.path.is_empty(), route_open, ship.stops.size(), ship.escort, game.fleet.route_ok(ship), _hurt(ship),
-		[ship.stops.map(func(b: Dictionary) -> Array: return b.get("tiles", [])), ship.plans]]
+	return "%s %s %d %d %d %s %s %s %s %s %d %s %s %s %s" % [game.fleet.moored(ship), _loading(ship), game.fleet.colony_island(ship), ship.troops.size(), _near(ship).size(),
+		ship.cargo, ship.goto != Vector2.INF, ship.path.is_empty(), game.market.post_at(ship), route_open, ship.stops.size(), ship.escort, game.fleet.route_ok(ship), _hurt(ship),
+		[ship.stops.map(func(b: Dictionary) -> Array: return b.get("tiles", [])), ship.plans, not ship.is_enemy() and game.telchines.loot() and game.telchines.reaches(ship)]]
 
 
 ## Whether its hold stands in the storage panel now, to be loaded there: then it isn't shown here as well.
@@ -598,7 +704,7 @@ func _loading(ship: Ship) -> bool:
 
 
 func _hurt(ship: Ship) -> bool:
-	return ship.hp < float(ship.stats()["hp"]) - 0.5
+	return ship.hp < ship.full() - 0.5
 
 
 func _near(ship: Ship) -> Array:
@@ -610,8 +716,8 @@ func _near(ship: Ship) -> Array:
 func _ship(ship: Ship) -> void:
 	var k := ship.stats()
 	var foe := ship.is_enemy()
-	var head := UiTheme.headline(Art.icon("ship_" + ship.kind, 46), "%s (%s)" % [ship.title, k["name"]] if ship.title and not foe else k["name"], "…", ROOM)
-	hud.card.on(head, func() -> Dictionary: return hud.card.ship(ship.kind))
+	var head := UiTheme.headline(Art.icon(ship.icon(), 46), "%s (%s)" % [ship.title, k["name"]] if ship.title and not foe else k["name"], "…", ROOM)
+	hud.card.on(head, func() -> Dictionary: return hud.card.ship(ship.kind, "", ship.level))
 	_add(head)
 	var how: Label = head.get_child(1).get_child(1)
 	_live.append(func() -> void:
@@ -619,11 +725,24 @@ func _ship(ship: Ship) -> void:
 		how.add_theme_color_override("font_color", UiTheme.BAD_INK if ship.fighting or foe else UiTheme.SOFT))
 	if foe or _hurt(ship):
 		_meter("Hull", func() -> Array:
-			var v := ship.hp / float(k["hp"])
-			return [v, "%d / %d" % [maxi(0, int(ship.hp)), int(k["hp"])], UiTheme.GOOD if v > 0.5 else UiTheme.BAD])
+			var v := ship.hp / ship.full()
+			return [v, "%d / %d" % [maxi(0, roundi(ship.hp)), roundi(ship.full())], UiTheme.GOOD if v > 0.5 else UiTheme.BAD])
+	if ship.remote and not ship.is_wild():
+		_line("Sails for", [["", game.world.rival, ""]])
+		return
 	if foe:
+		if ship.kind == "pirate":
+			_line("Strength", [["", Telchines.LEVELS[ship.level], ""]])
 		_line("Bounty", [["gold", str(int(k["bounty"])), "for sinking it"]])
 		return
+	if not game.economy.sandbox:
+		_line("Upkeep", [["gold", UiTheme.plain(Ship.upkeep(ship.kind)), "a minute"]])
+	if ship.slots() > 0:
+		var pace := ship.burden()
+		var row := HoverCard.line("Speed", [["", "%d%%" % roundi(pace * 100), "heavily loaded" if pace < 0.995 else "", -1 if pace < 0.995 else 0]], ROOM, WORD)
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		hud.card.on(row, func() -> Dictionary: return HoverCard.plain("Speed under load", HoverCard.load_rule()))
+		_add(row)
 	if ship.slots() > 0 and not _loading(ship):
 		_add(StoragePanel.hold_slots(hud, ship, 3, floorf((ROOM - 8.0) / 3.0)))
 		if game.fleet.moored(ship):
@@ -634,15 +753,28 @@ func _ship(ship: Ship) -> void:
 		var b := _small_button("Land %d squad%s" % [ship.troops.size(), "" if ship.troops.size() == 1 else "s"], func() -> void: game.land_troops(ship), "", _add(UiTheme.row(6)))
 		_live.append(func() -> void: _dim(b, game.army.shore(ship) == Vector2i.MAX))
 		hud.card.on(b, func() -> Dictionary: return HoverCard.plain("Puts them ashore on the nearest beach" if not b.disabled else "Sail closer to a shore first"))
+	if game.telchines.loot() and game.telchines.reaches(ship):
+		var b := UiTheme.primary(_small_button("Fetch the goods on the beach", func() -> void: game.telchines.fetch(ship), "", _body))
+		b.custom_minimum_size.y = 36
+		_live.append(func() -> void: _dim(b, game.telchines.fits(ship).is_empty()))
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain("What the Telchines made and stole", hud.goods_text(game.telchines.loot()) if not b.disabled else "No room for it in the hold"))
 	var near := _near(ship)
 	if near and ship.used_slots() < ship.slots():
 		_small_button("Take %d squad%s aboard" % [near.size(), "" if near.size() == 1 else "s"], func() -> void:
 			game.army.embark(ship, near)
+			Sounds.at("planks", ship.position)
 			game.selected_squads.clear()
 			rebuild(), "They take up a slot each", _add(UiTheme.row(6)))
+	var post: String = game.market.post_at(ship)
+	if post and game.market.hire_kind(post) and ship.slots() > 0:
+		var kind: String = game.market.hire_kind(post)
+		var hire := _deed(Art.icon("squad_" + kind, 40), "Hire " + Squad.KINDS[kind]["name"], func() -> Array: return [["gold", UiTheme.thousands(game.market.hire_price(post)), "", 1 if game.economy.gold >= game.market.hire_price(post) else -1]],
+			func() -> void: game.market.hire(ship, post), func() -> Dictionary: return hud.card.squad(kind, game.market.hire_problem(ship, post)))
+		_live.append(func() -> void: _dim(hire, game.market.hire_problem(ship, post) != ""))
+		_says(func() -> String: return game.market.hire_problem(ship, post), UiTheme.SOFT)
 	var ci: int = game.fleet.colony_island(ship)
 	if ci >= 0 and game.world.owner(ci) == "pirates":
-		_add(UiTheme.prose("Pirates hold %s. Land soldiers and take their stockade, then you can settle it." % game.world.islands[ci]["name"], ROOM, UiTheme.BAD_INK))
+		_add(UiTheme.prose("The Telchines hold %s. Land soldiers and take their stockade, then you can settle it." % game.world.islands[ci]["name"], ROOM, UiTheme.BAD_INK))
 	_orders(ship)
 	_route(ship)
 	var several: int = game.fleet._my_ships().size()
@@ -729,8 +861,11 @@ func _squad(s: Squad) -> void:
 	_add(pill)
 	_live.append(func() -> void:
 		var how := ["Standing guard", 0]
-		if s.fighting:
-			how = ["Fighting " + (s.target.title.to_lower() if s.target is Squad else "the stockade"), -1]
+		if mine and (s.fighting or s.order != "free" or not s.fire):
+			var now: float = game.army.time
+			how = [hud.BattleMenu.said(s, now), -1 if now - s.struck_at < 2.0 else 1 if s.shock_until > now or not s.fighting else 0]
+		elif s.fighting:
+			how = ["Fighting " + (s.target.title if s.target is Squad else "the walls of the lair" if s.target is Dictionary and s.target["type"] == "lair" else "the harbour walls" if s.target is Dictionary and s.target.has("foreign") else "the stockade"), -1]
 		elif not s.path.is_empty():
 			how = ["Marching" if mine else "On the move", 1 if mine else -1]
 		elif mine and s.hp < s.max_hp():
@@ -739,33 +874,16 @@ func _squad(s: Squad) -> void:
 	_meter("Strength", func() -> Array:
 		var v := s.hp / s.max_hp()
 		return [v, "%d%%" % roundi(v * 100), UiTheme.GOOD if v > 0.5 else UiTheme.BAD])
+	if s.side != "pirates":
+		_meter("Morale", func() -> Array: return [s.morale / 100.0, "+%d%% hits" % roundi((s.spirit() - 1.0) * 100.0), UiTheme.METER], func() -> Dictionary: return hud.card.ui("morale"))
 	_meter("Men", func() -> Array: return [s.alive() / float(k["men"]), "%d / %d" % [s.alive(), int(k["men"])], UiTheme.METER])
-	_line("Attack", [["", str(int(k["attack"])), "damage a second"]])
+	if s.side == "rival":
+		_line("Fights for", [["", game.world.rival, ""]])
+	_line("Stands in", [["", Squad.FORMS[s.form]["name"].to_lower(), ""]] if not k.has("machine") else [["", "its crew", ""]])
+	_line("Attack", [["", UiTheme.plain(Squad.blow(k["attack"]) * s.might), "damage a second"]])
 	_line("Armour", [["", "%d%%" % int(k["armour"] * 100), "of every blow"]])
 	if mine:
-		_line("Upkeep", [["gold", str(int(k["upkeep"])), "a minute"]])
+		if not game.economy.sandbox:
+			_line("Upkeep", [["gold", UiTheme.plain(Squad.upkeep(s.kind)), "a minute"]])
 		for t: int in k["people"]:
 			_line("Home", [["person%d" % t, str(int(k["people"][t])), "from %s" % game.world.islands[s.home]["name"]]])
-	if s.loot:
-		_add(UiTheme.prose("Carrying off " + hud.goods_text(s.loot), ROOM, UiTheme.BAD_INK))
-	if mine:
-		_soldiers_orders()
-
-
-func _several(list: Array) -> void:
-	_add(UiTheme.title("%d squads" % list.size(), 17))
-	for s: Squad in list:
-		_meter(Art.icon("squad_" + s.kind, 22), func() -> Array:
-			var v := s.hp / s.max_hp()
-			return [v, "%d men" % s.alive(), UiTheme.GOOD if v > 0.5 else UiTheme.BAD], func() -> Dictionary: return HoverCard.plain(s.title))
-	_soldiers_orders()
-
-
-func _soldiers_orders() -> void:
-	var r := UiTheme.row(6)
-	_add(r)
-	_small_button("Halt", func() -> void:
-		for s: Squad in game._my_squads():
-			s.path = PackedVector2Array()
-			s.ordered = false, "They stop where they are and fight what comes", r)
-	_add(UiTheme.prose("Right-click to march, on an enemy to attack, on your ship to go aboard. Drag a box to pick several squads.", ROOM, UiTheme.SOFT, 12))

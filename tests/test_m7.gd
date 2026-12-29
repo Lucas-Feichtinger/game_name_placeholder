@@ -58,7 +58,7 @@ func _init() -> void:
 		if e.check("paddyfield", h, 0) == "":
 			e.place("paddyfield", h, 0)
 	check(econ.worker_tier(e.types["paddy"], 0) == 11, "paddy workers are tier 11 in the east")
-	check(econ.worker_tier(e.types["lumberjack"], 0) == 11, "a shared workplace in the east is run by rice farmers")
+	check(econ.worker_tier(e.types["lumberjack"], 0) == 11, "a woodcutter that stands there from before is run by rice farmers")
 	check(econ.worker_tier(e.types["foundry"], 0) == 12, "bronze is cast by artisans there, not by nobles")
 	check(e.check("claypit", Vector2i(25, 25), 0) == "Only on the Greek islands" and e.types["fishery"].get("region", "west") == "west", "no fish and no clay in the east")
 	econ.tick(1.0)
@@ -85,7 +85,7 @@ func _init() -> void:
 	econ.reached_east = 1
 	check(econ.lock_problem("silkweaver") == "Unlocks when Gong live on your islands", "Greek Spartiates unlock nothing on the Jade isles")
 	check(econ.lock_problem("incensemaker") == "", "incense is there from the start")
-	for id: String in ["tinmine", "foundry", "lumberjack"]:
+	for id: String in ["tinmine", "foundry"]:
 		check(econ.lock_problem(id, "west") == "" and econ.lock_problem(id, "east") != "", "%s: open in the west, waiting for artisans in the east" % id)
 	econ.reached_east = 2
 	check(econ.lock_problem("foundry", "east") == "" and econ.lock_problem("jademine") != "", "artisans unlock bronze, nobles unlock jade")

@@ -148,3 +148,209 @@ static func hall(b: Models.Builder, x0: float, x1: float, z0: float, z1: float, 
 			P.column(b, at, h - 0.12, salt + 10 + i)
 		else:
 			K.beam(b, at, at + Vector3(0, h - 0.12, 0), 0.12, K.WOOD, salt + 10 + i, m)
+
+
+# --- for the workplaces of the third tier (2026-12-23) -------------------------------------------
+
+const ORE := [Color("2c5648"), Color("3c725c"), Color("529070"), Color("72aa88"), Color("96c2a2")]     # copper ore
+const TIN := [Color("44474f"), Color("5c6068"), Color("787c80"), Color("969a9a"), Color("b0b2ae")]
+const BRONZE := [Color("6e4426"), Color("935e2e"), Color("b87c3a"), Color("d29c4e"), Color("e4ba6c")]
+const PURPLE := [Color("3c2146"), Color("572c60"), Color("74397c"), Color("8f5096"), Color("aa70ae")]
+const MARBLE := [Color("a8a4a4"), Color("c4c0bc"), Color("d8d4cc"), Color("e4e0d6"), Color("eae6dc")]
+const COAL := [Color("1f1c22"), Color("2a262c"), Color("363238"), Color("464248"), Color("58545a")]
+const WOOL := [Color("9a9080"), Color("bcb29e"), Color("d4cab4"), Color("e0d8c4"), Color("e8e2d2")]
+const GOAT := [Color("55483e"), Color("6e5e50"), Color("8d7a66"), Color("ab977e"), Color("c4b298")]
+const TURF := [Color("566430"), Color("6a7a3a"), Color("809046"), Color("98a454"), Color("aeb664")]
+
+
+## A sheep or goat, 0.36 at the back, its head to +x.
+static func sheep(b: Models.Builder, coat: Array, horns: bool, salt: int) -> void:
+	var face_ := BLACK if coat != BLACK else MULE
+	var m := K.mass(0.05, 0.42)
+	K.cyl(b, Vector3(-0.17, 0.26, 0), Vector3(0.15, 0.27, 0), 0.115 if horns else 0.14, 0.11 if horns else 0.13, coat, salt, m, 7, coat[2], coat[2], 0.35)
+	for x: float in [-0.12, 0.1]:
+		K.beam(b, Vector3(x, 0, 0), Vector3(x, 0.2, 0), 0.06, face_, salt + 1)
+	K.block(b, Transform3D(Basis(Vector3.BACK, -0.4), Vector3(0.21, 0.29, 0)), Vector3(0.13, 0.12, 0.09), coat if horns else face_, salt + 2, m)
+	if horns:
+		for s in [-1.0, 1.0]:
+			K.beam(b, Vector3(0.2, 0.41, s * 0.03), Vector3(0.11, 0.5, s * 0.06), 0.045, P.FIELD, salt + 3)
+
+
+## An open vessel, full of something.
+static func vat(b: Models.Builder, at: Vector3, r: float, h: float, ramp: Array, full: Color, salt: int, sides := 10) -> void:
+	var m := K.mass(at.y - 0.2, at.y + h + 0.1)
+	K.cyl(b, at, at + Vector3(0, h, 0), r * 0.95, r, ramp, salt, m, sides, null, ramp[4])
+	K.face_round(b, at + Vector3(0, h + 0.012, 0), Vector3.UP, r * 0.8, full, salt, sides)
+
+
+static func anvil(b: Models.Builder, at: Vector3, salt: int) -> void:
+	K.trunk(b, at, at + Vector3(0, 0.24, 0), 0.15, salt, null, 1, 7)
+	K.block(b, Transform3D(Basis(), at + Vector3(0, 0.24, 0)), Vector3(0.14, 0.08, 0.12), K.METAL, salt + 1)
+	K.block(b, Transform3D(Basis(), at + Vector3(0.03, 0.32, 0)), Vector3(0.34, 0.08, 0.15), K.METAL, salt + 2, K.mass(0.0, 0.4))
+
+
+## A pair of bellows on a frame, blowing to +x.
+static func bellows(b: Models.Builder, salt: int) -> void:
+	K.block(b, Transform3D(Basis(), Vector3(0, 0, 0)), Vector3(0.5, 0.2, 0.3), K.WOOD, salt)
+	K.block(b, Transform3D(Basis(Vector3.BACK, 0.05), Vector3(-0.02, 0.2, 0)), Vector3(0.44, 0.14, 0.3), OX, salt + 1)
+	K.block(b, Transform3D(Basis(Vector3.BACK, -0.16), Vector3(-0.02, 0.34, 0)), Vector3(0.5, 0.05, 0.32), K.WOOD, salt + 2)
+	K.beam(b, Vector3(-0.2, 0.42, 0), Vector3(-0.52, 0.56, 0), 0.06, K.WOOD, salt + 3)
+	K.beam(b, Vector3(0.24, 0.24, 0), Vector3(0.5, 0.2, 0), 0.08, K.METAL, salt + 4)
+
+
+## A wheel of spokes and a wooden rim, its axle along `axis`.
+static func wheel(b: Models.Builder, c: Vector3, axis: Vector3, r: float, wide: float, salt: int, paddles := false) -> void:
+	var u := axis.cross(Vector3.UP).normalized()
+	var m := K.mass(c.y - r - 0.2, c.y + r)
+	var n := 10
+	for i in n:
+		var a0 := i * TAU / n
+		var a1 := (i + 1) * TAU / n
+		var p0 := c + (u * cos(a0) + Vector3.UP * sin(a0)) * r
+		var p1 := c + (u * cos(a1) + Vector3.UP * sin(a1)) * r
+		K.beam(b, p0, p1, wide, K.WOOD, salt + i, m)
+		if i % 2 == 0 and i < n / 2 + 1:
+			K.beam(b, p0, c * 2.0 - p0, 0.06, K.WOOD, salt + 20, m)
+		if paddles:
+			var o := (p0 - c).normalized()
+			P.face(b, [p0 - axis * wide * 0.9, p0 + axis * wide * 0.9, p0 + axis * wide * 0.9 + o * 0.12, p0 - axis * wide * 0.9 + o * 0.12], K.WOOD[3], u * sin(a0) - Vector3.UP * cos(a0))
+	K.cyl(b, c - axis * 0.2, c + axis * 0.2, 0.07, 0.07, K.BARK, salt + 30, m, 6, K.WOOD[4], K.WOOD[4])
+
+
+## The timbered mouth of a mine, its front to +z.
+static func mouth(b: Models.Builder, at: Vector3, w: float, h: float, salt: int, ramp := K.BARK) -> void:
+	var m := K.mass(-0.3, h + 0.2)
+	var f := Transform3D(Basis(), at)
+	P.panel(b, f, -w * 0.5, w * 0.5, -0.1, h, -0.05, K.HOLE)
+	for s in [-1.0, 1.0]:
+		K.beam(b, at + Vector3(s * w * 0.56, 0, 0.04), at + Vector3(s * w * 0.48, h, 0.0), 0.15, ramp, salt + int(s), m)
+		K.beam(b, at + Vector3(s * w * 0.46, 0, -0.12), at + Vector3(s * w * 0.4, h, -0.14), 0.1, ramp, salt + 5, m)
+	K.beam(b, at + Vector3(-w * 0.72, h + 0.03, 0.02), at + Vector3(w * 0.72, h + 0.03, 0.02), 0.17, ramp, salt + 3, m)
+
+
+## A stone figure standing on its base; h: the figure alone. `ramp` for the body, `dye` for a painted cloth or null.
+static func statue(b: Models.Builder, at: Vector3, h: float, ramp: Array, dye: Variant, salt: int, arm := true) -> void:
+	var m := K.mass(at.y - 0.2 * h, at.y + h)
+	for s in [-1.0, 1.0]:
+		K.beam(b, at + Vector3(s * 0.09 * h, 0, 0), at + Vector3(s * 0.06 * h, h * 0.48, 0), 0.12 * h, ramp, salt + int(s), m)
+	K.cyl(b, at + Vector3(0, h * 0.42, 0), at + Vector3(0, h * 0.8, 0), h * 0.105, h * 0.15, ramp, salt + 3, m, 8, null, ramp[3])
+	if dye != null:
+		K.cyl(b, at + Vector3(0, h * 0.28, 0), at + Vector3(0, h * 0.52, 0), h * 0.18, h * 0.125, dye, salt + 4, m, 8)
+	K.lump(b, at + Vector3(0, h * 0.84, 0), Vector3(h * 0.075, h * 0.16, h * 0.08), ramp, salt + 5, m, 7, 3)
+	K.beam(b, at + Vector3(-0.15 * h, h * 0.77, 0), at + Vector3(-0.2 * h, h * 0.42, 0.06 * h), 0.08 * h, ramp, salt + 6, m)
+	if arm:
+		K.beam(b, at + Vector3(0.15 * h, h * 0.77, 0), at + Vector3(0.32 * h, h * 0.98, 0.05 * h), 0.08 * h, ramp, salt + 7, m)
+	else:
+		K.beam(b, at + Vector3(0.15 * h, h * 0.77, 0), at + Vector3(0.2 * h, h * 0.42, 0.06 * h), 0.08 * h, ramp, salt + 7, m)
+
+
+## A great round shield, its face along `n`, a ring and a boss of another tone.
+static func shield(b: Models.Builder, c: Vector3, n: Vector3, r: float, ramp: Array, mark: Color, salt: int) -> void:
+	n = n.normalized()
+	K.cyl(b, c, c + n * 0.05, r, r * 0.94, BRONZE, salt, null, 10, BRONZE[1], BRONZE[3])
+	K.face_round(b, c + n * 0.056, n, r * 0.78, ramp[2], salt + 1, 10)
+	K.face_round(b, c + n * 0.062, n, r * 0.34, mark, salt + 2, 8)
+
+
+## Helmet, cuirass and greaves on a post: 0.95 tall.
+static func panoply(b: Models.Builder, at: Vector3, crest: Array, salt: int) -> void:
+	var m := K.mass(at.y - 0.1, at.y + 1.0)
+	K.block(b, Transform3D(Basis(), at), Vector3(0.28, 0.06, 0.28), K.WOOD, salt)
+	K.beam(b, at + Vector3(0, 0.05, 0), at + Vector3(0, 0.4, 0), 0.07, K.WOOD, salt + 1)
+	K.cyl(b, at + Vector3(0, 0.34, 0), at + Vector3(0, 0.66, 0), 0.12, 0.17, BRONZE, salt + 2, m, 8, null, BRONZE[2])
+	K.lump(b, at + Vector3(0, 0.7, 0), Vector3(0.1, 0.2, 0.11), BRONZE, salt + 3, m, 7, 3)
+	P.panel(b, Transform3D(Basis(), at + Vector3(0, 0.7, 0.112)), -0.035, 0.035, 0.0, 0.09, 0.0, K.HOLE)
+	K.block(b, Transform3D(Basis(), at + Vector3(0, 0.87, -0.02)), Vector3(0.05, 0.1, 0.28), crest, salt + 4)
+
+
+## Ground of one colour with a frayed edge, just over the yard: sand, chips, ash.
+static func patch(b: Models.Builder, at: Vector3, rx: float, rz: float, col: Color, surf: int, salt: int) -> void:
+	var rim := []
+	for i in 11:
+		var a := i * TAU / 11.0
+		var r := 0.86 + 0.24 * K.rnd(i, salt)
+		rim.append(at + Vector3(cos(a) * rx * r, 0.02, -sin(a) * rz * r))
+	for i in 11:
+		P.face(b, [at + Vector3(0, 0.02, 0), rim[i], rim[(i + 1) % 11]], col, Vector3.UP, surf)
+
+## A date palm: a ringed trunk and a crown of long leaves that hang over.
+static func palm(b: Models.Builder, at: Vector3, h: float, salt: int) -> void:
+	var m := K.mass(at.y - 0.3, at.y + h)
+	var top := at + Vector3(0.1, h, 0)
+	for k in 4:
+		K.cyl(b, at.lerp(top, k / 4.0), at.lerp(top, (k + 1) / 4.0), 0.095, 0.07, K.BARK, salt + k, m, 6, null, null, 0.35)
+	for i in 11:
+		var a := i * TAU / 11.0 + 0.2 * K.rnd(i, salt)
+		var d := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-d.z, 0, d.x) * 0.09
+		var up := 0.3 - 0.16 * (i % 2)
+		var p1 := top + d * 0.32 + Vector3(0, up, 0)
+		var p2 := top + d * 0.62 + Vector3(0, up - 0.24, 0)
+		var col: Color = P.GREEN[2 + (i + salt) % 3]
+		P.face(b, [top, p1 - side, p1 + side], col, Vector3(0, 1, 0) - d * 0.3)
+		P.face(b, [p1 - side, p1 + side, p2 + side * 0.2, p2 - side * 0.2], P.GREEN[1 + (i + salt) % 3], Vector3(0, 1, 0) + d * 0.5)
+	for i in 3:
+		K.lump(b, top + Vector3(cos(i * 2.1), -1.6, sin(i * 2.1)) * 0.1, Vector3(0.07, 0.12, 0.07), P.OCHRE, salt + 20 + i, null, 5, 2)
+
+
+## A garland of leaves from one point to another, hanging `sag` low, flowers in its middle.
+static func garland(b: Models.Builder, from: Vector3, to: Vector3, sag: float, salt: int, parts := 5) -> void:
+	var last := from
+	for k in range(1, parts + 1):
+		var t := float(k) / parts
+		var p := from.lerp(to, t) - Vector3(0, sin(t * PI) * sag, 0)
+		K.beam(b, last, p, 0.07, P.GREEN, salt + k)
+		last = p
+	K.lump(b, from.lerp(to, 0.5) - Vector3(0, sag + 0.06, 0), Vector3(0.08, 0.12, 0.07), P.FLOWER, salt + 9, null, 6, 2)
+
+
+## A bowl of fire on three legs of bronze, h tall.
+static func brazier(b: Models.Builder, at: Vector3, h: float, salt: int) -> void:
+	for i in 3:
+		var a := i * TAU / 3.0 + 0.5
+		K.beam(b, at + Vector3(cos(a) * 0.15, 0, sin(a) * 0.15), at + Vector3(cos(a) * 0.1, h - 0.08, sin(a) * 0.1), 0.05, BRONZE, salt + i)
+	K.cyl(b, at + Vector3(0, h - 0.12, 0), at + Vector3(0, h, 0), 0.08, 0.17, BRONZE, salt + 4, null, 8, null, K.GLOW[3])
+	K.fire(b, at + Vector3(0, h, 0), 0.55, salt + 5)
+
+
+# --- life about the buildings (user, 2026-12-25: "what are some buildings still not updated? do them now") ---------------
+
+## Animals that lie or stand about and belong to the model. `yaw`: which way they look, +x at 0.
+static func hen(b: Models.Builder, at: Vector3, yaw: float, dark: bool, salt: int) -> void:
+	var c: Array = LOAF.slice(0, 2) + LOAF.slice(0, 2) if dark else P.WHITE.slice(3) + P.WHITE.slice(3)
+	var d := Basis(Vector3.UP, yaw)
+	K.lump(b, at + Vector3(0, 0.05, 0), Vector3(0.1, 0.13, 0.08), c, salt, null, 6, 2)
+	K.block(b, Transform3D(d, at + d * Vector3(0.08, 0.11, 0)), Vector3(0.06, 0.12, 0.05), c, salt + 1)
+	K.block(b, Transform3D(d, at + d * Vector3(0.09, 0.23, 0)), Vector3(0.06, 0.045, 0.045), K.RED, salt + 2)
+
+
+static func cat(b: Models.Builder, at: Vector3, yaw: float, c: Array, salt: int) -> void:
+	var d := Basis(Vector3.UP, yaw)
+	K.lump(b, at, Vector3(0.09, 0.2, 0.075), c, salt, null, 7, 3)
+	K.lump(b, at + d * Vector3(0.05, 0.16, 0), Vector3(0.06, 0.1, 0.058), c, salt + 1, null, 6, 2)
+	for s: float in [-1.0, 1.0]:
+		P.face(b, [at + d * Vector3(0.05, 0.24, s * 0.012), at + d * Vector3(0.05, 0.24, s * 0.055), at + d * Vector3(0.05, 0.31, s * 0.045)], c[1], d * Vector3(1, 0, 0))
+	K.beam(b, at + d * Vector3(-0.07, 0.03, 0), at + d * Vector3(-0.12, 0.03, 0.13), 0.045, c, salt + 2)
+
+
+static func dog(b: Models.Builder, at: Vector3, yaw: float, c: Array, salt: int) -> void:
+	var d := Basis(Vector3.UP, yaw)
+	K.beam(b, at + d * Vector3(-0.15, 0.2, 0), at + d * Vector3(0.12, 0.23, 0), 0.12, c, salt)
+	for x: float in [-0.13, 0.1]:
+		for z: float in [-0.04, 0.04]:
+			K.beam(b, at + d * Vector3(x, 0, z), at + d * Vector3(x, 0.19, z), 0.045, c, salt + 1)
+	K.block(b, Transform3D(d, at + d * Vector3(0.2, 0.25, 0)), Vector3(0.16, 0.11, 0.1), c, salt + 2)
+	K.beam(b, at + d * Vector3(-0.16, 0.24, 0), at + d * Vector3(-0.26, 0.35, 0), 0.045, c, salt + 3)
+
+
+## Sacks, the third and every one after it on top.
+static func sacks(b: Models.Builder, at: Vector3, n: int, salt: int, ramp: Array = K.SACK) -> void:
+	for i in n:
+		K.lump(b, at + [Vector3(-0.13, 0, 0), Vector3(0.14, 0, 0.04), Vector3(0.0, 0.17, 0.01), Vector3(0.02, 0, 0.22)][i], Vector3(0.15, 0.21, 0.13), ramp, salt + i, null, 7, 3)
+
+
+## Bricks or ingots in a tidy stack.
+static func stack(b: Models.Builder, at: Vector3, wide: int, high: int, size: Vector3, ramp: Array, salt: int) -> void:
+	for y in high:
+		for x in wide - y % 2:
+			K.block(b, Transform3D(Basis(), at + Vector3((x - (wide - y % 2 - 1) * 0.5) * (size.x + 0.012), y * size.y, 0)), size * Vector3(1, 0.96, 1), ramp, salt + y * wide + x, K.mass(-0.2, high * size.y + 0.2))

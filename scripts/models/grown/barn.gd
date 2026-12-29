@@ -46,4 +46,9 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.rope(b, c + Vector3(-0.42, 0.13, 0.2), c + Vector3(-0.2, 0.46, 0.34), 0.02, 126, 2)
 	for q: Array in [[0.82, 0.32, 1.0], [1.2, 0.5, 1.05], [0.9, 0.82, 0.95], [1.28, 1.0, 1.0]]:
 		T.stook(b, Vector3(q[0], 0, q[1]), q[2], K.GRAIN, 130 + int(q[0] * 20))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.hen(b, Vector3(-1.2, 0, 1.36), 0.3, false, 500)
+	T.hen(b, Vector3(-0.86, 0, 1.42), 2.4, true, 504)
+	T.hen(b, Vector3(-0.5, 0, 1.36), 4.0, false, 508)
+	T.sacks(b, Vector3(1.24, 0, 0.02), 3, 512)
 	b.spot = Vector3(0.62, 0, 1.22)

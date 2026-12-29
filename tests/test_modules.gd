@@ -157,5 +157,25 @@ func _init() -> void:
 	g.shelf[foot + Vector2i(2, 0)] = 1
 	check(not g.cliff(foot + Vector2i(1, 0), foot + Vector2i(2, 0)), "a gentle plateau side is a slope, not a cliff")
 
+	# trees are no field (user, 2026-12-25): building on them removes them, planting makes the tile forest again
+	var t := World.new()
+	t.load_types()
+	t.fill(30, 30, World.T.GRASS)
+	var camp := t.place("lumberjack", Vector2i(8, 8), 0)
+	var many := t.buildings.size()
+	var spot := Vector2i(12, 8)
+	t.place("trees", spot, 0)
+	check(t.terrain[spot] == World.T.FOREST and not t.occupant.has(spot) and t.buildings.size() == many, "planting gives forest, not a field")
+	check(t.area_tiles(camp).x == 1 and t.check("trees", spot, 0) == "Trees grow here already", "the camp counts it, and it can't be planted twice")
+	check(t.check("house", spot, 0) == "", "a house may stand on planted trees")
+	t.place("house", spot, 0)
+	check(t.terrain[spot] == World.T.GRASS and t.area_tiles(camp).x == 0, "and they are gone")
+	t.remove_at(spot)
+	check(t.terrain[spot] == World.T.GRASS and t.woods[spot] == false, "for good, also when the house is pulled down")
+	t.place("trees", spot, 0)
+	check(t.terrain[spot] == World.T.FOREST and t.woods[spot], "until somebody plants there again")
+	t.add("trees", [Vector2i(13, 13)] as Array[Vector2i])  # a field of trees from an older save
+	check(preload("res://scripts/save_game.gd").root_trees(t).size() == 1 and t.terrain[Vector2i(13, 13)] == World.T.FOREST and t.buildings.size() == many, "planted trees of older saves become forest")
+
 	print("tests: %d failure(s)" % failures)
 	quit(failures)

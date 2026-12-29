@@ -213,17 +213,18 @@ func _init() -> void:
 		check(poorer[0] < rich[0], "a missing good leaves gold on the table")
 
 	# References recorded with the rules sheet whose hash is RULES_HASH (2026-12-22, after the rest of a round
-	# began to carry over in Economy._produce, and the stone road went to 10 gold; the Jade isles' new numbers changed nothing here).
+	# began to carry over in Economy._produce; the state again on 2026-12-23, when the tools chain became a quarter slower, and
+	# when the workplaces of Greek tier 3 got as many workers as the others).
 	# After an edit to the sheet gold and state are only printed: run once and record the new numbers here.
-	_golden("res://tests/fixtures/town_838.json", 627035.154756, 1135.0, 3780391375, 3275407579, 30.0)
-	_golden("res://tests/fixtures/town_stress.json", 618683.493089, 3289.0, 834547287, 1802480465, 0.0)
+	_golden("res://tests/fixtures/town_838.json", 627035.154756, 1135.0, 2563470655, 2994488588, 30.0)
+	_golden("res://tests/fixtures/town_stress.json", 618687.634756, 3307.0, 3600796659, 2295191912, 0.0)
 
 	print("tests: %d failure(s)" % failures)
 	quit(failures)
 
 
 ## Sixty economy ticks of a fixed town, compared with the numbers recorded before the lookup caches.
-const RULES_HASH := 1626888395
+const RULES_HASH := 892137961
 
 
 func _golden(path: String, gold: float, residents: float, state_hash: int, building_hash: int, tick_limit_ms: float) -> void:

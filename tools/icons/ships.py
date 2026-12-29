@@ -42,24 +42,22 @@ ship('_trade','ship_trade',lambda i:(dolphin(i),rope(i,16,35,11,42),rope(i,48,36
 ship('_gaul','ship_gaulos',lambda i:(rope(i,13,33,10,38),rope(i,45,34,51,37),eye(i,-16.6,3.4,7)),gl={G['GD']:(20,1.2)})
 ship('_war','ship_warship',lambda i:(rope(i,15,35,9,40),rope(i,49,37,53,39),eye(i,-21,3.2,3.6),pennant(i,32,4,'LR',10,3)),gl={G['BZ']:(18,1.4),G['GD']:(20,1.2)},oars=((11,-16,3.3),{}))
 ship('_junk','ship_junk',lambda i:(eye(i,-19.6,3.6,6.4),pennant(i,29,1,'LR',9,3)))
-def flag(i,x,y,ramp='CH',w=12,h=6.4):
-    """flies to the bow, with the wind that fills the sail"""
-    m=(X<=x)&(X>=x-w)&(Y-np.sin((x-X)*.55)*1>=y)&(Y-np.sin((x-X)*.55)*1<=y+h); i.put(m,ramp,1.6+np.cos((x-X)*.55)*.8)
-def swords(i):
-    for s in(-1,1):
-        x=30; y=29; a=[(x-8*s,y-5.5),(x,y),(x+6*s,y+5)]; i.line(a[0][0],a[0][1],a[2][0],a[2][1],4,'IR'); i.line(a[0][0],a[0][1]+1,a[2][0],a[2][1]+1,3,'IR'); i.line(x+4*s+1.5*s,y+5.6,x+4*s-.5*s,y+1.4,3,'GD'); i.px(x+7*s,y+6,3,'WD'); i.px(x+8*s,y+7,2,'WD')
-SK_=["..######..",".########.","##########","##########","#..####..#","#..####..#","####..####",".########.","..#.##.#..","..#.##.#.."]
-def skull(i):
-    for y,r in enumerate(SK_):
-        for x,ch in enumerate(r):
-            if ch=='#': i.px(25+x,21+y,5 if x<6 and y<6 else 4,'LN')
-            elif 3<y<7 : i.px(25+x,21+y,0,'CH')
-    for s in(-1,1):
-        for k in range(-7,8): i.px(30-.5+k,34.5+s*k*.42,4,'LN'); 
-        for a in(-8,8):
-            for b in(-1,0): i.px(29.5+a,34.5+s*a*.42+b,5,'LN')
-ship('_raidship','ship_raider',lambda i:(swords(i),rope(i,16,35,10,42),rope(i,47,36,53,38),eye(i,-19,3.6,4),flag(i,31,2)),oars=((9,-14,3.5),dict(ramp='OW',t=4)))
-ship('_pirship','ship_pirate',lambda i:(skull(i),rope(i,16,35,10,42),rope(i,48,36,53,38),eye(i,-19,3.6,4),flag(i,31,1)),oars=((9,-14,3.5),dict(ramp='OW',t=4)))
+def telchin(src,name):
+    """the Telchines' ship: oars with blades of green bronze, the gold eye of the hound"""
+    i=I(); i.solid(src,gloss={G['BZ']:(18,1.2),G['GD']:(20,1.2)}); oars(i,8,-13,3.6,z=5,L=.9,ramp='OW',t=4)
+    for k in range(8):
+        x,y=pj(-13+k*3.6+3.6,-8.2,12.4); i.pts([(x,y),(x+1,y),(x,y+1)],3,'GR')
+    x,y=pj(-27.6,15.6,4); x,y=int(round(x)),int(round(y)); i.pts([(x,y),(x+1,y)],4,'SL'); i.px(x,y+1,0,'BP'); i.pts([(x-1,y-1),(x,y-1),(x+1,y-1)],1,'BZ')
+    sea(i); i.rim(); i.save(name)
+telchin('_pirship','ship_pirate'); telchin('_raidship','ship_raider')
+i=I(); i.solid('_wreck',edge=.8); sea(i,51); i.erase(Y>63)
+j=I(); j.solid('_drift')                                         # what floats lies in front, its foot in the water
+wave=lambda x: 58.5+.6*np.sin(x*.7+.4)
+j.erase(Y>wave(X)); i.under(j)
+for x in range(1,63):
+    c=np.where(j.full()[:,x+4])[0]
+    if len(c) and c[-1]-4>=55: i.px(x,c[-1]-3,4,'BL')
+i.rim(); i.save('shipwreck')
 i=I(); i.solid('_trade'); oars(i,9,-14,3.5); dolphin(i); rope(i,16,35,11,42); rope(i,48,36,53,38); eye(i,-19,3.6,4); pennant(i,32,5,'FB',9,2)   # for the shield in the bar: a lens of sea
 m=(((X-31.5)/27)**2+((Y-55)/6.4)**2<=1)&(Y>=53.5+1.2*np.sin(X*.5+.8)); i.put(m,'BL',2.4-(Y-54)*.2+np.where(np.abs((Y-54)-3-1.1*np.sin(X*.55+1))<.6,1.3,0))
 for x in range(N):

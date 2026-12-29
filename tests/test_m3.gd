@@ -59,9 +59,10 @@ func _figures(w: World) -> void:
 	var d := SaveGame.pack(w, e, [])
 	e.income = 99.0
 	e.army_upkeep = 12.0
+	e.fleet_upkeep = 25.0
 	e.drafted = {0: {1: 4}}
 	SaveGame.restore(d, w, e)
-	check(e.income == 0.0 and e.army_upkeep == 0.0, "the last game's income is gone")
+	check(e.income == 0.0 and e.army_upkeep == 0.0 and e.fleet_upkeep == 0.0, "the last game's income is gone")
 	check(e.isle(1).have == {1: 5} and e.isle(1).need.size() == 1, "people and jobs are counted: %s, %s" % [e.isle(1).have, e.isle(1).need])
 
 

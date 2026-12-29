@@ -319,6 +319,8 @@ func _ledger() -> void:
 	led.toggle()
 	g.rig.set_view(w.islands[0]["center"], 40.0)
 
+	_pins()
+
 	# the storage shows the ledger's numbers
 	hud.store_panel.toggle()
 	var nets: Dictionary = ProductionScreen.ledger(e, w, 0)
@@ -327,6 +329,52 @@ func _ledger() -> void:
 		var said: String = hud.store_panel.cells[good]["net"].text
 		check(said == "full" or said == (UiTheme.signed(net) if absf(net) >= 0.05 else ""), "%s: the storage says %s, the ledger %.2f" % [good, said, net])
 	hud.store_panel.shut()
+
+
+## Goods pinned in the ledger stay in view at the top left.
+func _pins() -> void:
+	var led: ProductionScreen = hud.production
+	var pins: Control = hud.pins
+	w.claim_island(1)
+	check(not pins.visible, "no pins at first")
+	led.toggle()
+	led._cells["fish"][2].pressed.emit()
+	check(w.pins == [[0, "fish"]] and pins.visible and pins.rows.size() == 1, "a click on the pin watches the good: %s" % [w.pins])
+	check(is_equal_approx(led._cells["fish"][2].modulate.a, 1.0) and led._cells["olives"][2].modulate.a < 0.5, "its pin is in, the others are pale")
+	g.rig.set_view(w.islands[1]["center"], 40.0)
+	led.refresh(true)
+	check(led._cells["fish"][2].modulate.a < 0.5, "on the next island it isn't pinned")
+	led._cells["fish"][2].pressed.emit()
+	led.toggle()
+	hud.update_stats()
+	check(pins.rows.size() == 2 and pins.rows[0][1].text == w.islands[0]["name"] and pins.rows[1][1].text == w.islands[1]["name"], "both show, wherever one looks")
+	for k in 2:
+		g.supply.look(k)
+	pins.refresh()
+	for k in 2:
+		var net: float = ProductionScreen.ledger(e, w, k)["fish"]["net"]
+		check(pins.rows[k][2].text == (UiTheme.signed(net, 2) if absf(net) > 0.005 else "0"), "the ledger's number: %s, %.2f" % [pins.rows[k][2].text, net])
+	check(hud.card.words(pins.rows[0][0]).contains("on " + w.islands[0]["name"]), "the card is about its own island: %s" % hud.card.words(pins.rows[0][0]))
+	pins.rows[0][0].pressed.emit()
+	check(g.current_island() == 0 and led.visible, "a click goes there and opens the ledger")
+	led.toggle()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(SaveGame.pack(w, e, [])))
+	check(d["pins"].size() == 2, "they are in the save")
+	for good: String in ["olives", "wood", "poros", "tools", "clay", "flax", "bread", "wine"]:
+		pins.toggle(0, good)
+	check(w.pins.size() == pins.MOST, "no more than %d: %d" % [pins.MOST, w.pins.size()])
+	w.claim_island(1, "")
+	pins.refresh()
+	check(w.pins.all(func(p: Array) -> bool: return p[0] == 0), "an island lost takes its pins along")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	pins.rows[0][0].gui_input.emit(click)
+	await process_frame
+	check(not pins.has(0, "fish"), "a right click takes one out")
+	w.pins.clear()
+	pins.refresh()
+	check(not pins.visible, "and without any it is gone")
 
 
 ## A building on the first free spot of an island.
@@ -629,7 +677,7 @@ func _clocks() -> void:
 	g.save_game()
 	g.army.time = 9.0
 	g.load_game()
-	check(g.army.time == 4000.0, "after a load raids know how old the game is: %.0f" % g.army.time)
+	check(g.army.time == 4000.0, "after a load the army knows how old the game is: %.0f" % g.army.time)
 	g.new_game(false)
 	check(g.army.time == 0.0, "and a new game starts them anew")
 

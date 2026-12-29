@@ -7,23 +7,34 @@ extends CanvasLayer
 ## Colours and pieces come from UiTheme. The player can change the colours: then main.gd builds a new Hud in this
 ## one's place (repaint_hud), and take_over() opens on it what was open here.
 
+const Keys := preload("res://scripts/keys.gd")
 const CATEGORIES := {"town": "Town", "food": "Food", "cloth": "Cloth", "crafts": "Crafts", "mining": "Stone & metal", "army": "Army"}
 const BASICS := ["wood", "poros", "tools", "diagrammata"]  # building materials: the middle of the bottom bar; everything else is in Storage
 const HoverCard := preload("res://scripts/hover_card.gd")
 const SelectionPanel := preload("res://scripts/selection_panel.gd")
 const Texts := preload("res://scripts/texts.gd")
 const TradeScreen := preload("res://scripts/trade_screen.gd")
+const Net := preload("res://scripts/net.gd")
+const BattleMenu := preload("res://scripts/battle_menu.gd")
+const Minimap := preload("res://scripts/minimap.gd")
+const PinsPanel := preload("res://scripts/pins_panel.gd")
+const AskPanel := preload("res://scripts/ask_panel.gd")
 const GAP := 10.0          # between the panels and the edge of the screen
 const READ_FOR := 7000     # ms a piece of news stays while nothing is in hand
 
 var game: Node  # main.gd
 var play := Control.new()   # everything but the game menu, which hides it
 var menu := GameMenu.new()  # save, load, settings, quit (Esc)
+var ask := AskPanel.new()   # "Are you sure?" before an island is given up
 var bar := BottomBar.new()
 var store_panel := StoragePanel.new()
 var production := ProductionScreen.new()  # the ledger of what an island makes and uses (P)
 var trade := TradeScreen.new()  # what each ship takes and brings at every stop (T)
 var panel := SelectionPanel.new()
+var players := preload("res://scripts/players_panel.gd").new()  # who else plays (net.gd)
+var pins := PinsPanel.new()  # goods the player watches, top left
+var map := Minimap.new()  # the small map, bottom left
+var battle := BattleMenu.new()  # orders and formations for the soldiers that are picked
 var card := HoverCard.new()
 var buttons := {}  # building id -> Button in the open menu
 var fps := Label.new()      # pictures per second, a setting
@@ -79,6 +90,14 @@ func setup(g: Node) -> void:
 	play.add_child(bar)
 	panel.setup(game, self)
 	play.add_child(panel)
+	map.setup(game, self)
+	play.add_child(map)
+	battle.setup(game, self)
+	play.add_child(battle)
+	players.setup(game, self)
+	play.add_child(players)
+	pins.setup(game, self)
+	play.add_child(pins)
 	_hint(play)
 	drag_box.add_theme_stylebox_override("panel", UiTheme.box(Color(1.0, 0.85, 0.3, 0.12), 2, 0, Color(1.0, 0.85, 0.3, 0.9)))
 	drag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,6 +107,8 @@ func setup(g: Node) -> void:
 	play.add_child(production)
 	trade.setup(game, self)
 	play.add_child(trade)
+	ask.setup(game)
+	root.add_child(ask)
 	menu.setup(game)
 	root.add_child(menu)
 	root.add_child(card)
@@ -236,7 +257,14 @@ func _corner(root: Control) -> void:
 	sandbox_button.focus_mode = Control.FOCUS_NONE
 	sandbox_button.text = "Sandbox"
 	sandbox_button.toggled.connect(func(on: bool) -> void:
+		if Net.on() and not Net.here.is_host:
+			sandbox_button.set_pressed_no_signal(not on)
+			game.message = "Only %s, who opened the game, can switch that" % Net.here.other
+			update_info()
+			return
 		game.economy.sandbox = on
+		if Net.on():
+			Net.here.tell_rules()
 		game.message = "Sandbox on: everything is free" if on else "Sandbox off: costs and upkeep are back"
 		update_stats()
 		update_details()
@@ -293,6 +321,10 @@ func _hint(root: Control) -> void:
 		col.add_child(c)
 	for l: Label in [_hint_line, _hint_news]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_news.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_hint_news.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			game.look(game.news_from[1], game.rig.dist))
 	_hint_head.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_child(col)
@@ -318,6 +350,9 @@ func _seat() -> void:
 		x = maxf(GAP, (free - top.size.x) * 0.5)
 	top.position.x = roundf(x)
 	panel.offset_top = corner.position.y + corner.size.y + 8.0
+	battle.seat()
+	players.seat(panel.offset_top)
+	pins.seat()
 
 
 ## A building's button, px wide, with its lock.
@@ -393,7 +428,7 @@ func update_stats() -> void:
 	var s: Economy.Isle = e.isle(i)
 	island_title.text = isl["name"]
 	tier_badge.get_node("Numeral").text = UiTheme.ROMAN[clampi(e.reached_in(game.world.region(i)), 0, 6)]
-	fertility.text = ", ".join(PackedStringArray(isl["fertility"])).capitalize() if game.world.is_mine(i) else game.world.owner_text(i).capitalize()
+	fertility.text = ", ".join(PackedStringArray(isl["fertility"])).capitalize() if game.world.is_mine(i) else game.world.owner_text(i).left(1).to_upper() + game.world.owner_text(i).substr(1)
 	_isle = i
 	_post = _outpost()
 	if _post:
@@ -404,6 +439,7 @@ func update_stats() -> void:
 	income.add_theme_color_override("font_color", UiTheme.GOOD_INK if e.income >= 0.0 else UiTheme.BAD_INK)
 	if store_panel.visible:
 		store_panel.refresh()
+	pins.refresh()
 	for tier: int in tier_chips:
 		var here: bool = (tier > 10) == (game.world.region(i) == "east")
 		var n: int = s.have.get(tier, 0)
@@ -418,7 +454,7 @@ func update_stats() -> void:
 	for b: Dictionary in game.world.buildings:
 		var why := e.problem(b)
 		if why:
-			_lists["warn"].append([b, panel.standing(b)[0] if game.world.types[b["type"]].has("produce") else "%s: %s" % [game.world.islands[b["island"]]["name"], why] if b["type"] == "warehouse" else why])
+			_lists["warn"].append([b, panel.standing(b)[0] if game.world.types[b["type"]].has("produce") else why])
 		elif b.get("ready", false):
 			_lists["up"].append([b, "%s → %s" % [e.tiers[b["tier"]]["name"], e.tiers[b["tier"] + 1]["name"]] if e.tiers.has(b["tier"] + 1) else ""])
 	for kind: String in _lists:
@@ -455,6 +491,10 @@ func update_info() -> void:
 		_said = game.message
 		_said_at = Time.get_ticks_msec()
 	_hint_news.text = game.message if game.message != line else ""
+	var goes: bool = _hint_news.text == game.news_from[0] and game.news_from[1] != Vector2.INF  # it happened somewhere
+	if goes:
+		_hint_news.text += "  ·  click to go there"
+	_hint_news.mouse_filter = Control.MOUSE_FILTER_STOP if goes else Control.MOUSE_FILTER_IGNORE
 	_hint_news.visible = _hint_news.text != ""
 	_hint_head.visible = tool != ""
 	hint_panel.visible = _hint_head.visible or _hint_line.visible or (_hint_news.visible and Time.get_ticks_msec() - _said_at <= READ_FOR)
@@ -473,18 +513,20 @@ func _lay_hint(tool: String) -> void:
 	var says := ""
 	if game.world.types.has(tool):
 		_hint_head.add_child(UiTheme.picture(game.thumbs.get(tool), Vector2(28, 28)))
-		if tool in World.ROADS:
+		if tool in World.ROADS or tool == "wall":
 			keys = [["Esc", "stops"]]
 		elif game.world.types[tool].has("module_of"):
 			says = "Hold the button and drag for several"
 		else:
-			keys = [["R", "turns"], ["F", "mirrors"]]
+			keys = [[Keys.word("turn"), "turns"], [Keys.word("mirror"), "mirrors"]]
 			if game.moving:
 				says = "Click its new place"
 			elif game.world.is_house(tool):
 				says = "Drag for several"
 	elif tool.begins_with("stop"):
 		says = "Click a harbour for the route"
+	elif tool == "follow":
+		says = "Click the squad they shall follow"
 	elif tool == "escort":
 		says = "Click one of your ships"
 	else:
@@ -511,11 +553,14 @@ func show_drag(r: Rect2) -> void:
 
 ## The panel of what is selected: its numbers ...
 func update_details() -> void:
+	battle.refresh()
 	panel.refresh()
 
 
 ## ... and all of it, after the selection changed.
 func rebuild_actions() -> void:
+	battle.refresh()
+	bar._mark()  # the building menu steps aside for soldiers
 	panel.rebuild()
 
 

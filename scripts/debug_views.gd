@@ -180,7 +180,7 @@ func run() -> void:
 			rig.set_view(Tile.to_plane(open) + Vector2(-10.2, -3.8), float(args[args.find("--gzoom") + 1]))
 		else:
 			rig.set_view(Tile.to_plane(open) + Vector2(-3.4, 0.6), 21.0)
-	elif "--battle" in args:  # hoplites and archers by their barracks meet two bands of raiders
+	elif "--battle" in args:  # hoplites and archers by their barracks meet two bands of Telchines
 		var open: Vector2i = game.NO_HEX  # open meadow: no trees to hide the fight
 		for d in 60:
 			for h in Tile.within(c, d):
@@ -204,11 +204,15 @@ func run() -> void:
 			if f % 30 == 0:
 				army.tick(1.0)
 		game.look(p0 + Vector2(0, 2.5), 11.0)
-	elif "--stockade" in args:  # the pirates' hold on Skyros, guards about it; --storm sends hoplites at it
+	elif "--stockade" in args:  # the Telchines' hold on Skyros, guards about it; --storm sends hoplites at it
 		var fort: Dictionary = {}
 		for b in world.buildings:
 			if b["type"] == "stockade":
 				fort = b
+		if fort.is_empty():
+			push_error("no stockade on this map")
+			game.get_tree().quit(1)
+			return
 		if "--storm" in args:
 			var at := Tile.center(fort["tiles"]) + Vector2(0, 7)
 			for k in 3:
@@ -298,7 +302,10 @@ func run() -> void:
 		var of := args.find("--ship") + 1
 		if of < args.size() and Ship.KINDS.has(args[of]):
 			ship.set_kind(args[of])
-			(ship.get_child(0) as MeshInstance3D).mesh = Models.ship(ship.kind)
+			for seen in ship.get_children():
+				ship.remove_child(seen)
+				seen.queue_free()
+			fleet._view(ship)
 		rig.set_view(ship.plane_pos(), 18.0)
 		fleet.selected_ship = ship
 	elif "--close" in args or east:
@@ -337,6 +344,14 @@ func run() -> void:
 				game.look(Tile.center(b["tiles"]), 14.0)
 				game.signs.goods = true
 				break
+	if "--settle" in args:  # debug: a ship with 10 poles off a free Jade isle
+		var at: Vector2i = sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 2).any(func(o: Vector2i) -> bool: return world.island.get(o, -1) == 3))[0]
+		var s := fleet._spawn_ship(at)
+		s.cargo = {"poles": 10.0}
+		game._select_none()
+		fleet.selected_ship = s
+		game.look(Tile.to_plane(at), 30.0)
+		game._selection_changed()
 	if "--sail" in args:  # debug: a trireme selected and sent by right click to open water 10 tiles off
 		var s: Ship = fleet.ships[0]
 		var from := s.plane_pos()
@@ -358,7 +373,7 @@ func run() -> void:
 		hud.update_details()
 		for f in 30:
 			await game.get_tree().process_frame
-	if "--fleet" in args:  # debug: three ships picked with a box and sent off, a pirate among them
+	if "--fleet" in args:  # debug: three ships picked with a box and sent off, one of the Telchines' among them
 		var sea_at: Vector2i = sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(n: Vector2i) -> bool: return sea.has(n)))[0]
 		fleet.ships.filter(func(s: Ship) -> bool: return not s.is_enemy()).map(func(s: Ship) -> void: s.position = Tile.to_world(sea_at + Vector2i(0, 60)))
 		for k in 3:
@@ -373,6 +388,9 @@ func run() -> void:
 		for f in 240:
 			economy.tick(0.25)
 		hud.production.toggle()
+		if "--pins" in args:  # ... with some goods pinned
+			for g: String in hud.production._cells.keys().slice(0, 8):
+				hud.pins.toggle(game.current_island(), g)
 		if "--group" in args:  # ... at a group: 1 to 5, or -1 for the materials
 			hud.production.pick(int(args[args.find("--group") + 1]))
 	if "--trade" in args:  # debug: the trading screen with a few ships; with a number, that stop of the first one
@@ -427,6 +445,9 @@ func run() -> void:
 		for f in 3:
 			await game.get_tree().process_frame
 		hud.menu.open(args[args.find("--game-menu") + 1].replace("first", ""))
+	if "--give-up" in args:  # debug: the question before the last harbour goes
+		economy.sandbox = true
+		game._ask_give_up(_place_near("warehouse", Tile.from_plane(world.harbours[world.home])))
 	if "--card" in args:  # debug: the build card of one building, as if its button were hovered
 		var id: String = args[args.find("--card") + 1]
 		if id.begins_with("tier"):  # a tier's portrait card: --card tier2

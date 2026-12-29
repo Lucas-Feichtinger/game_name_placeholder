@@ -13,7 +13,7 @@ const STRAKES := 6
 
 
 ## The junk: a broad flat-bottomed hull with a square bow and a high stern, a cabin with a green roof on it, and three
-## ribbed sails of bamboo matting that open like fans. Jars, baskets of clay and bundles of poles on deck.
+## ribbed sails of bamboo matting that open like fans. What lies on deck is its cargo (ShipView).
 static func junk(b: Models.Builder) -> void:
 	_hull(b)
 	# the cabin on the stern, its roof, a lantern over the rudder
@@ -28,15 +28,6 @@ static func junk(b: Models.Builder) -> void:
 	_sail(b, Vector3(1.42, 0.2, 0), Vector3(1.56, 1.95, 0), 1.3, 0.55, 5, 0.5, 300)
 	_sail(b, Vector3(0.38, 0.1, 0), Vector3(0.36, 2.9, 0), 1.95, 0.62, 7, 0.42, 340)
 	_sail(b, Vector3(-0.86, 0.1, 0), Vector3(-0.92, 2.1, 0), 1.15, 0.85, 4, 0.36, 380)
-	# the cargo
-	var deck := 0.14
-	for k in 3:
-		E.jar(b, Vector3(-0.42 + k * 0.27, deck, 0.36), 0.52, E.LIME, E.SILK[0] + E.SILK[0], 420 + k * 6)
-	for k in 2:
-		K.block(b, Transform3D(Basis(Vector3.UP, 0.2 * k), Vector3(0.78 + 0.02 * k, deck + 0.2 * k, 0.3)), Vector3(0.32, 0.2, 0.3), K.WOOD, 440 + k)
-		K.heap(b, Vector3(0.7 + k * 0.36, deck + 0.02, -0.33), 0.16, 0.18, K.CLAY, 446 + k)
-	for k in 5:
-		E.cane(b, Vector3(-0.6, deck + 0.05 + 0.08 * (k / 3), -0.44 + 0.09 * (k % 3) + 0.045 * (k / 3)), Vector3(0.42, deck + 0.05 + 0.08 * (k / 3), -0.42 + 0.09 * (k % 3) + 0.045 * (k / 3)), 0.042, E.DRY, 450 + k * 4, 3)
 
 
 ## How far the hull reaches at u along it (-1 stern, 1 bow): half its width, its bottom, its rail.

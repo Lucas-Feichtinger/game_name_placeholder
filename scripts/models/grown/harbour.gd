@@ -11,6 +11,8 @@ extends RefCounted
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 const Trees := preload("res://scripts/trees.gd")
+const W := preload("res://scripts/grown_walls.gd")
+const T := preload("res://scripts/grown_things.gd")
 
 ## Everything below is measured from the plot's back left corner: x 0..6.4, z 0..4.8, the pier on to z 8.
 ## A building stands on the middle of its tiles, so the whole is moved by this in the end.
@@ -23,17 +25,45 @@ const BOAT := Vector3(5.2, 0, 6.5) + CORNER
 
 
 
-static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> void:
+## tier 2: fortified (user, 2026-12-23: "a fort upgrade for the harbour"), see _walls.
+static func build(b: Models.Builder, tier: int, _variant: int, _far: int) -> void:
 	_quay(b)
 	_house(b, 0.45, 3.65, 0.35, 2.2)
 	_store(b, 3.75, 6.1, 0.5, 2.35)
 	_pier(b)
+	_goods(b)
+	_crane(b)
+	if tier % 10 > 1:
+		_walls(b, tier > 10)
 	for i in b.verts.size():
 		b.verts[i] += CORNER
 	for v: Array in b.vents:
 		v[0] += CORNER
-	Trees.into(b, "cypress", 0, Vector3(0.2, 0, 0.3) + CORNER, 2.1)
+	if tier % 10 < 2:  # its place is on the wall
+		Trees.into(b, "cypress", 0, Vector3(0.2, 0, 0.3) + CORNER, 2.1)
 	b.spot = Vector3(2.95, 0, 3.3) + CORNER  # beside the load coming down
+
+
+# --- the walls ------------------------------------------------------------------------
+
+## Walls round the harbour like the player's city walls (grown_walls.gd): two towers at the corners toward the sea with a
+## great crossbow before them, a gap for the pier, and on both sides a gate for the carriers.
+static func _walls(b: Models.Builder, east: bool) -> void:
+	var t := W.THICK * 0.5
+	var high := 0.62
+	for w: Array in [[Vector3(1.1, 0, DEEP - t), Vector3(3.1, 0, DEEP - t)], [Vector3(4.9, 0, DEEP - t), Vector3(5.4, 0, DEEP - t)],  # the sea
+			[Vector3(WIDE - t, 0, 3.8), Vector3(WIDE - t, 0, 3.2)], [Vector3(t, 0, 3.2), Vector3(t, 0, 3.8)]]:
+		W.stretch(b, w[0], w[1], east, 800 + int(w[0].x * 7 + w[0].z * 13), high)
+	for w: Array in [[Vector3(WIDE + t * 0.4, 0, 2.3), Vector3(WIDE + t * 0.4, 0, 0)], [Vector3(WIDE, 0, 0), Vector3(0, 0, 0)], [Vector3(-t * 0.4, 0, 0), Vector3(-t * 0.4, 0, 2.3)]]:  # the land
+		W.stretch(b, w[0], w[1], east, 840 + int(w[0].x * 7 + w[0].z * 13), 0.8)
+	for x: float in [-t * 0.4, WIDE + t * 0.4]:
+		W.pier(b, Vector3(x, 0, 2.3), east, 870 + int(x), 0.95)
+		W.pier(b, Vector3(x, 0, 0), east, 880 + int(x), 0.95)
+		W.pier(b, Vector3(clampf(x, t, WIDE - t), 0, 3.3), east, 890 + int(x), 0.95)
+	for x: float in [0.6, WIDE - 0.6]:
+		W.tower(b, Vector3(x, 0, DEEP - 0.6), 0.56, 1.75, east, 900 + int(x) * 9, -1.7)
+	W.flag(b, Vector3(1.06, 1.9, DEEP - 0.06), 1.45, east, 960)
+	W.flag(b, Vector3(WIDE - 0.14, 1.9, DEEP - 0.06), 1.45, east, 965)
 
 
 # --- the quay --------------------------------------------------------------------------
@@ -80,6 +110,54 @@ static func _quay(b: Models.Builder) -> void:
 	for x: float in [1.3, 5.75]:  # mooring stones
 		K.drum(b, Vector3(x, 0, DEEP - 0.42), 0.12, 0.1, 0.24, K.STONE, 730 + int(x), K.STONE[4], 7, K.mass(-0.3, 0.4))
 	P.coil(b, Vector3(0.75, 0.02, DEEP - 0.55), 0.19, 735)
+
+
+## What waits on the quay (user, 2026-12-25: "polish them"): by the house what goes inland, by the store what goes aboard.
+## The middle and the ways in from both sides stay free for the carriers, and the corners for the towers.
+static func _goods(b: Models.Builder) -> void:
+	P.crate(b, Vector3(0.62, 0, 3.5), 0.38, 0.12, 1000)
+	P.crate(b, Vector3(1.03, 0, 3.58), 0.34, -0.2, 1003)
+	P.crate(b, Vector3(0.8, 0.38, 3.53), 0.28, 0.4, 1006)
+	for i in 3:
+		K.lump(b, Vector3(1.42 + (i % 2) * 0.24, 0.17 if i == 2 else 0.0, 3.5 + (i % 2) * 0.12), Vector3(0.17, 0.21, 0.14), K.SACK, 1010 + i, null, 7, 2)
+	P.basket(b, Vector3(1.88, 0, 3.66), 0.15, P.GREEN, 1015)
+	P.basket(b, Vector3(0.36, 0, 3.72), 0.14, P.OCHRE, 1019)
+	# jars in a rack of beams, ready to go aboard
+	for z: float in [3.42, 3.76]:
+		K.beam(b, Vector3(4.86, 0.3, z), Vector3(5.86, 0.3, z), 0.055, K.WOOD, 1024)
+	for x: float in [4.86, 5.36, 5.86]:
+		K.beam(b, Vector3(x, 0, 3.42), Vector3(x, 0.34, 3.42), 0.06, K.WOOD, 1026)
+		K.beam(b, Vector3(x, 0, 3.76), Vector3(x, 0.34, 3.76), 0.06, K.WOOD, 1027)
+	for i in 4:
+		P.amphora(b, Vector3(4.99 + i * 0.25, 0, 3.59), Vector3(0.05 * (i % 2), 1, 0).normalized(), 1030 + i * 5)
+	# lamps on the arcade, plants in pots at its ends, a bench for those who wait
+	for x: float in [0.52, 3.58]:
+		P.potted(b, Vector3(x, 0, 2.42), 1.0, true, 1055 + int(x))
+	K.block(b, Transform3D(Basis(), Vector3(1.35, 0, 2.5)), Vector3(0.62, 0.2, 0.2), P.WALL, 1062, K.mass(-0.2, 0.4))
+	# a striped awning along the store's front, over what is sold right off the ships
+	P.awning(b, 4.42, 5.6, 2.5, 2.98, 1.14, 0.94, P.BLUE[2], 1066)
+	K.block(b, Transform3D(Basis(), Vector3(5.0, 0, 2.86)), Vector3(1.0, 0.28, 0.26), K.WOOD, 1075, K.mass(-0.3, 0.5))
+	var sold := [T.FISHES[0], P.OCHRE, P.GREEN, K.RED]
+	for i in 4:
+		P.basket(b, Vector3(4.65 + i * 0.235, 0.28, 2.86), 0.105, sold[i], 1078 + i * 4)
+
+
+## The crane at the edge of the quay: a mast with stays, a long arm out over the water, a treadwheel at its foot.
+static func _crane(b: Models.Builder) -> void:
+	var at := Vector3(5.12, 0, 4.24)
+	var m := K.mass(-0.4, 2.2)
+	K.block(b, Transform3D(Basis(), at), Vector3(0.44, 0.1, 0.44), P.WALL, 1100)
+	K.beam(b, at, at + Vector3(0, 1.75, 0), 0.13, K.WOOD, 1101, m)
+	for s: float in [-1.0, 1.0]:
+		K.beam(b, at + Vector3(s * 0.3, 0, -0.26), at + Vector3(0, 1.1, 0), 0.075, K.WOOD, 1102, m)
+	var tip := at + Vector3(0.3, 2.1, 1.25)
+	K.beam(b, at + Vector3(-0.06, 0.95, -0.24), tip, 0.11, K.WOOD, 1104, m)
+	K.beam(b, at + Vector3(0, 1.74, 0), tip - Vector3(0.05, 0.03, 0.2), 0.045, P.ROPE, 1105, m)
+	K.beam(b, tip, tip - Vector3(0, 1.15, 0), 0.045, P.ROPE, 1106, m)
+	for i in 2:  # a bale in its sling
+		K.block(b, Transform3D(Basis(Vector3.UP, 0.3), tip - Vector3(0, 1.45 - 0.16 * i, 0)), Vector3(0.36, 0.15, 0.28), [K.SACK, P.BLUE][i], 1108 + i)
+	T.wheel(b, at + Vector3(-0.42, 0.44, -0.06), Vector3(1, 0, 0), 0.42, 0.24, 1112)
+	K.beam(b, at + Vector3(-0.42, 0.44, -0.06), at + Vector3(0.05, 0.44, -0.06), 0.08, K.WOOD, 1118, m)
 
 
 # --- the main house --------------------------------------------------------------------
@@ -159,6 +237,16 @@ static func _house(b: Models.Builder, x0: float, x1: float, z0: float, z1: float
 	K.block(b, Transform3D(Basis(), Vector3(x0 + 0.75, ridge - 0.35, zm - 0.25)), Vector3(0.24, 0.6, 0.24), P.BRICK, 305)  # the chimney
 	b.vent(Vector3(x0 + 0.75, ridge + 0.26, zm - 0.25), "hearth")
 	_hoist(b, front, w * 0.5, floor1, eave)
+	# flowers over the rail, a painted band along the balcony, a gilded dolphin's tail on each end of the ridge
+	for x: float in [0.36, w - 0.36]:
+		P.sill(b, front, x, floor1 + 0.2, 0.26, 306 + int(x))
+	P.panel(b, front, 0.0, w * 0.5 - 0.42, floor1 - 0.09, floor1 - 0.02, 0.3, P.BLUE[2], PixelArt.Surf.PLASTER)
+	P.panel(b, front, w * 0.5 + 0.42, w, floor1 - 0.09, floor1 - 0.02, 0.3, P.BLUE[2], PixelArt.Surf.PLASTER)
+	for r2: Array in [[r0, -1.0], [r1, 1.0]]:
+		var q: Vector3 = r2[0]
+		K.beam(b, q, q + Vector3(r2[1] * 0.05, 0.2, 0), 0.08, T.BRONZE, 310)
+		K.beam(b, q + Vector3(r2[1] * 0.05, 0.2, 0), q + Vector3(r2[1] * 0.17, 0.3, 0), 0.06, T.BRONZE, 311)
+		K.beam(b, q + Vector3(r2[1] * 0.05, 0.2, 0), q + Vector3(r2[1] * -0.09, 0.31, 0), 0.06, T.BRONZE, 312)
 
 
 ## The crane in the house: a loft over the middle bay, its gable through the roof, a stout beam out of it with a

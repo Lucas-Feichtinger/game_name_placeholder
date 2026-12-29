@@ -10,7 +10,7 @@ const MOST := 5 * 3600  # it gives up after so many seconds
 const HOME := 0
 const RESERVE := 150.0  # gold it doesn't spend
 const LIMITS := {"first Perioikoi": 20, "a trireme": 95, "clay island": 100, "first Spartiates": 115, "Jade isles": 135,
-	"first artisans": 170, "artisans with everything": 205}  # minutes, half as much again as five maps took on 2026-12-22
+	"first artisans": 170, "artisans with everything": 205, "copper tools": 230, "an olive press": 235}  # minutes, half as much again as five maps took on 2026-12-22
 
 var failures := 0
 var w: World
@@ -63,7 +63,7 @@ func _init() -> void:
 	_settle(HOME, w.place("warehouse", spot[0], spot[1]))
 	var began := Time.get_ticks_msec()
 	var last := 0
-	while time - last < 60 * 60 and time < MOST and e.gold > -1500.0 and not done.has("artisans with everything"):
+	while time - last < 60 * 60 and time < MOST and e.gold > -1500.0 and not done.has_all(LIMITS.keys()):
 		var before := done.size()
 		_second()
 		if time % EVERY == 0:
@@ -94,6 +94,7 @@ func _init() -> void:
 func _second() -> void:
 	time += 1
 	var t0 := Time.get_ticks_usec()
+	e.fleet_upkeep = ships.reduce(func(sum: float, s: Ship) -> float: return sum + Ship.upkeep(s.kind), 0.0)
 	e.tick(1.0)
 	yards.tick(1.0)
 	var t1 := Time.get_ticks_usec()
@@ -142,6 +143,10 @@ func _next(i: int) -> String:
 		_mark("first artisans" if east else "first Perioikoi")
 	if houses.has(3) and i == HOME:
 		_mark("first Spartiates")
+	if i == HOME and e.isle(i).stock.get("tools", 0.0) >= 1.0:
+		_mark("copper tools")
+	if i == HOME and _all(i, "olivepress"):
+		_mark("an olive press")
 	if east and houses.has(12) and _all(i, "jadehouse").any(func(b: Dictionary) -> bool: return b["tier"] == 12 and b.get("ready", false)):
 		_mark("artisans with everything")
 	var s := e.isle(i)
@@ -190,9 +195,11 @@ func _plan(i: int, east: bool, houses: Dictionary) -> Array:
 		return out
 	var out := [["lumberjack", 1], ["fishery", 1], ["olivegrove", 1], ["temple", 1]]
 	if two:
-		out += [["lumberjack", 2], ["flax", 1], ["weaver", 1], ["tailor", 1], ["stonequarry", 1], ["stonemason", 1], ["farm", 1], ["mill", 1], ["bakery", 1], ["agora", 1], ["sailmaker", 1], ["shipwright", 1]]
+		out += [["lumberjack", 2], ["stonequarry", 1], ["stonemason", 1], ["flax", 1], ["weaver", 1], ["tailor", 1], ["farm", 1], ["mill", 1], ["bakery", 1], ["agora", 1], ["sailmaker", 1], ["shipwright", 1]]
 		if e.isle(i).stock.get("clay", 0.0) > 5.0:
 			out.append(["potter", 1])
+		if houses.has(3) and done.has("artisans with everything"):  # the tools first: every other workshop of the Spartiates costs some
+			out += [["charcoal", 1], ["coppermine", 1], ["smelter", 1], ["toolsmith", 1], ["olivepress", 1]]
 	return out
 
 
@@ -362,12 +369,19 @@ func _both(id: String, i: int) -> bool:
 	return _cost(sum, i) == ""
 
 
+## Whether a building would fell trees that a woodcutter lives on: building on trees removes them.
+func _wanted(id: String, h: Vector2i) -> bool:
+	if not w.footprint(id, h, 0).any(func(t: Vector2i) -> bool: return w.terrain.get(t, -1) == World.T.FOREST):
+		return false
+	return w.of_type(w.island.get(h, -1), "lumberjack").any(func(b: Dictionary) -> bool: return Tile.distance(w.hub(b), h) <= w.types["lumberjack"]["area"]["radius"])
+
+
 ## Puts a building on the first tile of a list that suits it.
 func _first(id: String, list: Array, fits: Callable) -> Dictionary:
 	var d: Dictionary = w.types[id]
 	var area: Dictionary = d.get("area", {})
 	for h: Vector2i in list:
-		if w.occupant.has(h) or not w.terrain.has(h) or not fits.call(h):
+		if w.occupant.has(h) or not w.terrain.has(h) or not fits.call(h) or _wanted(id, h):
 			continue
 		for rot in (4 if d.has("requires") else 1):
 			if w.check(id, h, rot) == "" and (area.is_empty() or _room(h, area)) and (id != "shipwright" or sea.has_dock({"type": id, "tiles": w.footprint(id, h, rot)})):
@@ -421,11 +435,12 @@ func _voyages() -> void:
 			else:
 				waited["a ship: " + why] = waited.get("a ship: " + why, 0) + EVERY
 		return
-	if stock.get("wood", 0.0) < 40.0 or e.gold < 300.0 + RESERVE * 4:
+	if stock.get("wood", 0.0) < 40.0 or stock.get("poros", 0.0) < 4.0 or e.gold < 300.0 + RESERVE * 4:
 		waited["wood and gold for a colony"] = waited.get("wood and gold for a colony", 0) + EVERY
 		return
 	var s: Ship = free[0]
 	e.hand_load(s, HOME, "wood", 40.0)
+	e.hand_load(s, HOME, "poros", 4.0)  # its clay pits need some, and there is no stonemason
 	var spot := _harbour_spot(to)
 	check(not spot.is_empty(), "%s has a place for a harbour" % w.islands[to]["name"])
 	trip = {"ship": s, "island": to, "spot": spot}
@@ -440,6 +455,7 @@ func _arrived(s: Ship) -> void:
 		s.unload("wood", 10.0)
 		_settle(i, w.place("warehouse", trip["spot"][0], trip["spot"][1]))
 		e.first_poles(i)
+		e.hand_unload(s, i, "poros", 4.0)
 		e.hand_unload(s, i, "wood", 40.0)
 		trip = {}
 		_mark("clay island" if i == clay_isle else "Jade isles")

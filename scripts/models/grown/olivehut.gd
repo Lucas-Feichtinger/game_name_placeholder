@@ -4,6 +4,7 @@ extends RefCounted
 ## small store of field stone; the crushing basin with its two stones on a pole; the press, a long beam that weights of
 ## stone pull down on a stack of filled baskets, the oil running into a jar.
 
+const T := preload("res://scripts/grown_things.gd")
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 const Trees := preload("res://scripts/trees.gd")
@@ -16,6 +17,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	_tree(b, Vector3(0.52, 0, -0.72))
 	P.turned(b, Vector3(-0.9, 0, 0.8), 0.3, func() -> void: _mill(b))
 	P.turned(b, Vector3(0.74, 0, 1.04), -0.12, func() -> void: _press(b))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.basket(b, Vector3(1.2, 0, -0.1), 0.16, T.TURF, 500)
+	P.basket(b, Vector3(1.42, 0, 0.28), 0.14, T.PURPLE, 504)
+	P.basket(b, Vector3(-0.9, 0, -0.1), 0.13, T.TURF, 508)
+	P.turned(b, Vector3(1.22, 0, -1.2), 0.6, func() -> void: T.sheep(b, T.GOAT, true, 512))
 	b.spot = Vector3(0.1, 0, 0.05)  # under the tree
 
 

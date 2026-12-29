@@ -2,7 +2,7 @@
 rem Double-click to build the game for Windows and Mac. The two zips to hand out end up in build\.
 setlocal
 cd /d "%~dp0"
-set NAME=game_name_placeholder
+set NAME=Plutus
 set ENGINE=tools\godot\Godot_v4.8-stable_win64
 set WIN=build\%NAME%.zip
 set MAC=build\%NAME%_mac.zip

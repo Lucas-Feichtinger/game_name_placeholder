@@ -69,6 +69,10 @@ static func window(b: Models.Builder, f: Transform3D, x: float, y: float, w: flo
 	if shutters:
 		for s in [-1.0, 1.0]:
 			panel(b, f, x + s * (w * 0.5 + 0.02), x + s * (w * 0.5 + 0.15), y, y + h, 0.03, K.WOOD[1 + (salt % 2)])
+			panel(b, f, x + s * (w * 0.5 + 0.02), x + s * (w * 0.5 + 0.15), y + h * 0.42, y + h * 0.42 + 0.05, 0.04, K.WOOD[3])  # the batten
+	if w > 0.19 and h > 0.27:  # a bar across the dark, a light rim where the wall is thick
+		panel(b, f, x - 0.023, x + 0.023, y, y + h, 0.018, K.WOOD[1])
+		panel(b, f, x + w * 0.5 - 0.045, x + w * 0.5, y, y + h, 0.016, WHITE[0], PixelArt.Surf.PLASTER)
 
 
 ## One slope of a tile roof, in rows from the eaves (e0 to e1) up to the ridge (r0 to r1), each row its own tone.
@@ -84,7 +88,55 @@ static func slope(b: Models.Builder, e0: Vector3, e1: Vector3, r0: Vector3, r1: 
 			q = [q[0], q[1], q[2]]
 		face(b, q, K.shade(tiles, m, lerpf(e0.y, r0.y, (t0 + t1) * 0.5), n.y, salt + k * 3, 0.24), n)
 	var drop := Vector3(0, 0.07, 0)  # the edge of the eaves
-	face(b, [e0, e1, e1 - drop, e0 - drop], tiles[0], Vector3(n.x, 0, n.z).normalized())
+	var out := Vector3(n.x, 0, n.z).normalized()
+	face(b, [e0, e1, e1 - drop, e0 - drop], tiles[0], out)
+	_mended(b, e0, e1, r0, r1, rows, n, out, salt, tiles)
+
+
+## What keeps a roof from being one flat red sheet (user, 2026-12-24: "yes work on that polishing"): tiles that were put
+## in later and have another tone, always whole ones of a row, and round tile ends along the eaves; straw has patches only.
+static func _mended(b: Models.Builder, e0: Vector3, e1: Vector3, r0: Vector3, r1: Vector3, rows: int, n: Vector3, out: Vector3, salt: int, tiles: Array) -> void:
+	var long := e0.distance_to(e1)
+	var clay: bool = tiles == K.TILE
+	if long < 0.7 or rows < 3:
+		return
+	var wide := 0.15 if clay else 0.26
+	for i in clampi(roundi(long * 1.7), 2, 5):
+		var row := int(K.rnd(i, salt + 31) * rows * 0.99)
+		var t0 := float(row) / rows
+		var t1 := float(row + 1) / rows
+		var span := e0.lerp(r0, t1).distance_to(e1.lerp(r1, t1))  # a hipped roof gets narrower
+		if span < 0.6:
+			continue
+		var x := (long - span) * 0.5 + 0.12 + K.rnd(i, salt + 33) * (span - 0.24 - wide)
+		var up := n * 0.014
+		var side := (e1 - e0) / long
+		var rise := (r0.lerp(r1, 0.5) - e0.lerp(e1, 0.5))
+		face(b, [e0 + side * x + rise * t0 + up, e0 + side * (x + wide) + rise * t0 + up, e0 + side * (x + wide) + rise * t1 + up, e0 + side * x + rise * t1 + up],
+			tiles[[1, 4, 1][i % 3]] if clay else tiles[[1, 4][i % 2]], n)
+	if clay:
+		var k := maxi(3, roundi(long / 0.24))
+		for i in k:
+			var at := e0.lerp(e1, (i + 0.5) / k) + out * 0.012
+			var s := (e1 - e0) / long * 0.062
+			face(b, [at - s + Vector3(0, 0.012, 0), at + s + Vector3(0, 0.012, 0), at + s - Vector3(0, 0.085, 0), at - s - Vector3(0, 0.085, 0)], tiles[3], out)
+
+
+## A chimney: a plastered shaft, a collar of brick, a dark mouth.
+static func chimney(b: Models.Builder, at: Vector3, h: float, salt: int, ramp := WHITE) -> void:
+	var m := K.mass(at.y - 0.5, at.y + h + 0.3)
+	K.block(b, Transform3D(Basis(), at), Vector3(0.22, h, 0.22), ramp, salt, m)
+	K.block(b, Transform3D(Basis(), at + Vector3(0, h - 0.13, 0)), Vector3(0.27, 0.06, 0.27), BRICK, salt + 1, m)
+	for q: Array in [[0.0, 0.1, 0.24, 0.05], [0.0, -0.1, 0.24, 0.05], [0.1, 0.0, 0.05, 0.16], [-0.1, 0.0, 0.05, 0.16]]:  # its rim
+		K.block(b, Transform3D(Basis(), at + Vector3(q[0], h, q[1])), Vector3(q[2], 0.06, q[3]), ramp, salt + 2, m, 0.05)
+	face(b, [at + Vector3(-0.08, h + 0.012, -0.08), at + Vector3(0.08, h + 0.012, -0.08), at + Vector3(0.08, h + 0.012, 0.08), at + Vector3(-0.08, h + 0.012, 0.08)], K.HOLE, Vector3.UP)
+
+
+## A box of flowers under a window of width w whose sill is at y.
+static func sill(b: Models.Builder, f: Transform3D, x: float, y: float, w: float, salt: int) -> void:
+	K.block(b, Transform3D(f.basis, f * Vector3(x, y - 0.13, 0.08)), Vector3(w + 0.1, 0.1, 0.13), K.WOOD, salt)
+	for i in 2:
+		K.lump(b, f * Vector3(x + (i - 0.5) * w * 0.55, y - 0.05, 0.09), Vector3(w * 0.36, 0.13, 0.08), GREEN if i == salt % 2 else FLOWER, salt + 2 + i, null, 6, 2)
 
 
 ## A crate of old boards, darker battens round its middle and over its lid.
@@ -153,7 +205,47 @@ static func room(b: Models.Builder, x0: float, x1: float, z0: float, z1: float, 
 		wall(b, all[k][0], 0.0, all[k][1], y0 - (0.3 if y0 < 0.01 else 0.0), y1, m, salt + k * 5, ramp)
 		if foot > 0.0:
 			panel(b, all[k][0], -0.02, all[k][1] + 0.02, y0 - 0.3, y0 + foot, 0.03, FIELD[1 + k % 2], PixelArt.Surf.ROCK)
+	if y1 - y0 > 0.55 and ramp in [WHITE, OCHRE, K.PLASTER] and (foot > 0.0 or y0 > 0.01):  # not the smooth houses of the rich
+		worn(b, all, y0 + foot, y1, m, salt, ramp, y0 < 0.01)
 	return all
+
+
+## What a plastered wall has to show besides its windows (user, 2026-12-23: "adding a bit more detail to walls, for example
+## the warehouse has a boring wall"): corners of dressed stone, long and short in turn, a course under the eaves, damp
+## over the foot, and here and there the plaster gone from the stones or bricks. All of it flat on the wall, under the windows.
+static func worn(b: Models.Builder, all: Array, y0: float, y1: float, m: K.Mass, salt: int, ramp: Array, damp := true) -> void:
+	for k in 4:
+		var f: Transform3D = all[k][0]
+		var w: float = all[k][1]
+		panel(b, f, -0.02, w + 0.02, y1 - 0.09, y1 - 0.035, 0.02, ramp[1], PixelArt.Surf.PLASTER)  # not to the top: it would show through the roof
+		if w < 0.7:
+			continue
+		if damp:
+			var from := 0.0
+			for i in 3:  # its edge goes up and down
+				var to := w * (i + 0.8 + 0.4 * K.rnd(i, salt + k)) / 3.0 if i < 2 else w
+				panel(b, f, from, to, y0, y0 + 0.05 + 0.1 * K.rnd(i, salt + k + 9), 0.006, ramp[1].lerp(ramp[2], 0.4), PixelArt.Surf.PLASTER)
+				from = to
+		var n := maxi(2, roundi((y1 - 0.09 - y0) / 0.17))
+		for i in n:
+			for end: int in 2:
+				var long := 0.2 if (i + k + end) % 2 else 0.12
+				var a := lerpf(y0, y1 - 0.09, float(i) / n)
+				var c := lerpf(y0, y1 - 0.09, (i + 1.0) / n) - 0.02
+				panel(b, f, 0.0 if end == 0 else w - long, long if end == 0 else w, a, c, 0.014, FIELD[3 + (i + k + end) % 2], PixelArt.Surf.PLASTER)
+		if K.rnd(k, salt + 17) < 0.8:
+			var brick := K.rnd(k, salt + 19) < 0.5
+			var x := lerpf(0.36, w - 0.36, K.rnd(k, salt + 21))
+			var y := y0 + 0.13 if K.rnd(k, salt + 23) < 0.5 else y1 - 0.24
+			var size := 0.17 + 0.09 * K.rnd(k, salt + 25)
+			var rim := []
+			for i in 7:
+				var a := i * TAU / 7.0
+				var r := size * (0.7 + 0.5 * K.rnd(i, salt + k * 11))
+				rim.append(f * Vector3(clampf(x + cos(a) * r * 1.35, 0.22, w - 0.22), clampf(y + sin(a) * r * 0.75, y0, y1 - 0.09), 0.009))
+			for i in range(1, 6):
+				face(b, [rim[0], rim[i], rim[i + 1]], BRICK[2] if brick else FIELD[1], f.basis.z, PixelArt.Surf.BRICK if brick else PixelArt.Surf.ROCK)
+	var _unused := m
 
 
 ## A gable roof over a box. along: "x" or "z", the way its ridge runs. Fills the gables with `ramp`, tiles over them,
@@ -161,8 +253,8 @@ static func room(b: Models.Builder, x0: float, x1: float, z0: float, z1: float, 
 static func gable(b: Models.Builder, x0: float, x1: float, z0: float, z1: float, y: float, rise: float, along: String, salt: int, ramp := WHITE, tiles := K.TILE, over := 0.13, rows := 4) -> void:
 	var m := K.mass(y - 0.4, y + rise + 0.2)
 	var drop := over * rise / ((z1 - z0) * 0.5 if along == "x" else (x1 - x0) * 0.5)
-	var e := y - drop
-	var t := y + rise + 0.03
+	var e := y - drop + 0.035  # a finger over the walls, or their tops show through
+	var t := y + rise + 0.035
 	if along == "x":
 		var zm := (z0 + z1) * 0.5
 		for s in [-1.0, 1.0]:
@@ -198,6 +290,12 @@ static func door(b: Models.Builder, f: Transform3D, x: float, w: float, h: float
 	panel(b, f, x - w * 0.5, x + w * 0.5, y, y + h, 0.045, K.HOLE if open else ramp[2], PixelArt.Surf.BOARDS if not open else -1)
 	for s in [-1.0, 1.0]:
 		K.beam(b, f * Vector3(x + s * (w * 0.5 + 0.03), y, 0.04), f * Vector3(x + s * (w * 0.5 + 0.03), y + h, 0.04), 0.07, K.WOOD, salt, m)
+	if not open:  # two bands, a ring; and a worn step before it
+		for t: float in [0.2, 0.74]:
+			panel(b, f, x - w * 0.5, x + w * 0.5, y + h * t, y + h * t + 0.05, 0.055, ramp[0])
+		panel(b, f, x + w * 0.24, x + w * 0.24 + 0.05, y + h * 0.46, y + h * 0.46 + 0.07, 0.06, OCHRE[4])
+	if y < 0.01:
+		K.block(b, Transform3D(f.basis, f * Vector3(x, -0.06, 0.13)), Vector3(w + 0.16, 0.11, 0.22), SLAB, salt + 3)
 	K.beam(b, f * Vector3(x - w * 0.5 - 0.08, y + h + 0.03, 0.05), f * Vector3(x + w * 0.5 + 0.08, y + h + 0.03, 0.05), 0.09, K.WOOD, salt + 1, m)
 
 

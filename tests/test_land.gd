@@ -421,6 +421,8 @@ func _nearest_chunk(g: Node) -> void:
 	check(marked >= 2, "both chunks are dirty: %d" % marked)
 	var waiting: Array = g._dirty_chunks.keys()
 	g._process(0.0)
+	check(g._dirty_chunks.size() == marked, "first the ground alone: %d of %d left" % [g._dirty_chunks.size(), marked])
+	g._process(0.0)
 	check(g._dirty_chunks.size() == marked - 1, "one dirty chunk is rebuilt in a frame: %d of %d left" % [g._dirty_chunks.size(), marked])
 	var rebuilt := Vector2i.MAX
 	var rebuilt_d := INF

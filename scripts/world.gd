@@ -29,6 +29,17 @@ const ISLANDS := [
 const OUTPOSTS := [
 	{"name": "Kythera", "about": "Spartan fort", "model": "spartan_fort", "center": Vector2(238.4, 97.6), "half": Vector2(11.9, 9.7), "high": 2.05},
 ]
+## Small rocks with something on them that soldiers can take (user, 2026-12-24: "I want more neutral objectives on the
+## map"; plans/neutral-places.md): outposts with a "kind", flat, with a beach to the south where soldiers land. The map maker
+## places them (Archipelago), Places runs them. How many lighthouses a map has stands in the rules sheet; one lair on each.
+const SITES := {
+	"lighthouse": {"names": ["Pharos", "Tainaron", "Kaphereus"], "about": "Old lighthouse", "model": "lighthouse"},
+	"lair": {"names": ["Telchinis"], "about": "Forge of the Telchines", "model": "telchines_lair"},
+}
+const SITE_HALF := Vector2(9.6, 8.0)  # the models are made for this size and stand on its north part, ...
+const SITE_HIGH := 0.7                # ... this high over the sea
+const SITE_BEACH := Vector2(1.5, 4.5) # south of the middle the ground sinks to a beach between these two
+const SITE_LAND := 1000               # sites count from here where a number tells the land one walks on (ground)
 const REGION_NAMES := {"west": "the Greek islands", "east": "the Jade isles"}
 
 ## What New game chose for the map: {seed, size, island_size, fertile, variety, shape, maker}; {} is the fixed map.
@@ -52,15 +63,35 @@ var harbours: Array[Vector2] = []   # per island, the head of its main bay
 var summits: Array = []             # the mountains, IslandMaker.Summit each
 var stacks := {}    # Vector2i -> true: single rocks standing in the sea
 var outposts := {}  # Vector2i -> T: the land and shallows of the OUTPOSTS, and rock where quay and pier stand
+var searches := 0   # for a way of soldiers or a road so far, for the tests
+var _ways := {}     # [from, to, limit, who] -> the tiles between them, as of _ways_of
+var _ways_of := []
+var _lands := {}    # [ground, who] -> what _look_for_way knows of it
+var shut := {}      # tiles of `sites` where only the Telchines get through: the gate of their lair while its walls hold
+var sites := {}     # Vector2i -> SITE_LAND + the number in `posts`: where one can walk on the SITES
 var land: Land      # the fine surface made from the fields, once the game draws it
 var island := {}    # land Vector2i -> index into islands
 var islands: Array = []
 var occupant := {}  # Vector2i -> building Dictionary
 var buildings: Array[Dictionary] = []
+var foreign: Array[Dictionary] = []  # what the other player built (multiplayer): it stands in `occupant` and in the picture, but no rule here runs it
+var rival := "the other player"      # ... and their name
+var colour := 0                      # ... our colour (Net.COLOURS), and
+var rival_colour := 1                # ... theirs
+var home := 0                        # the island the player starts on; in multiplayer the host
+var second := -1                     # multiplayer: the island the second player starts on; it grows what the first one does
+var trading := false                 # ... whether each opens his harbours to the other's ships
+var places := {}                     # how the lighthouses stand and where shipwrecks lie (Places)
+var market := {}                     # what the neutrals have, and what the player offers (Market)
+var war := false                     # ... and whether the two are at war
+var start_gold := -1                 # ... what each settler brings, -1: as the rules sheet says
+var pins := []                       # goods whose production the player watches: [[island, good], ...] (PinsPanel)
+var guest_state := ""                # ... the host keeps the other's game with his own (Net), packed
 var types := {}     # building id -> definition from data/buildings.json
 var gen := 0        # bumped whenever buildings, their tiles or field owners change
 var road_touch := {}  # tiles of the last change that are or were a road or path
 
+var _kinds := PackedByteArray()  # see kinds()
 var _igen := -1
 var _next_pid := 1
 var _by := {}          # island -> type -> Array of buildings
@@ -68,10 +99,13 @@ var _depots := {}      # island -> depots, in buildings order
 var _depot_list: Array[Dictionary] = []
 var _shops := {}       # island -> producers, in buildings order
 var _warehouses := {}  # island -> harbour count
+var _houses_on := {}   # island -> houses, in buildings order
+var _guards: Array[Dictionary] = []  # what archers may shoot from: harbours, towers, stockades
+var _foes: Array[Dictionary] = []    # the Telchines' stockades
 var _fields_of := {}   # producer pid -> field buildings placed for it
 var _claims := {}      # producer pid -> claimed tiles
 var _claim_taken := {} # area module -> unowned tiles already claimed
-var _cover := {}       # island -> tile -> {service type: true}
+var _cover := {}       # island -> service type -> [[middle, reach] of each]
 var _walk_ready := false
 var _walk_grids := {}  # island -> AStarGrid2D
 var _walk_box := {}    # island -> Rect2i
@@ -84,7 +118,7 @@ func load_types(path := "res://data/buildings.json") -> void:
 		if not r.has_section(id):
 			continue
 		var d: Dictionary = types[id]
-		for k in ["unlock", "unlock_east", "unlock_people", "cost", "cost_east", "upkeep", "reach", "boost"]:  # reach: how far a service (or a workshop that gives one) reaches
+		for k in ["unlock", "unlock_east", "unlock_people", "cost", "cost_east", "upkeep", "reach", "boost", "hp"]:  # reach: how far a service (or a workshop that gives one) reaches
 			if r.has_section_key(id, k):
 				d[k] = r.get_value(id, k)
 		if r.has_section_key(id, "workers"):
@@ -147,15 +181,22 @@ static func read_rules(text: String, wrong: Array[String]) -> ConfigFile:
 
 ## A flat map that is all one island (used by tests).
 func fill(c_: int, r_: int, t: T, region := "west") -> void:
+	foreign.clear()
+	home = 0
+	second = -1
 	cols = c_
 	rows = r_
 	terrain.clear()
+	_kinds.clear()
 	level.clear()
 	shelf.clear()
 	fields = {}
+	woods.clear()
 	rivers.clear()
 	water.clear()
 	outposts.clear()
+	sites.clear()
+	shut.clear()
 	posts = []
 	harbours.clear()
 	mine_spots = []
@@ -218,11 +259,48 @@ func outpost_at(p: Vector2) -> Dictionary:
 	return {}
 
 
+## A new site for the map maker, the n-th of its kind.
+static func site(kind: String, n: int) -> Dictionary:
+	var names: Array = SITES[kind]["names"]
+	return {"name": names[n % names.size()], "about": SITES[kind]["about"], "model": SITES[kind]["model"], "kind": kind,
+		"center": Vector2.ZERO, "half": SITE_HALF, "high": SITE_HIGH}
+
+
+## The constants of an outpost's model (BUILT, FIRE...), {} while there is no such model.
+static func post_model(o: Dictionary) -> Dictionary:
+	var f := "res://scripts/models/grown/%s.gd" % o["model"]
+	var c: Dictionary = (load(f) as GDScript).get_script_constant_map() if ResourceLoader.exists(f) else {}
+	return c if c.has("BUILT") else {}
+
+
+## The ground under an outpost's buildings, where nobody walks, as boxes round its middle.
+static func built_on(o: Dictionary) -> Array:
+	var model := post_model(o)
+	if model:
+		return model["BUILT"]
+	return [Rect2(-3, -5.5, 6, 6)] if o.get("kind") == "lighthouse" else []  # what stands in for it: Places
+
+
 ## Puts the outposts' tiles into the terrain: rock nobody builds on. Again after loading, as saves keep the terrain and an
 ## older one knows only the sea there.
 func stand_outposts() -> void:
 	for h: Vector2i in outposts:
 		terrain[h] = outposts[h]
+	_kinds.clear()
+
+
+## What every tile is, in the order of `terrain`: for the autosave, which would take 60 ms to get it out of the dictionary
+## of a big map. Whoever changes the terrain in a running game does it with _turn().
+func kinds() -> PackedByteArray:
+	if _kinds.is_empty():
+		_kinds = PackedByteArray(terrain.values())
+	return _kinds
+
+
+func _turn(h: Vector2i, to: T) -> void:
+	terrain[h] = to
+	if _kinds:
+		_kinds[h.y * cols + h.x] = to
 
 
 ## A field's value at any point, smoothly between the tiles.
@@ -371,8 +449,7 @@ func refit_harbour(b: Dictionary) -> void:
 		b["rot"] = s[1]
 	for t: Vector2i in b["tiles"]:
 		occupant[t] = b
-		if terrain[t] == T.FOREST:
-			terrain[t] = T.GRASS
+		_fell(t)
 	if b["tiles"] != old:
 		gen += 1
 		_note_change(old, false)
@@ -426,14 +503,14 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 			continue  # on a bridge
 		if not terrain.has(h) or (terrain[h] not in BUILDABLE and not (terrain[h] in WATER and not wet.is_empty())):
 			return "Can't build on water or mountains"
-		if occupant.has(h):
+		if occupant.has(h) and not (id == "gate" and occupant[h]["type"] in ["wall"] + ROADS) and not (id == "watchtower" and occupant[h]["type"] == "wall"):
 			return "Something is already built here"
 		for k in fp:
 			if Tile.distance(h, k) == 1 and (cliff(h, k) or absi(level.get(h, 0) - level.get(k, 0)) >= STEEP):
 				return "Too steep: a cliff runs through here" if cliff(h, k) else "Too steep to build on"
 	var isl: Dictionary = islands[island[fp[0]]]
 	var belongs: String = types[id].get("region", "west")
-	if belongs != "any" and belongs != isl.get("region", "west"):
+	if belongs != "any" and belongs != isl.get("region", "west") and not _moving:  # a woodcutter from when the Jade isles had them may still be moved
 		return "Only on " + REGION_NAMES[belongs]
 	if types[id].has("fertility") and types[id]["fertility"] not in isl["fertility"] and not _moving and not free_land:  # a clay pit from when there was clay everywhere may still be moved
 		return "%s has no %s" % [isl["name"], types[id]["fertility"]]
@@ -451,6 +528,8 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 				var s: Dictionary = spot_at.get(fp[0], {})
 				if s.is_empty() or s["ore"] != types[id]["fertility"] or not fp.all(func(t: Vector2i) -> bool: return t in s["tiles"]):
 					return "Only on the marked spots with %s in the rock" % types[id]["fertility"]
+	if id == "trees" and terrain[fp[0]] == T.FOREST:
+		return "Trees grow here already"
 	if types[id].has("module_of"):
 		var parent: String = types[id]["module_of"]
 		var radius: int = types[parent]["area"]["radius"]
@@ -461,6 +540,52 @@ func check(id: String, origin: Vector2i, rot: int) -> String:
 
 ## Whether a road may run through a tile: open, dry land on the same island, or road already.
 const ROADS := ["path", "road"]  # dirt path, stone road
+const FORTS := ["wall", "gate", "watchtower", "harbourtower"]  # what stands in the way of enemies and can be broken
+const JOINS := ["wall", "gate", "watchtower"]  # ... and joins into one city wall
+const NORTH_ON := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+
+
+## Whether walls keep somebody out of a tile: our people pass only our gates, the enemy none of ours, we none of his.
+func walled(h: Vector2i, enemy := false) -> bool:
+	var o: Dictionary = occupant.get(h, {})
+	if o.is_empty() or o["type"] not in FORTS:
+		return false
+	return o["type"] != "gate" or enemy or o.has("foreign")
+
+
+## Which neighbours a piece of city wall joins: 1 north, 2 east, 4 south, 8 west.
+func joins(h: Vector2i) -> int:
+	var out := 0
+	for k in 4:
+		if occupant.get(h + NORTH_ON[k], {}).get("type", "") in JOINS:
+			out |= 1 << k
+	return out
+
+
+## The tiles of a city wall drawn from a to b: along the longer way first, then round one corner.
+func wall_path(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = [a]
+	var d := b - a
+	var h := a
+	for axis: int in [0, 1] if absi(d.x) >= absi(d.y) else [1, 0]:
+		for k in absi(d[axis]):
+			h[axis] += signi(d[axis])
+			out.append(h)
+	return out
+
+
+## What the wall tool builds on a tile: a wall, a gate where a road passes, "" where wall stands already, or why not.
+func wall_piece(h: Vector2i, isle: int) -> String:
+	if island.get(h, -1) != isle:
+		return "Not over the water"
+	var o: Dictionary = occupant.get(h, {})
+	if o and o["type"] in JOINS:
+		return ""
+	if o and o["type"] in ROADS and terrain[h] != T.RIVER:
+		return "gate"
+	if o:
+		return "Something is already built here"
+	return "wall" if terrain[h] in BUILDABLE else "Can't build on water or mountains"
 
 
 func is_road(h: Vector2i) -> bool:
@@ -471,7 +596,7 @@ func road_ok(h: Vector2i, isle: int, bridge := false) -> bool:
 	if island.get(h, -1) != isle:
 		return false
 	if occupant.has(h):
-		return is_road(h)
+		return is_road(h) or occupant[h]["type"] == "gate"
 	return terrain.get(h, T.DEEP) in BUILDABLE or (bridge and terrain.get(h) == T.RIVER)
 
 
@@ -484,14 +609,7 @@ func road_path(a: Vector2i, b: Vector2i, limit := 6000) -> Array[Vector2i]:
 	var isle: int = island.get(a, -1)
 	if not road_ok(a, isle) or not road_ok(b, isle):
 		return [] as Array[Vector2i]
-	return _route(a, b, limit, func(from: Vector2i, to: Vector2i) -> float:
-		if not road_ok(to, isle, true) or cliff(from, to):
-			return -1.0
-		var step := absi(level.get(to, 0) - level.get(from, 0))
-		var wet: bool = terrain[to] == T.RIVER
-		if step > 1 and (wet or terrain[from] == T.RIVER):
-			return -1.0  # a gorge or a waterfall
-		return 0.4 if occupant.has(to) else (BRIDGE if wet else 1.0) + step * 1.5)
+	return _way(a, b, limit, "road").duplicate()
 
 
 ## The way a carrier walks from a to b over its island: quick on roads, slow through mountains,
@@ -524,10 +642,12 @@ const PATH_TIME := 0.45  # ... along a dirt path
 
 ## Seconds a carrier needs to cross a tile.
 func walk_time(h: Vector2i) -> float:
+	if sites.has(h):
+		return WALK_TIME
 	var o: Dictionary = occupant.get(h, {})
 	if o.get("type") == "road":
 		return ROAD_TIME
-	if o.get("type") == "path":
+	if o.get("type") in ["path", "gate"]:
 		return PATH_TIME
 	match terrain.get(h, T.GRASS):
 		T.ROCK: return WALK_TIME * 3.0
@@ -632,41 +752,192 @@ func claim_island(i: int, who := "player") -> void:
 	islands[i]["owner"] = who
 
 
-## The island's state for the map and the hint: yours, free to settle, or held by pirates.
+## The island's state for the map and the hint: yours, free to settle, or held by the Telchines.
 func owner_text(i: int) -> String:
 	match owner(i):
 		"player": return "your island"
-		"pirates": return "held by pirates"
+		"pirates": return "held by the Telchines"
+		"rival": return "held by %s" % rival
 	return "unsettled"
 
 
+## The land a tile belongs to for whoever walks: the number of its island, SITE_LAND and more on a site, -1 for none.
+func ground(h: Vector2i) -> int:
+	return island[h] if island.has(h) else sites.get(h, -1)
+
+
 ## Soldiers march over open land: not into the sea, up mountains or over a cliff.
-func can_march(from: Vector2i, to: Vector2i) -> bool:
-	return island.has(to) and island.get(from, -1) == island[to] and terrain[to] != T.ROCK and not cliff(from, to)
+func can_march(from: Vector2i, to: Vector2i, enemy := false) -> bool:
+	if sites.has(to):
+		return sites[to] == sites.get(from, -1) and (enemy or not shut.has(to))
+	return not walled(to, enemy) and island.has(to) and island.get(from, -1) == island[to] and terrain[to] != T.ROCK and not cliff(from, to)
+
+
+const WAYS := 3000  # ways of soldiers and roads that are remembered
 
 
 ## A route for soldiers between two points on one island: the tile path, pulled straight where open land allows
 ## (the way ships cut across the sea). Empty if there is no way.
-func march_route(from: Vector2, to: Vector2) -> PackedVector2Array:
+func march_route(from: Vector2, to: Vector2, enemy := false) -> PackedVector2Array:
 	var a := Tile.from_plane(from)
 	var b := Tile.from_plane(to)
-	if not island.has(a) or not island.has(b) or island[a] != island[b] or terrain[b] == T.ROCK:
+	if ground(a) < 0 or ground(a) != ground(b) or (terrain[b] == T.ROCK and not sites.has(b)):
 		return PackedVector2Array()
-	var steps := _route(a, b, 8000, func(f: Vector2i, n: Vector2i) -> float:
-		return walk_time(n) / WALK_TIME if can_march(f, n) else -1.0)
+	var steps := _march(a, b, enemy)
 	if steps.is_empty():
 		return PackedVector2Array()
-	return Tile.straighten(PackedVector2Array(steps.map(Tile.to_plane)), from, to, _open_line)
+	return Tile.straighten(PackedVector2Array(steps.map(Tile.to_plane)), from, to, _open_line.bind(enemy))
+
+
+## The tiles soldiers take from a to b, [] if there is no way: what _route finds with can_march and walk_time.
+func _march(a: Vector2i, b: Vector2i, enemy: bool) -> Array[Vector2i]:
+	return _way(a, b, 8000, "enemy" if enemy else "ours")
+
+
+## The same search as _route, for soldiers and roads, with each tile looked up once. Squads in a fight ask for the same way
+## every second, a road is drawn anew for each tile the mouse passes, and a search that finds none goes over the whole
+## island: each answer is kept until something is built, broken or opened.
+func _way(a: Vector2i, b: Vector2i, limit: int, who: String) -> Array[Vector2i]:
+	var now := [gen, shut.hash()]
+	if now != _ways_of or _ways.size() > WAYS:
+		_ways_of = now
+		_ways.clear()
+		_lands.clear()
+	var key := [a, b, limit, who]
+	if not _ways.has(key):
+		_ways[key] = _look_for_way(a, b, limit, who)
+	return _ways[key]
+
+
+func _look_for_way(a: Vector2i, b: Vector2i, limit: int, who: String) -> Array[Vector2i]:
+	searches += 1
+	var none: Array[Vector2i] = []
+	if a == b:
+		return [b] as Array[Vector2i]
+	var land: Dictionary = _lands.get_or_add([ground(a), who], {"who": who, "isle": island.get(a, -1), "site": sites.get(a, -1), "cost": {}, "ledge": {}, "level": {}, "wet": {}, "shut": []})
+	for part: Dictionary in land["shut"]:
+		if part.has(b) and not part.has(a):
+			return none
+	var costs: Dictionary = land["cost"]
+	var ledges: Dictionary = land["ledge"]
+	var levels: Dictionary = land["level"]
+	var wet: Dictionary = land["wet"]
+	var road := who == "road"
+	var came := {a: a}
+	var cost := {a: 0.0}
+	var heap: Array = [[Tile.distance(a, b) * 0.4, a]]
+	var seen := 0
+	var steps := PackedFloat64Array()
+	steps.resize(8)
+	_survey(a, land)
+	while not heap.is_empty() and seen < limit:
+		var cur: Vector2i = _heap_pop(heap)[1]
+		seen += 1
+		if seen == 400 and _is_cut_off(a, b, land, 300):  # mostly it is just the goal that nobody gets to: seen sooner from there
+			return none
+		if cur == b:
+			var path: Array[Vector2i] = [b]
+			while path[-1] != a:
+				path.append(came[path[-1]])
+			path.reverse()
+			return path
+		var ledge: float = ledges[cur]
+		for k in 8:
+			var n := cur + Tile.DIRS[k]
+			if not costs.has(n):
+				_survey(n, land)
+			var s: float = costs[n]
+			if s >= 0.0:
+				if absf(ledges[n] - ledge) >= CLIFF:
+					s = -1.0
+				elif road:
+					var up := absi(levels[n] - levels[cur])
+					if up > 1 and (wet.has(n) or wet.has(cur)):
+						s = -1.0  # a gorge or a waterfall
+					elif s >= 1.0:  # a road that is there costs the same however steep it is
+						s += up * 1.5
+			steps[k] = s
+		var so_far: float = cost[cur]
+		for k in 8:
+			var s := steps[k]
+			if s < 0.0:
+				continue
+			if k % 2:  # across a corner: not between two blocked tiles
+				if steps[k - 1] < 0.0 and steps[(k + 1) % 8] < 0.0:
+					continue
+				s *= 1.4142
+			var n := cur + Tile.DIRS[k]
+			var c := so_far + s
+			if c < cost.get(n, INF):
+				cost[n] = c
+				came[n] = cur
+				_heap_push(heap, [c + Tile.distance(n, b) * 0.4, n])
+	_is_cut_off(a, b, land, 1 << 20)  # so that the next one is told at once
+	return none
+
+
+## What a tile costs whoever goes this way, -1 where he doesn't get in, and how high it lies on a plateau: NAN where that
+## is no cliff.
+func _survey(h: Vector2i, land: Dictionary) -> void:
+	var on_site := sites.has(h)
+	var c := -1.0
+	if land["who"] == "road":
+		if road_ok(h, land["isle"], true):
+			c = 0.4 if occupant.has(h) else BRIDGE if terrain[h] == T.RIVER else 1.0
+		land["level"][h] = int(level.get(h, 0))
+		if terrain.get(h) == T.RIVER:
+			land["wet"][h] = true
+		on_site = false
+	elif on_site:
+		if sites[h] == land["site"] and (land["who"] == "enemy" or not shut.has(h)):
+			c = walk_time(h) / WALK_TIME
+	elif island.has(h) and island[h] == land["isle"] and terrain[h] != T.ROCK and not walled(h, land["who"] == "enemy"):
+		c = walk_time(h) / WALK_TIME
+	land["cost"][h] = c
+	land["ledge"][h] = float(shelf.get(h, 0)) if not on_site and terrain.get(h, T.DEEP) in BUILDABLE else NAN
+
+
+## Whether no way can lead from a to b, looked at backwards from b over `most` tiles. False also means: not known. The part
+## of the land that is closed off is remembered.
+func _is_cut_off(a: Vector2i, b: Vector2i, land: Dictionary, most: int) -> bool:
+	var costs: Dictionary = land["cost"]
+	var ledges: Dictionary = land["ledge"]
+	var part := {b: true}
+	var list: Array[Vector2i] = [b]
+	var k := 0
+	while k < list.size():
+		if k >= most:
+			return false
+		var h := list[k]
+		k += 1
+		if not costs.has(h):
+			_survey(h, land)
+		if costs[h] < 0.0:
+			continue  # nobody gets in here
+		for d in Tile.DIRS:
+			var from := h + d
+			if part.has(from) or (sites.get(from, -1) if land["site"] >= 0 else island.get(from, -1)) != (land["site"] if land["site"] >= 0 else land["isle"]):
+				continue
+			if not costs.has(from):
+				_survey(from, land)
+			if absf(ledges[from] - ledges[h]) >= CLIFF:
+				continue
+			if from == a:
+				return false
+			part[from] = true
+			list.append(from)
+	land["shut"].append(part)
+	return true
 
 
 ## Whether a straight march between two points crosses only open land, with no cliff in the way.
-func _open_line(a: Vector2, b: Vector2) -> bool:
+func _open_line(a: Vector2, b: Vector2, enemy := false) -> bool:
 	var d := b - a
 	var last := Tile.from_plane(a)
 	for k in int(d.length() / 0.4) + 1:
 		var h := Tile.from_plane(a + d * (k * 0.4 / maxf(d.length(), 0.001)))
 		if h != last:
-			if not can_march(last, h) or walk_time(h) > WALK_TIME * 1.5:  # keeps to open ground, round woods and yards
+			if not can_march(last, h, enemy) or walk_time(h) > WALK_TIME * 1.5:  # keeps to open ground, round woods and yards
 				return false
 			last = h
 	return true
@@ -754,7 +1025,38 @@ func _nearest_area(b: Dictionary, area: Dictionary, taken: Dictionary, want := -
 	return hs
 
 
+## What people have done to the trees: tile -> true where they planted some, false where a building once stood. Building
+## on trees removes them for good, and planting makes the tile forest again, no field of its own (user, 2026-12-25).
+var woods := {}
+
+
+func _fell(h: Vector2i) -> void:
+	woods[h] = false
+	if terrain[h] == T.FOREST:
+		_turn(h, T.GRASS)
+
+
+## Trees on a tile: from now on it is forest like any other, for whichever woodcutter works it.
+func plant(h: Vector2i) -> void:
+	woods[h] = true
+	_turn(h, T.FOREST)
+	gen += 1
+	_note_change([h], false)
+	changed.emit([h])
+
+
+## The planted trees of a tile go, without anything built there (the other player's are told apart like this).
+func unplant(h: Vector2i) -> void:
+	_fell(h)
+	gen += 1
+	_note_change([h], false)
+	changed.emit([h])
+
+
 func place(id: String, origin: Vector2i, rot: int) -> Dictionary:
+	if id == "trees":
+		plant(origin)
+		return {"type": id, "tiles": [origin], "island": island.get(origin, -1), "planted": true}  # nothing that stands on its own
 	var b := add(id, footprint(id, origin, rot))
 	b["rot"] = rot
 	return b
@@ -770,8 +1072,7 @@ func add(id: String, tiles: Array[Vector2i], find_owner := true) -> Dictionary:
 		b["tier"] = int(types[id]["tier"])
 	for h in tiles:
 		occupant[h] = b
-		if terrain[h] == T.FOREST:
-			terrain[h] = T.GRASS  # building clears the trees
+		_fell(h)
 	buildings.append(b)
 	gen += 1
 	_note_change(tiles, false)
@@ -926,8 +1227,7 @@ func move(b: Dictionary, origin: Vector2i, rot: int) -> void:
 	b["rot"] = rot
 	for t: Vector2i in b["tiles"]:
 		occupant[t] = b
-		if terrain[t] == T.FOREST:
-			terrain[t] = T.GRASS
+		_fell(t)
 	if b.has("owner"):  # a field works for the farm it lies at now, as if it had just been laid there
 		b.erase("owner")
 		gen += 1  # its old farm must not count it any more
@@ -1050,8 +1350,103 @@ func join_villas() -> Array:
 	return out
 
 
+## Everything that stands on the land, whosever it is.
+func standing() -> Array[Dictionary]:
+	return buildings + foreign if foreign else buildings
+
+
+## A building of the other player, on exact tiles. What stood there of theirs goes.
+func add_foreign(id: String, tiles: Array[Vector2i], known := {}) -> Dictionary:
+	var b := {"type": id, "tiles": tiles, "island": island.get(tiles[0], -1), "foreign": true}
+	if is_house(id):
+		b["tier"] = int(types[id]["tier"])
+	b.merge(known, true)
+	for h in tiles:
+		occupant[h] = b
+		_fell(h)
+	foreign.append(b)
+	gen += 1
+	_note_change(tiles, false)
+	changed.emit(tiles)
+	return b
+
+
+func remove_foreign(b: Dictionary) -> void:
+	for t: Vector2i in b["tiles"]:
+		if is_same(occupant.get(t), b):
+			occupant.erase(t)
+	for k in foreign.size():  # by what it is, not by what it says: comparing them all would be slow
+		if is_same(foreign[k], b):
+			foreign.remove_at(k)
+			break
+	gen += 1
+	_note_change(b["tiles"], b["type"] in ROADS)
+	changed.emit(b["tiles"])
+
+
+# --- two players --------------------------------------------------------------------
+
+## Large, medium or small (0 to 2). The made islands say it themselves, those made by hand go by their radius.
+static func class_of(isle: Dictionary) -> int:
+	if isle.has("class"):
+		return isle["class"]
+	return 0 if isle["radius"] > 75.0 else 1 if isle["radius"] > 45.0 else 2
+
+
+## Whether a town can begin on an island: Greek, and not one of the small ones.
+static func can_start(isle: Dictionary) -> bool:
+	return isle.get("region", "west") == "west" and class_of(isle) < 2
+
+
+## The islands a second player may begin on: nobody's (nor given up by the first one, who began there), Greek, and not small, unless only small ones are left.
+func starts() -> Array:
+	var free := range(mini(islands.size(), harbours.size())).filter(func(i: int) -> bool: return owner(i) == "" and region(i) == "west" and i != home)
+	var good := free.filter(func(i: int) -> bool: return can_start(islands[i]))
+	return good if good else free
+
+
+## The player begins on this island instead of Thera, which is free then. Call it before anything is built.
+func set_home(i: int) -> void:
+	if i <= 0 or i >= islands.size() or i == home:
+		return
+	islands[home]["owner"] = ""
+	home = i
+	claim_island(i)
+	_grow_as_thera(i)
+	find_mine_spots()
+
+
+## Makes an island the second player's home: it grows all that Thera grows, as the first one's home does, so both start alike.
+func set_second(i: int) -> void:
+	second = i
+	if i < 0:
+		return
+	_grow_as_thera(i)
+	find_mine_spots()
+
+
+func _grow_as_thera(i: int) -> void:
+	var grows: Array = islands[i]["fertility"].duplicate()
+	for f: String in islands[0]["fertility"]:
+		if f not in grows:
+			grows.append(f)
+	islands[i]["fertility"] = grows
+
+
+## The same number on two computers: the same land.
+func shape_code() -> int:
+	var out := [cols, rows, map_seed, home, second, island.size()]
+	for i in islands.size():
+		out.append([islands[i]["name"], Vector2i((islands[i]["center"] as Vector2) * 10.0), islands[i]["fertility"].size()])
+	var n := 0
+	for h: Vector2i in level:
+		n = (n * 31 + int(level[h]) * 7 + h.x + h.y * 3) & 0xffffffff
+	out.append(n)
+	return hash(out)
+
+
 func remove_at(h: Vector2i) -> Dictionary:
-	if not occupant.has(h):
+	if not occupant.has(h) or occupant[h].has("foreign"):
 		return {}
 	var b: Dictionary = occupant[h]
 	for t: Vector2i in b["tiles"]:
@@ -1075,6 +1470,9 @@ func ensure_index() -> void:
 	_depot_list.clear()
 	_shops.clear()
 	_warehouses.clear()
+	_houses_on.clear()
+	_guards.clear()
+	_foes.clear()
 	_fields_of.clear()
 	_claims.clear()
 	_claim_taken.clear()
@@ -1105,6 +1503,12 @@ func ensure_index() -> void:
 			_shops[isle].append(b)
 		if id == "warehouse":
 			_warehouses[isle] = int(_warehouses.get(isle, 0)) + 1
+		if def.has("tier"):
+			_houses_on.get_or_add(isle, []).append(b)
+		if id == "warehouse" or def.has("guard"):
+			_guards.append(b)
+		if def.get("enemy", false):
+			_foes.append(b)
 		if b.has("owner"):
 			var op: int = b["owner"].get("_pid", -1)
 			if op >= 0:
@@ -1159,9 +1563,38 @@ func of_type(isle: int, id: String) -> Array:
 	return _by.get(isle, {}).get(id, [])
 
 
+## Those of a type on all islands.
+func everywhere(id: String) -> Array:
+	ensure_index()
+	var out := []
+	for isle in _by:
+		out.append_array(_by[isle].get(id, []))
+	return out
+
+
 func warehouse_count(isle: int) -> int:
 	ensure_index()
 	return int(_warehouses.get(isle, 0))
+
+
+func houses_on(isle: int) -> Array:
+	ensure_index()
+	return _houses_on.get(isle, [])
+
+
+func guards() -> Array[Dictionary]:
+	ensure_index()
+	return _guards
+
+
+func foes() -> Array[Dictionary]:
+	ensure_index()
+	return _foes
+
+
+## Whether one of our buildings still stands. (buildings.has() compares it with every other, field by field.)
+func still_here(b: Dictionary) -> bool:
+	return not b.is_empty() and not b.has("foreign") and is_same(occupant.get(b["tiles"][0]), b)
 
 
 func depots() -> Array[Dictionary]:
@@ -1177,24 +1610,15 @@ func shops_on(isle: int) -> Array:
 ## True when a building of this type on the same island reaches the tile.
 func covered(isle: int, h: Vector2i, type: String) -> bool:
 	ensure_index()
-	return _cover.get(isle, {}).get(h, {}).has(type)
+	for c: Array in _cover.get(isle, {}).get(type, []):
+		if Tile.distance(h, c[0]) <= c[1]:
+			return true
+	return false
 
 
 func _mark_cover(b: Dictionary) -> void:
-	var reach: int = types[b["type"]].get("reach", 0)
-	var c := hub(b)
-	var isle: int = b["island"]
-	if not _cover.has(isle):
-		_cover[isle] = {}
-	var tiles: Dictionary = _cover[isle]
-	var id: String = b["type"]
-	for dy in range(-reach - 1, reach + 2):
-		for dx in range(-reach - 1, reach + 2):
-			var h := c + Vector2i(dx, dy)
-			if Tile.distance(h, c) <= reach:
-				if not tiles.has(h):
-					tiles[h] = {}
-				tiles[h][id] = true
+	var types_here: Dictionary = _cover.get_or_add(b["island"], {})
+	types_here.get_or_add(b["type"], []).append([hub(b), int(types[b["type"]].get("reach", 0))])
 
 
 func _claim_now(b: Dictionary, area: Dictionary, older: Dictionary) -> Array[Vector2i]:
@@ -1269,7 +1693,7 @@ func _store_walk_cell(isle: int, h: Vector2i) -> void:
 	var grid: AStarGrid2D = _walk_grids[isle]
 	if not grid.is_in_boundsv(h):
 		return
-	var blocked: bool = island.get(h, -1) != isle or terrain.get(h, T.DEEP) in WATER
+	var blocked: bool = island.get(h, -1) != isle or terrain.get(h, T.DEEP) in WATER or (walled(h) and occupant[h]["type"] != "harbourtower")
 	grid.set_point_solid(h, blocked)
 	if not blocked:
 		grid.set_point_weight_scale(h, walk_time(h) / ROAD_TIME)

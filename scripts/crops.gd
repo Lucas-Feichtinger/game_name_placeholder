@@ -33,6 +33,12 @@ static func sow(w: World, tiles: Array[Vector2i], changed: Array = [], kept: Var
 			me.kind = w.occupant[h]["type"]
 			me._work(h, w.types[me.kind]["ground"])
 			cache[h] = _copy(me.found)
+		elif w.woods.get(h, false):
+			me.found = {}
+			me.r.seed = hash(h) + 1
+			me.kind = "trees"
+			me._work(h, "forest")
+			cache[h] = _copy(me.found)
 	return _gather(tiles, cache)
 
 
@@ -115,8 +121,16 @@ func _work(h: Vector2i, ground: String) -> void:
 	var mid := Tile.to_plane(h)
 	match ground:
 		"field":
+			var stands := pick(h, 33)  # here sheaves dry on a cleared spot, there a scarecrow
 			for p in _rows(h, Vector2(0.53, 0.26), 0.55):
+				if stands < 0.13 and p.distance_to(mid + Vector2(0, 0.1)) < 0.62 or stands > 0.95 and p.distance_to(mid) < 0.3:
+					continue
 				put("plant:wheat", _on(p), r.randf_range(-0.05, 0.05), r.randf_range(0.92, 1.08), h)
+			if stands < 0.13:
+				for q: Vector2 in [Vector2(-0.34, 0.0), Vector2(0.3, -0.12), Vector2(0.0, 0.32)]:
+					plant("stook%d" % (r.randi() % 2), mid + q, r.randf_range(0.92, 1.08), h)
+			elif stands > 0.95:
+				put("plant:strawman0", _on(mid), r.randf_range(-0.4, 0.4), 1.15, h)
 			for i in Tile.SIDES:  # stones cleared from the soil and dropped along its edge: heaps here and there, no wall
 				if not _mine(h + Tile.EDGES[i]):
 					var line := _border(h, i, -0.06)
@@ -124,11 +138,20 @@ func _work(h: Vector2i, ground: String) -> void:
 						if r.randf() < 0.6:
 							rock("chips" if r.randf() < 0.65 else "block", line[r.randi() % line.size()], r.randf_range(0.34, 0.62), 0.05, h, r.randf() * TAU)
 		"flax":
+			var dries := pick(h, 33) < 0.14
+			if dries:
+				for q: Vector2 in [Vector2(-0.34, 0.05), Vector2(0.32, -0.1), Vector2(0.02, 0.34)]:
+					plant("flaxstook0", mid + q, r.randf_range(0.92, 1.08), h)
 			for p in _rows(h, Vector2(0.3, 0.28), 0.53):
+				if dries and p.distance_to(mid + Vector2(0, 0.1)) < 0.62:
+					continue
 				plant("flax", p + _off(0.05), r.randf_range(0.85, 1.15), h)
 		"vines":
 			for p in _rows(h, Vector2(1.2, 0.8), 0.6):
 				put("plant:vine", _on(p), 0.0, 1.0, h)
+			if pick(h, 34) < 0.3:  # the harvest stands between the rows
+				var row := ceili(mid.y / 0.8) * 0.8 - 0.4
+				put("plant:grapebasket0", _on(Vector2(mid.x + r.randf_range(-0.4, 0.4), row + sin(mid.x * 0.6 + row * 0.1) * 0.09)), r.randf_range(-0.3, 0.3), 1.0, h)
 		"grove":
 			var groves := 0
 			for p in _rows(h, Vector2(1.2, 1.15), 0.62):
@@ -139,11 +162,28 @@ func _work(h: Vector2i, ground: String) -> void:
 		"pasture", "goatpasture":
 			_scatter(h, "tuft", 3, 0.6, Color("a9b25a") if ground == "pasture" else Color("c0ad62"))
 			_scatter(h, "bloom", 1, 0.2, Color("f4f0e2"))
-			_scatter(h, "sheep" if ground == "pasture" else "goat", 1, 0.7)
+			var stock := "ewe" if ground == "pasture" else "nanny"
+			var stands := pick(h, 33)
+			if stands < 0.1:
+				put("plant:trough0", _on(mid), r.randf_range(-0.5, 0.5), 1.0, h)
+			elif stands < 0.2:
+				plant("haycock0", near(mid, 0.2), r.randf_range(0.9, 1.1), h)
+			elif stands < 0.85:
+				var turn := r.randf() * TAU  # two graze side by side, now and then one alone
+				var at := near(mid, 0.18)
+				put("plant:%s%d" % [stock, 1 + 2 * (r.randi() % 2)] if r.randf() < 0.6 else "plant:%s0" % stock, _on(at), turn, r.randf_range(0.95, 1.1), h)
+				if stands < 0.45:
+					put("plant:%s%d" % [stock, r.randi() % 3], _on(at + Vector2.from_angle(-turn + PI * 0.5) * 0.42), turn + r.randf_range(-0.5, 0.5), r.randf_range(0.8, 1.0), h)
+			_hurdles(h)
 		"paddy":
 			for p in _rows(h, Vector2(0.3, 0.3), 0.7):
 				put("plant:rice%d" % (r.randi() % 3), _on(p + _off(0.03)), r.randf_range(-0.35, 0.35), r.randf_range(0.88, 1.12), h)
 			_banks(h)
+			var stands := pick(h, 33)
+			if stands < 0.1:
+				put("plant:heron0", _on(near(mid, 0.4)), r.randf() * TAU, 1.1, h)
+			elif stands > 0.95:
+				put("plant:strawman1", _on(mid), r.randf_range(-0.4, 0.4), 1.1, h)
 		"bamboo":
 			if world.types[kind].has("module_of"):
 				for p in _rows(h, Vector2(0.6, 0.58), 0.52):
@@ -156,13 +196,13 @@ func _work(h: Vector2i, ground: String) -> void:
 				plant("herb%d" % herb, p + _off(0.03), r.randf_range(0.88, 1.15), h)
 		"lacquertrees":
 			for p in _rows(h, Vector2(1.0, 1.0), 0.56):
-				put("plant:tapped%d" % (r.randi() % 3), _on(p + _off(0.12)), r.randf_range(-0.7, 0.7), r.randf_range(0.9, 1.12), h)  # the cuts to the front
+				put("plant:tapped%d" % (r.randi() % 3), _on(p + _off(0.12)), r.randf_range(-0.7, 0.7), r.randf_range(0.9, 1.12), h, Color(1.0, 1.0, 0.9).lerp(Color(1.45, 0.78, 0.55), r.randf()))  # the cuts to the front, leaves on the turn
 		"mulberries":
-			for p in _rows(h, Vector2(0.86, 0.82), 0.56):
+			for p in _rows(h, Vector2(1.0, 0.98), 0.56):
 				plant("mulberry%d" % (r.randi() % 3), p + _off(0.08), r.randf_range(0.88, 1.1), h)
 			if r.randf() < 0.3:
 				plant("leafbasket0", near(mid, 0.55), 1.0, h)
-		"forest":  # trees the lumberjack has planted
+		"forest":  # trees planted for a woodcutter
 			for n in 2:
 				tree(TREES[r.randi() % TREES.size()], near(mid, 0.7), h, n)
 			_scatter(h, "scrub", 1, 0.35)
@@ -253,6 +293,29 @@ func _banks(h: Vector2i) -> void:
 			put("plant:ricebank%d" % (r.randi() % 2), _on(line[k]), atan2(-along.y, along.x), r.randf_range(0.9, 1.1), h)
 
 
+## The wattle fence round a pasture. Here and there one hurdle has been lifted out, for the herdsman.
+func _hurdles(h: Vector2i) -> void:
+	for i in Tile.SIDES:
+		if _mine(h + Tile.EDGES[i]):
+			continue
+		var line := _border(h, i, 0.13)
+		var length := 0.0
+		for k in line.size() - 1:
+			length += line[k].distance_to(line[k + 1])
+		var count := maxi(1, roundi(length / WALL))
+		var at := 0.0
+		var n := 0
+		for k in line.size() - 1:
+			var step := line[k].distance_to(line[k + 1])
+			while n < count and (n + 0.5) * length / count <= at + step:
+				var p := line[k].lerp(line[k + 1], ((n + 0.5) * length / count - at) / maxf(step, 0.001))
+				var along := (line[k + 1] - line[k]).normalized()
+				if n != 1 or pick(h, 40 + i) > 0.12:
+					put("plant:hurdle%d" % (r.randi() % 3), _on(p), atan2(-along.y, along.x), length / count / WALL, h)
+				n += 1
+			at += step
+
+
 ## The dry-stone wall round an olive grove, following its outline, with a gate on the side nearest the farm.
 func _wall(h: Vector2i) -> void:
 	for i in Tile.SIDES:
@@ -305,7 +368,7 @@ static func _find_gate(w: World, h: Vector2i, gates: Dictionary) -> void:
 	var mid := Vector2(sum) * Tile.SIZE / grove.size()
 	var farm := Vector2.ZERO
 	var best := INF
-	for b in w.buildings:
+	for b in w.standing():
 		if b["type"] == w.types[kind_]["module_of"] and b["island"] == w.island[h]:
 			var d := Tile.center(b["tiles"]).distance_to(mid)
 			if d < best:
@@ -334,7 +397,7 @@ static func regated(w: World, changed: Array) -> Array[Vector2i]:
 	if not changed.any(func(h: Vector2i) -> bool: return not w.occupant.has(h) or _is_grove(w, h) or w.occupant[h]["type"] == "olivegrove"):
 		return out
 	var gates := {}
-	for b in w.buildings:
+	for b in w.standing():
 		if w.types[b["type"]].get("ground", "") == "grove":
 			for h: Vector2i in b["tiles"]:
 				if not gates.has(h):

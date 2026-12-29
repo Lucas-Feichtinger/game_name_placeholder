@@ -15,6 +15,7 @@ extends PanelContainer
 ## It stands beside the panel the control belongs to (its "card_side"), never over it or its neighbours.
 
 const Texts := preload("res://scripts/texts.gd")
+const Telchines := preload("res://scripts/telchines.gd")
 const WAIT := 0.14     # seconds the mouse has to rest before the first card shows ...
 const WARM := 0.4      # ... and for how long after one closed the next comes at once
 const REFRESH := 0.5
@@ -424,10 +425,10 @@ static func gives(n: Dictionary) -> String:
 
 
 ## A good: how much there is and how that changes, who makes it and who wants it. With `pick`, a click builds its maker.
-func good(g: String, pick := false) -> Dictionary:
+func good(g: String, pick := false, isle := -1) -> Dictionary:  # isle: another one than that in view
 	var e: Economy = game.economy
 	var w: World = game.world
-	var i: int = game.current_island()
+	var i: int = isle if isle >= 0 else game.current_island()
 	if g == "gold":
 		return gold()
 	var have: float = e.isle(i).stock.get(g, 0.0)
@@ -445,6 +446,8 @@ func good(g: String, pick := false) -> Dictionary:
 		rows.append(["A minute", sums])
 		if sums.size() > 1:
 			rows.append(["Change", [["", UiTheme.signed(net, 2), "", 1 if net > 0.005 else -1 if net < -0.005 else 0]]])
+	if r.get("lacks", ""):
+		rows.append(["Held back", [[r["lacks"], "", "not enough " + Texts.good_name(r["lacks"]).to_lower(), -1]]])
 	if r.get("stalled", 0):
 		rows.append(["Trouble", [["warn", "%d of %d" % [r["stalled"], r["makers"].size()], "workshop" + ("" if r["makers"].size() == 1 else "s"), -1]]])
 	var maker := BottomBar.maker_of(w, w.region(i), g)
@@ -487,6 +490,8 @@ func gold() -> Dictionary:
 		["Upkeep", [["", UiTheme.signed(-upkeep, 0), "a minute"]]]]
 	if e.army_upkeep > 0.0 and not e.sandbox:
 		rows.append(["Soldiers", [["", UiTheme.signed(-e.army_upkeep, 0), "a minute"]]])
+	if e.fleet_upkeep > 0.0 and not e.sandbox:
+		rows.append(["Ships", [["", UiTheme.signed(-e.fleet_upkeep, 0), "a minute"]]])
 	rows.append(["Together", [["", UiTheme.signed(e.income, 0), "a minute", 1 if e.income >= 0.0 else -1]]])
 	out["rows"] = rows
 	return out
@@ -553,9 +558,18 @@ func god(id: String) -> Dictionary:
 	return out
 
 
-## A ship one can build.
-func ship(kind: String, why := "") -> Dictionary:
+## How the load of a ship slows it, in words.
+static func load_rule() -> String:
+	var light := 0.0
+	while light < 1.0 and Ship.burden_at(light + 0.01) >= 0.9999:
+		light += 0.01
+	return "Up to %d%% of its hold a ship sails at full speed. With more it gets slower, down to %d%% when it is full. Soldiers weigh too." % [roundi(light * 100), roundi(Ship.burden_at(1.0) * 100)]
+
+
+## A ship one can build, or one of the Telchines' of a strength (Telchines.LEVELS).
+func ship(kind: String, why := "", level := 2) -> Dictionary:
 	var k: Dictionary = Ship.KINDS[kind]
+	var might := Telchines.by_level("might", level, [0.7, 1.0, 1.4]) if kind == "pirate" else 1.0
 	var out := {"pic": Art.icon("ship_" + kind, 46), "name": k["name"], "says": Texts.ship(kind)}
 	if why:
 		out["lock"] = ["", why]
@@ -564,10 +578,16 @@ func ship(kind: String, why := "") -> Dictionary:
 		rows.append(["Hold", [["", str(int(k["slots"])), "slots for %d goods each" % Ship.SLOT if k["slots"] > 1 else "slot for %d goods" % Ship.SLOT]]])
 	if Ship.SECONDS.has(kind) and not game.economy.sandbox:
 		rows.append(["Takes", [["", UiTheme.clock(Ship.build_time(kind)), "to build with all workers"]]])
-	rows.append(["Speed", [["", UiTheme.plain(Ship.SPEED * k["speed"] / Tile.W), "tiles a second"]]])
-	rows.append(["Hull", [["", str(int(k["hp"])), ""]]])
+		rows.append(["Upkeep", [["gold", UiTheme.plain(Ship.upkeep(kind)), "a minute"]]])
+	var held: float = game.places.sail() if kind != "pirate" else 1.0
+	rows.append(["Speed", [["", UiTheme.plain(Ship.SPEED * k["speed"] * held / Tile.W), "tiles a second" + (" with your lighthouse" if held > 1.0 else "")]]])
+	if k["slots"] and kind != "pirate" and Ship.burden_at(1.0) < 0.995:
+		rows.append(["Full hold", [["", "%d%%" % roundi(Ship.burden_at(1.0) * 100), "of its speed"]]])
+	rows.append(["Hull", [["", str(roundi(k["hp"] * might)), ""]]])
 	if k["attack"]:
-		rows.append(["Attack", [["", str(int(k["attack"])), "a second, %d tiles far" % roundi(k["range"] / Tile.W)]]])
+		rows.append(["Attack", [["", UiTheme.plain(Squad.blow(k["attack"]) * might), "a second, %d tiles far" % roundi(k["range"] / Tile.W)]]])
+	if kind == "pirate":
+		rows.append(["Steals", [["", str(int(Telchines.by_level("steal", level, [10, 20, 30]))), "goods from a ship at most"]]])
 	out["rows"] = rows
 	return out
 
@@ -582,10 +602,10 @@ func squad(kind: String, why := "") -> Dictionary:
 	if k.has("cost"):
 		rows.append(["Cost", price(k["cost"], game.current_island()) + [["", str(int(k["train"])), "seconds"]]])
 		rows.append(["Serving", k["people"].keys().map(func(t: int) -> Array: return [_person(t), str(int(k["people"][t])), game.economy.tiers[t]["name"]])])
-		rows.append(["Upkeep", [["gold", str(int(k["upkeep"])), "a minute"]]])
-	rows.append(["Attack", [["", str(int(k["attack"])), "a second, " + ("%d tiles far" % roundi(k["range"] / Tile.W) if k["range"] > 3 else "close up")]]])
+		rows.append(["Upkeep", [["gold", UiTheme.plain(Squad.upkeep(kind)), "a minute"]]])
+	rows.append(["Attack", [["", UiTheme.plain(Squad.blow(k["attack"])), "a second, " + ("%d tiles far" % roundi(k["range"] / Tile.W) if k["range"] > 3 else "close up")]]])
 	if k.has("walls"):
-		rows.append(["Walls", [["", str(int(k["walls"])), "a second on buildings"]]])
+		rows.append(["Walls", [["", UiTheme.plain(Squad.blow(k["walls"])), "a second on buildings"]]])
 	rows.append(["Armour", [["", "%d%%" % int(k["armour"] * 100), "of every blow"]]])
 	out["rows"] = rows
 	return out
@@ -594,8 +614,10 @@ func squad(kind: String, why := "") -> Dictionary:
 ## An island: what it has.
 func island(i: int) -> Dictionary:
 	var post: Dictionary = game.world.outpost_at(Vector2(game.rig.position.x, game.rig.position.z))
+	if post.has("kind"):
+		return {"name": post["name"], "says": " ".join(game.places.about(post)).strip_edges()}
 	if post:
-		return {"name": post["name"], "says": "A %s. Nobody else can build here." % post["about"]}
+		return {"name": post["name"], "says": "A %s. Ships can trade at its pier: put it on a route in the trading screen." % post["about"]}
 	var isl: Dictionary = game.world.islands[i]
 	var own: String = game.world.owner_text(i)
 	return {"name": isl["name"], "says": own[0].to_upper() + own.substr(1) + ".",

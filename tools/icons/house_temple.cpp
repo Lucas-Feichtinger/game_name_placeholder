@@ -5,14 +5,14 @@ static F prism(V q,F wx,F wz,F y0,F h){F y=y0+h*(1-fabsf(q.z)/wz);return mx(mx((
 static void tiles(Smp&c,V q,F row=3.1f,F col=3){if(c.n.y<.25f){c.dt+=.4f;return;}F k=q.y/row;F u=fr(q.x/col+.5f*(((int)floorf(k))&1)*0);c.dt+=(u<.34f?-1.3f:u>.72f?.7f:.1f);if(fr(k)<.2f)c.dt-=1;c.dt+=(h3(floorf(q.x/col),floorf(k),q.z>0)-.5f)*1.1f;}
 static F jar(V p,F s){static const Prof P=Prof({{2.4f,-7},{4.6f,-4},{6,0},{5.2f,4},{2.6f,6.4f},{3.4f,8.2f},{2.4f,8.2f}}).sm();return P(p*(1/s))*s*.9f;}
 int main(){
-  // house: whitewashed under red tiles, a blue door, a porch on posts with its table, a clay oven and a big jar in the yard
+  // house: whitewashed under brown tiles, as tier I has them in the game, a blue door, a porch on posts with its table, a clay oven and a big jar in the yard
   render("_house",GEO{V q=ry(p-v(0,0,-3),-.5f);V m=q-v(-5,0,-3);
     s(box(m-v(0,-9,0),v(20,13,11),.3f),LN,1);s(box(m-v(0,-20,0),v(20.6f,3.6f,11.6f),.5f)+(fbm(p*.5f)-.5f)*.8f,ST,2);
-    s(prism(m,19.6f,11,3.8f,9.5f),LN,1);s(gable(m,23,15,3,12.6f,2.4f),RF,3);s(cap(m,v(-23,15.8f,0),v(23,15.8f,0),1.5f),RF,4);
-    s(box(m-v(-12,14,-4),v(2.8f,7,2.8f),.4f),LN,5);s(box(m-v(-12,21,-4),v(3.6f,1.2f,3.6f),.3f),RF,6);
+    s(prism(m,19.6f,11,3.8f,9.5f),LN,1);s(gable(m,23,15,3,12.6f,2.4f),RB,3);s(cap(m,v(-23,15.8f,0),v(23,15.8f,0),1.5f),RB,4);
+    s(box(m-v(-12,14,-4),v(2.8f,7,2.8f),.4f),LN,5);s(box(m-v(-12,21,-4),v(3.6f,1.2f,3.6f),.3f),RB,6);
     s(box(m-v(1,-13,11),v(4.4f,9,.8f),.2f),BL,7);s(box(m-v(1,-13,10.8f),v(5.6f,10.2f,.7f),.2f),WD,8);
     s(box(m-v(-11.4f,-8,11),v(3.6f,4,.8f),.2f),BP,9);for(int k=0;k<2;k++)s(box(m-v(-11.4f+(k?5.6f:-5.6f),-8,11.4f),v(1.9f,4.4f,.7f),.2f),BL,10);
-    V w=q-v(21,0,1);{F y=1.6f-(w.z-0)*.34f;s(mx(mx((w.y-y)*.9f,-(w.y-y+2.2f)*.9f),mx(fabsf(w.x)-8.6f,fabsf(w.z)-13)),RF,12);}
+    V w=q-v(21,0,1);{F y=1.6f-(w.z-0)*.34f;s(mx(mx((w.y-y)*.9f,-(w.y-y+2.2f)*.9f),mx(fabsf(w.x)-8.6f,fabsf(w.z)-13)),RB,12);}
     for(int k=0;k<2;k++)s(rod(w,v(k?6.6f:-3,-22,10.4f),v(k?6.6f:-3,-3,10.4f),1.35f),WD,14);s(box(w-v(6.4f,-14,-1),v(1,8,9)),LN,15);s(box(w-v(1.4f,-15,3),v(5,1,4),.3f),WD,16);s(cap(w,v(1.4f,-15,3),v(1.4f,-22,3),1.2f),WD,16);
     s(box(q-v(4,-24.4f,2),v(29,1.6f,21),1.4f)+(fbm(p*.3f)-.5f)*1.2f,PS,17);
     {V o=q-v(-13,-23,17);s(mx(ell(o,v(8,9.4f,7.4f)),-o.y),TC,18);s(mx(ell(o-v(1.4f,1.6f,6),v(3.4f,4,3)),-9e9f),FI,19);}

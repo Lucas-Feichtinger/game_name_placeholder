@@ -13,12 +13,12 @@ def kopis(i,x,y,L=43):
     for k,(a,b) in enumerate(q):
         a0,b0=q[max(k-1,0)]; a1,b1=q[min(k+1,len(q)-1)]; l=math.hypot(a1-a0,b1-b0)+1e-9; nx,ny=-(b1-b0)/l,(a1-a0)/l; d=np.hypot(X-a,Y-b); M|=d<=w[k]; s_=d<B; B[s_]=d[s_]; V[s_]=((X-a)*nx+(Y-b)*ny)[s_]/max(w[k],.4)
     i.put(M,'IR',np.where(V<-.25,5,np.where(V<.35,3,2))); i.seg(x-4.5,y+1,x+4.5,y+1,1.6,'GD',base=3.4); i.seg(x,y+3,x+1,y+12,1.8,'WD',base=3.4); i.ell(x+1.2,y+13,2.6,2.4,'GD',base=3.4)
-i=I(); i.solid('_raid',gloss={G['GD']:(20,1.2)}); eyes(i,brow='HK',bt=0,frown=1,**KW); nose(i,**KW); mouth(i,w=2,**KW)
-x,y=proj(4.2,1.1,10.4,**KW); x,y=int(round(x)),int(round(y))                                          # the patch over his left eye
-for a,b,w in((x-2,y-1,6),(x-2,y,6),(x-2,y+1,6),(x-1,y+2,4)):
-    for k in range(w): i.px(a+k,b,(0x1c,0x14,0x16) if b>y-1 else (0x35,0x2a,0x2c))
-for k in range(1,8): i.px(x-2-k,y-1-k*.5,(0x1c,0x14,0x16)); 
-for k in range(1,9): i.px(x+3+k,y-1-k*.1,(0x1c,0x14,0x16))
-kopis(i,8,48); i.save('squad_raiders')
-i=I(); i.solid('_guard',gloss={G['IR']:(26,1)}); eyes(i,brow='HB',bt=0,frown=1,**KW); nose(i,**KW); mouth(i,w=2,**KW)
-i.save('squad_guards')
+def gold(i,x,y,brow=1):
+    """a round gold eye with a slit, seen from the side it looks to"""
+    for dx,dy,c in((0,0,4),(1,0,5),(2,0,4),(0,1,3),(2,1,3),(0,2,2),(1,2,3)): i.px(x+dx,y+dy,c,'SL')
+    i.px(x+1,y+1,(0x16,0x0e,0x18)); i.px(x+1,y,(0x16,0x0e,0x18))
+    for k in range(-1,5): i.px(x+k,y-1-(k>2)*0+(k<0),(0x1c,0x22,0x32))
+    if brow:
+        for k in range(0,6): i.px(x+k,y-2-(k>3),1,'WB')
+i=I(); i.solid('_raid',gloss={G['GD']:(20,1.2),G['BZ']:(18,1.4),G['WB']:(14,1.4)}); gold(i,26,26); i.save('squad_raiders')
+i=I(); i.solid('_guard',gloss={G['BZ']:(18,1.4),G['WB']:(14,1.4)}); gold(i,26,26); i.save('squad_guards')

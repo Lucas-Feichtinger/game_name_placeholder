@@ -57,7 +57,7 @@ func _init() -> void:
 			all[look] = true
 			same += 1 if look[0] == Models.look_at(Vector2i(102 + x * 2, 60 + y * 2))[0] else 0
 			check(look == Models.look_at(Vector2i(100 + x * 2, 60 + y * 2)), "a house keeps its look")
-	check(all.size() > 90, "%d of 96 looks in a big town" % all.size())
+	check(all.size() > 90, "%d of 120 looks in a big town" % all.size())
 	check(same < 20, "neighbours differ: %d of 1600 are the same" % same)
 	print("houses: %d failure(s)" % failures)
 	quit(1 if failures else 0)

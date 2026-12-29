@@ -40,6 +40,19 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		P.face(b, [Vector3(-0.5, 0.375, -0.18), Vector3(0.34, 0.375, -0.18), Vector3(0.34, 0.375, 0.23), Vector3(-0.5, 0.375, 0.23)], P.WHITE[4], Vector3.UP, PixelArt.Surf.PLASTER)
 		P.face(b, [Vector3(-0.5, 0.375, 0.23), Vector3(0.34, 0.375, 0.23), Vector3(0.4, 0.04, 0.42), Vector3(-0.56, 0.04, 0.42)], P.WHITE[3], Vector3(0, 0.5, 1), PixelArt.Surf.PLASTER)
 		P.face(b, [Vector3(-0.1, 0.38, -0.18), Vector3(-0.06, 0.38, -0.18), Vector3(-0.05, 0.38, 0.235), Vector3(-0.1, 0.38, 0.235)], P.WHITE[1], Vector3.UP, PixelArt.Surf.PLAIN))
+	for i in 5:  # rolls of cloth stacked at the wall
+		var y := 0.09 + (i / 3) * 0.16
+		var z := -0.16 + (i % 3) * 0.18 + (i / 3) * 0.09
+		K.cyl(b, Vector3(-0.16, y, z), Vector3(0.5, y, z), 0.09, 0.09, [P.WHITE, K.RED, P.WHITE, P.BLUE, P.OCHRE][i], 170 + i, K.mass(-0.2, 0.5), 7, P.WHITE[4], P.WHITE[4])
+	var last := Vector3(-1.42, 2.02, -0.3)  # little flags from the roof to the mast
+	for i in 9:
+		var t := (i + 1) / 9.0
+		var p := Vector3(-1.42, 2.02, -0.3).lerp(Vector3(0.96, 2.5, 0.42), t) - Vector3(0, sin(t * PI) * 0.22, 0)
+		K.beam(b, last, p, 0.03, P.ROPE, 180)
+		var c := (last + p) * 0.5
+		for n: float in [1.0, -1.0]:
+			P.face(b, [c + Vector3(-0.09, 0, n * 0.008), c + Vector3(0.09, 0, n * 0.008), c + Vector3(0.01, -0.2, 0.03 + n * 0.008)], [K.RED[2], P.WHITE[4], P.BLUE[3]][i % 3], Vector3(0, 0.3, n), PixelArt.Surf.PLASTER)
+		last = p
 	P.coil(b, Vector3(-1.3, 0, 1.24), 0.2, 120)
 	P.coil(b, Vector3(0.3, 0, 1.28), 0.17, 124)
 	b.spot = Vector3(-0.42, 0, 1.24)

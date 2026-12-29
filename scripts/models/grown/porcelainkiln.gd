@@ -34,6 +34,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.jar(b, Vector3(1.36, 0, 1.24), 1.05, WHITEWARE, COBALT, 242)
 	E.jar(b, Vector3(0.92, 0, 0.42), 0.85, COBALT, WHITEWARE, 248)
 	T.logs(b, Vector3(-1.26, 0, 1.3), 3, 2, 254)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 4:  # blue and white, set out to be admired
+		E.jar(b, Vector3(-0.72 + i * 0.26, 0, 1.44), 0.38 + 0.08 * (i % 2), [P.WHITE[2], P.WHITE[3], P.WHITE[4], P.WHITE[4], P.WHITE[4]], [P.BLUE, E.LACQUER, P.BLUE, E.JADE][i], 500 + i * 6)
+	E.banner(b, Vector3(-1.42, 0, -0.2), 1.2, [P.BLUE[1], P.BLUE[2], P.BLUE[3]], 528)
 	b.spot = Vector3(0.26, 0, 0.84)
 
 

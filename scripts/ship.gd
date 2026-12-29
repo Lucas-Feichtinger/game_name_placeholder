@@ -21,8 +21,7 @@ const KINDS := {
 		"cost": {"gold": 700, "wood": 12, "sails": 6, "tools": 4}, "tier": 2},
 	"junk": {"name": "Junk", "hp": 180, "attack": 0, "range": 0, "aggro": 0, "speed": 0.8, "slots": 8,
 		"cost": {"gold": 700, "poles": 24}, "tier": 2, "region": "east"},
-	"raider": {"name": "Pirate raiders' ship", "hp": 120, "attack": 0, "range": 0, "aggro": 0, "speed": 1.0, "slots": 2, "bounty": 100},
-	"pirate": {"name": "Pirates", "hp": 90, "attack": 9, "range": 6, "aggro": 22, "speed": 1.1, "slots": 2, "bounty": 150},
+	"pirate": {"name": "Ship of the Telchines", "hp": 90, "attack": 9, "range": 6, "aggro": 22, "speed": 1.1, "slots": 2, "bounty": 150},
 	"kraken": {"name": "The Kraken", "hp": 900, "attack": 30, "range": 8, "aggro": 18, "speed": 0.35, "slots": 0, "bounty": 2000},
 }
 const COST: Dictionary = KINDS["trade"]["cost"]
@@ -48,8 +47,20 @@ var troops: Array = []       # squads aboard, one slot each (Squad nodes, out of
 var leg := 0                 # index of the stop we sail to or wait at
 var path := PackedVector2Array()
 var wait := 0.0
+var assault := {}         # warships: the harbour whose walls it is to break
 var goto := Vector2.INF  # a spot the player sent it to by right click; it anchors there and leaves its route
 var title := ""           # the ship's own name, shown in its panel
+var remote := false     # the other player's: his computer sails it (Net)
+var told: Array = []    # ... and what he says it has aboard, see ShipView.aboard
+var level := 0          # the Telchines': how strong it is (Telchines.LEVELS), ...
+var might := 1.0        # ... its health and blows times this ...
+var bare := false       # ... whether it is one of those without a sail, which only look different ...
+var hunts := false      # ... and whether it is after a trading ship
+var struck_by := ""     # the Telchines': "player" or "rival", whoever struck it last
+var spared := 0.0       # seconds the Telchines still leave it alone
+var fetch := false      # sent to the lair of the Telchines for what lies on the beach there
+var nid := 0            # its number between the two computers
+var earned := 0         # gold its last visit to a place of others brought, less what it paid there
 var speed_mult := 1.0  # set from Poseidon's mood
 var game_speed := 1.0  # 0 = paused
 
@@ -59,12 +70,33 @@ static func build_time(k: String) -> float:
 	return maxf(1.0, float(_rules.get_value("ships", SECONDS[k][0] + "_seconds", SECONDS[k][1])))
 
 
+## Gold a minute for one, wherever it is.
+static func upkeep(k: String) -> float:
+	return float(_rules.get_value("ships", SECONDS[k][0] + "_upkeep", 0.0)) if SECONDS.has(k) else 0.0
+
+
 func stats() -> Dictionary:
 	return KINDS[kind]
 
 
+## The name of its picture.
+func icon() -> String:
+	return "ship_raider" if bare else "ship_" + kind
+
+
+## Its health when nothing is broken.
+func full() -> float:
+	return float(KINDS[kind]["hp"]) * might
+
+
+## Not one of the player's own: the Telchines', and the other player's, whom one may be at peace with (SeaFights.hostile).
 func is_enemy() -> bool:
-	return kind in ["pirate", "kraken", "raider"]
+	return remote or is_wild()
+
+
+## No player's at all.
+func is_wild() -> bool:
+	return kind in ["pirate", "kraken"]
 
 
 func set_kind(k: String) -> void:
@@ -291,9 +323,28 @@ func _process(dt: float) -> void:
 	position.z = here.y
 
 
-## World units per second at the moment: the kind's speed and Poseidon's mood.
+## World units per second at the moment: the kind's speed, Poseidon's mood, and how deep it lies.
 func knots() -> float:
-	return SPEED * speed_mult * float(KINDS[kind]["speed"])
+	return SPEED * speed_mult * float(KINDS[kind]["speed"]) * burden()
+
+
+## How full its hold is, 0 to 1: goods by their amount, soldiers by their slots. The other player's by the slots he told.
+func load_share() -> float:
+	if slots() <= 0:
+		return 0.0
+	return clampf(float(told.size()) if remote else carried() / SLOT + troop_slots(), 0.0, slots()) / slots()
+
+
+## What is left of its speed under its load (user, 2026-12-25: "ships should become slower when loaded too much"): all of it
+## up to a share of the hold, from there on less and less, down to what a full one makes.
+func burden() -> float:
+	return 1.0 if is_wild() else burden_at(load_share())
+
+
+static func burden_at(share: float) -> float:
+	var free := clampf(float(_rules.get_value("ships", "light", 0.5)), 0.0, 0.99)
+	var full := clampf(float(_rules.get_value("ships", "full_speed", 0.65)), 0.1, 1.0)
+	return lerpf(1.0, full, clampf((share - free) / (1.0 - free), 0.0, 1.0))
 
 
 func plane_pos() -> Vector2:

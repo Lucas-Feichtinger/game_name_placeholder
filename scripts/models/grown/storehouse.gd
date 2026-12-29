@@ -66,5 +66,12 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	# the jars, sunk to their shoulders, two under lids
 	for i in 4:
 		P.pithos(b, Vector3(0.62 + (i % 2) * 0.46 + (i / 2) * 0.2, 0, 0.5 + (i / 2) * 0.46), 0.78, 0.2, i in [1, 2], 130 + i * 10)
+	for s in [-1.0, 1.0]:
+		P.sill(b, u, c + s * 0.62, mid + 0.26, 0.22, 170 + int(s))
+	P.barrel(b, Vector3(0.32, 0, 0.3), 174)  # by the gate: a barrel, sacks, a lamp on the wall
+	for i in 3:
+		K.lump(b, Vector3(-1.2 + (i % 2) * 0.23, 0.17 if i == 2 else 0.0, 0.2), Vector3(0.15, 0.2, 0.13), K.SACK, 176 + i, null, 7, 3)
+	K.beam(b, f * Vector3(0.44, 0.86, 0.0), f * Vector3(0.44, 0.86, 0.2), 0.05, K.METAL, 179)
+	K.block(b, Transform3D(Basis(), f * Vector3(0.44, 0.68, 0.18)), Vector3(0.1, 0.14, 0.1), K.GLOW, 179)
 	P.turned(b, Vector3(-0.98, 0, 0.72), 0.45, func() -> void: P.cart(b, 180, true))
 	b.spot = Vector3(-0.1, 0, 1.0)

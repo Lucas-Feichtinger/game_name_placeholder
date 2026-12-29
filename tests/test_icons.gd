@@ -67,7 +67,7 @@ func _init() -> void:
 		picture(["ship_" + kind], kind)
 	for id in BottomBar.TOOLS + ["build", "ships", "soldiers", "production", "storage", "trade"]:
 		picture(["sign_" + BottomBar.SIGNS.get(id, id)], "the sign %s" % id)
-	for kind in ["warn", "up", "badge"]:
+	for kind in ["warn", "up", "badge", "sign_pin"]:
 		picture([kind], "the marker " + kind)
 
 	check(Art.icon("grain").get_width() == 44, "an icon drawn 22 wide is fitted to 44")

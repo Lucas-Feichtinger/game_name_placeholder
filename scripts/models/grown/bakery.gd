@@ -63,6 +63,17 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		for i in 5:
 			K.lump(b, Vector3(-0.4 + i * 0.2, 0.36, -0.08), Vector3(0.095, 0.11, 0.09), T.LOAF, 155 + i, null, 7, 2)
 			K.lump(b, Vector3(-0.35 + i * 0.18, 0.36, 0.11), Vector3(0.09, 0.09, 0.07), T.LOAF.slice(1), 160 + i, null, 6, 2))
+	# flour in sacks by the gate, bread in baskets, flowers upstairs, a sign with a golden loaf
+	for i in 3:
+		K.lump(b, Vector3(0.02 + (i % 2) * 0.23, 0.18 if i == 2 else 0.0, -0.08 + 0.1 * (i % 2)), Vector3(0.15, 0.21, 0.13), K.SACK if i != 1 else P.WHITE, 170 + i, null, 7, 3)
+	P.basket(b, Vector3(1.26, 0, 0.06), 0.16, T.LOAF, 174)
+	P.basket(b, Vector3(0.98, 0, -0.02), 0.13, T.LOAF.slice(1), 178)
+	for x: float in [0.36, 1.52]:
+		P.sill(b, u[0][0], x, mid + 0.26, 0.24, 182 + int(x * 3))
+	K.beam(b, f * Vector3(0.18, 0.9, 0.0), f * Vector3(0.18, 0.9, 0.5), 0.055, K.WOOD, 190)
+	P.turned(b, f * Vector3(0.18, 0.6, 0.34), 0.45, func() -> void:
+		K.block(b, Transform3D(), Vector3(0.36, 0.28, 0.05), K.WOOD, 191)
+		K.lump(b, Vector3(0, 0.07, 0.03), Vector3(0.13, 0.13, 0.05), T.LOAF.slice(1), 192, null, 8, 3))
 	Trees.into(b, "almond", 0, Vector3(1.32, 0, 1.14), 0.72, Color(1.0, 0.62, 0.72))
 	Trees.into(b, "cypress", 0, Vector3(-1.3, 0, -1.32), 2.2)
 	b.spot = Vector3(-0.45, 0, 0.62)

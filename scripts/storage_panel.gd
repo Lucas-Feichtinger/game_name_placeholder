@@ -5,11 +5,14 @@ extends PanelContainer
 ## With a ship of the player's at the quay it is also where ships are loaded: the ship's hold stands on top, a click on
 ## a good takes it aboard, a click on a slot of the hold brings it ashore. That starts by itself when the ship or the
 ## harbour it lies at is selected (tend); without a ship a click on a good takes the building that makes it.
-## It sits in the bottom right corner. Its button in the bottom bar (I) or a click on a warehouse or harbour opens it;
+## It sits in the bottom right corner, on the very edge where the bar leaves room beside it (_measure). Its button in the bottom bar (I) or a click on a warehouse or harbour opens it;
 ## the building menu makes room for it, and it makes room for a tool in hand.
 
+const Sounds := preload("res://scripts/sounds.gd")
 const COLUMNS := 5  # leaves room beside it for a good's card, even next to the panel of what is selected
 const CELL := Vector2(94, 42)
+const CALM := 5  # frames without other work before the closed panel is built anew
+const SLIM := 84.0  # a cell of the slimmer one, that fits beside the bar
 static var AMOUNTS := [5, 20, Ship.SLOT, 0] if Ship.SLOT > 20 else [5, Ship.SLOT, 0]  # what one click moves; 0: as much as there is and fits
 const GROUPS := ["Residents' needs", "Building materials", "Workshop goods"]
 
@@ -28,6 +31,9 @@ var _dock := UiTheme.column(6)
 var _dock_shown := []
 var _room := UiTheme.small("")
 var _list := UiTheme.column(5)
+var _columns := COLUMNS
+var _cell_wide := CELL.x
+var _low := false  # it stands beside the bar, not over it
 var _shown := []
 var _led := {}
 var _led_i := -1
@@ -36,6 +42,8 @@ var _led_gen := -1
 var _goods := []
 var _goods_key := []
 var _prep_key := []  # island, buildings and unlocks the closed panel last built its cells for
+var _next_key := []  # what it is to be built for
+var _calm := 0       # frames without other work since then
 
 
 func setup(g: Node, h: Hud) -> void:
@@ -78,8 +86,11 @@ func _process(_dt: float) -> void:
 		return
 	var key := [game.current_island(), game.world.gen, game.economy.reached, game.economy.reached_east, game.economy.sandbox]
 	if key != _prep_key or cells.is_empty():
-		_prep_key = key
-		refresh()
+		_calm = _calm + 1 if key == _next_key and not game.is_busy() else 0
+		_next_key = key
+		if _calm >= CALM or cells.is_empty():  # nobody sees it yet: not in the frame of a building or of a jump to another island
+			_prep_key = key
+			refresh()
 	game.fleet.quays()
 
 
@@ -222,13 +233,35 @@ func _set_open(on: bool) -> void:
 
 ## Into the corner above the bar, or left of the panel of what is selected where that one reaches down to it.
 func _seat() -> void:
-	var foot := hud.bar.foot() + 8.0
+	_measure()
+	var foot := Hud.GAP if _low else hud.bar.foot() + 8.0
 	var side := hud.panel
 	var beside := side.visible and side.position.y + side.size.y > get_viewport_rect().size.y - foot - size.y - 8.0
+	if beside:  # there the bar is in the way
+		foot = hud.bar.foot() + 8.0
 	offset_right = -Hud.GAP - (side.size.x + 8.0 if beside else 0.0)
 	offset_left = offset_right
 	offset_bottom = -foot
 	offset_top = offset_bottom
+
+
+## Beside the bar down to the edge of the screen (user, 2026-12-23: "the map and storage are not fully at the bottom")
+## with four columns, where the bar leaves that much room; else over the bar with five.
+func _measure() -> void:
+	var bar: Control = hud.bar.row
+	var room := hud.play.size.x - bar.position.x - bar.size.x - Hud.GAP - 8.0
+	var rim := get_theme_stylebox("panel").get_minimum_size().x
+	var wide := floorf((room - rim - 4.0 * (COLUMNS - 2)) / (COLUMNS - 1))
+	_low = wide >= SLIM and (not _dock.visible or _dock.get_combined_minimum_size().x + rim <= room)  # a hold is wider than four columns
+	var columns := COLUMNS - 1 if _low else COLUMNS
+	var cell := minf(wide, CELL.x) if _low else CELL.x
+	if columns == _columns and cell == _cell_wide:
+		return
+	_columns = columns
+	_cell_wide = cell
+	_shown = []
+	refresh()
+	reset_size.call_deferred()
 
 
 ## The goods an island shows, by group: what it has, makes or uses, and what its people could make by now.
@@ -416,6 +449,7 @@ static func _slot(h: Hud, pic: Texture2D, text: String, wide: float, act: Callab
 
 func aboard(g: String) -> void:
 	if game.economy.hand_load(ship, quay["island"], g, amount if amount else INF) > 0.0:
+		Sounds.ui("load")
 		_moved()
 	elif ship.room(g) < 1.0:
 		_moved("The %s is full" % ship.title)
@@ -424,6 +458,7 @@ func aboard(g: String) -> void:
 func ashore(g: String, all := false) -> void:
 	var i: int = quay["island"]
 	if game.economy.hand_unload(ship, i, g, amount if amount and not all else INF) > 0.0:
+		Sounds.ui("load")
 		_moved()
 	else:
 		_moved("No room for more %s on %s" % [hud.nice(g).to_lower(), game.world.islands[i]["name"]])
@@ -449,7 +484,7 @@ func _fill() -> void:
 		if ship == null:
 			_list.add_child(UiTheme.section(GROUPS[k]))
 		var grid := GridContainer.new()
-		grid.columns = COLUMNS
+		grid.columns = _columns
 		grid.add_theme_constant_override("h_separation", 4)
 		grid.add_theme_constant_override("v_separation", 4)
 		_list.add_child(grid)
@@ -459,23 +494,23 @@ func _fill() -> void:
 
 func _cell(g: String) -> Button:
 	var b := UiTheme.button("")
-	b.custom_minimum_size = CELL
+	b.custom_minimum_size = Vector2(_cell_wide, CELL.y)
 	var pic := UiTheme.icon(g, 28)
 	pic.position = Vector2(5, 4)
 	b.add_child(pic)
 	var count := UiTheme.label("")
-	count.position = Vector2(38, 7)
+	count.position = Vector2(38 if _cell_wide >= CELL.x else 35, 7)
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(count)
 	var net := UiTheme.label("", UiTheme.SOFT, 11)
 	net.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	net.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	net.offset_top = 9
-	net.offset_right = -6
+	net.offset_right = -6 if _cell_wide >= CELL.x else -4
 	net.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(net)
 	var bar := UiTheme.meter(0.0, UiTheme.METER)
-	bar.custom_minimum_size = Vector2(CELL.x - 14, 3)
+	bar.custom_minimum_size = Vector2(_cell_wide - 14, 3)
 	bar.size = bar.custom_minimum_size
 	bar.position = Vector2(7, CELL.y - 7)
 	b.add_child(bar)

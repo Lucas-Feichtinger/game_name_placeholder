@@ -7,16 +7,33 @@ extends "res://scripts/models/kit.gd"
 ## The parts live in scripts/models/: base.gd (palette, material, Builder), kit.gd (shared parts) and one script per
 ## group of buildings; building() dispatches into them.
 
-const Civic := preload("res://scripts/models/civic.gd")
-const War := preload("res://scripts/models/war.gd")
-const Rustic := preload("res://scripts/models/rustic.gd")
-const Town := preload("res://scripts/models/town.gd")
-const Country := preload("res://scripts/models/country.gd")
 const GrownCrops := preload("res://scripts/grown_crops.gd")
 const WildThings := preload("res://scripts/wild_things.gd")
-const East := preload("res://scripts/models/east.gd")
 const Parts := preload("res://scripts/grown_parts.gd")
 const EastParts := preload("res://scripts/grown_east.gd")
+
+
+static var _files := {}  # path -> script of a model
+
+
+## The script of a model, kept once it was needed: loaded anew each time it would be compiled anew, 40 ms for every look
+## of a house.
+static func file(name: String) -> GDScript:
+	if not _files.has(name):
+		_files[name] = load("res://scripts/models/%s.gd" % name)
+	return _files[name]
+
+
+## Compiles the scripts of all models now, while the game loads, and not when the first of a kind is built.
+static func prepare(types: Dictionary) -> void:
+	for id: String in types:
+		var model: String = types[id].get("model", "")
+		if model not in ["", "house"] and ResourceLoader.exists("res://scripts/models/grown/%s.gd" % model):
+			file("grown/" + model)
+	for name: String in ["grown/house1", "grown/house2", "grown/house3", "telchines_ship", "shipwreck"]:
+		file(name)
+	for kind: String in ["pirate", "raider", "wreck"]:  # they turn up by themselves, in the middle of a game
+		ship(kind)
 
 
 # --- buildings ---------------------------------------------------------------
@@ -63,17 +80,24 @@ static func _turn_over(a: Variant, sizes := PackedVector2Array(), named := false
 	return a
 
 
-const SHAPES := 8
+const SHAPES := 10
 const DRESSES := 6
 const LOOKS := SHAPES * DRESSES
 
 # What houses are painted with (user, 2026-12-22: "i still would like the randomness of the tier 1 and two houses
 # increased. a city full with them looks pretty boring"). Each list: the ramp the models use, then what it may become.
-const ROOFS := [Parts.K.TILE,
-	[Color("7a4a38"), Color("a0654a"), Color("bb7f5c"), Color("cd9670"), Color("dcac86")],   # bleached by the sun
-	[Color("4c2826"), Color("683630"), Color("80453a"), Color("965646"), Color("a96a54")],   # old and dark
-	[Color("6c4c34"), Color("8e6844"), Color("a88256"), Color("bc9868"), Color("ccac7e")],   # yellow clay
-	[Color("544238"), Color("70584a"), Color("8a6e5a"), Color("9f8468"), Color("b09a78")]]   # grey with lichen
+const ROOFS := [Parts.K.TILE,   # all of them red: brown is tier 1's
+	[Color("8a3e30"), Color("b25442"), Color("ca6a54"), Color("d87f68"), Color("e29680")],   # bleached by the sun
+	[Color("4e2024"), Color("6e2c2c"), Color("8a3834"), Color("a0463e"), Color("b2574c")],   # old and dark
+	[Color("7a3420"), Color("a44826"), Color("c25e30"), Color("d47440"), Color("e08c56")],   # orange clay
+	[Color("602822"), Color("86382c"), Color("a44a38"), Color("b85c48"), Color("c8705a")]]   # brick
+## Tier 1 has these instead (user, 2026-12-25: "can we make the tier 1 houses all have brown tones as roof tiles so they stand
+## out better?"): the red tiles begin with tier 2.
+const BROWN_ROOFS := [[Color("3e2a20"), Color("563a2a"), Color("6e4c36"), Color("825c42"), Color("966e50")],   # burnt clay
+	[Color("4a3626"), Color("664a32"), Color("806040"), Color("967450"), Color("aa8862")],   # nut
+	[Color("332520"), Color("48342c"), Color("5e463a"), Color("725648"), Color("866858")],   # dark, old
+	[Color("55402e"), Color("73583e"), Color("8f7050"), Color("a48462"), Color("b69876")],   # light, dusty
+	[Color("4a2e22"), Color("68402e"), Color("84543c"), Color("986648"), Color("ac7a58")]]   # chestnut
 const WALLS := [Parts.WHITE,
 	[Color("93908c"), Color("b9b7b0"), Color("d6d5cd"), Color("e6e5dd"), Color("f0efe8")],   # fresh lime
 	[Color("9a7a4a"), Color("bf9a5e"), Color("d6b374"), Color("e2c388"), Color("ead09a")],   # yellow
@@ -96,7 +120,7 @@ const EAST_STRAWS := [EastParts.STRAW, [Color("6a5430"), Color("8a7040"), Color(
 
 
 ## Which colours become which others, for one dress of a house. Dress 0 is what the model has by itself.
-static func _dyes(model: String, shape: int, dress: int) -> Dictionary:
+static func _dyes(model: String, shape: int, dress: int, tier := 2) -> Dictionary:
 	var out := {}
 	var swap := func(from: Array, to: Array) -> void:
 		for i in from.size():
@@ -106,7 +130,10 @@ static func _dyes(model: String, shape: int, dress: int) -> Dictionary:
 		swap.call(EAST_STRAWS[0], EAST_STRAWS[(dress + shape) % EAST_STRAWS.size()])
 		swap.call(EastParts.LIME, WALLS[[1, 2, 0, 4, 3][(dress * 2 + shape) % 5]])
 		return out
-	swap.call(ROOFS[0], ROOFS[([0, 1, 2, 3, 4, 1][dress] + shape) % ROOFS.size()])
+	var roofs: Array = BROWN_ROOFS if tier == 1 else ROOFS
+	swap.call(ROOFS[0], roofs[([0, 1, 2, 3, 4, 1][dress] + shape) % roofs.size()])
+	if dress == 0:  # else as it was built
+		return out
 	swap.call(WALLS[0], WALLS[([0, 2, 4, 1, 3, 3][dress] + shape) % WALLS.size()])
 	swap.call(PAINTS[0], PAINTS[([0, 3, 1, 4, 2, 2][dress] + shape) % PAINTS.size()])
 	swap.call(CLOTHS[0], CLOTHS[(dress * 4 + shape) % CLOTHS.size()])
@@ -137,8 +164,11 @@ static func _dyed(src: ArrayMesh, dyes: Dictionary) -> ArrayMesh:
 ## a save loads the same town. Not the shape its neighbour to the left or behind would have.
 static func look_at(h: Vector2i) -> Array:
 	var shape := posmod(hash(h), SHAPES)
-	if shape % 4 in [posmod(hash(h - Vector2i(2, 0)), 4), posmod(hash(h - Vector2i(0, 2)), 4)]:  # % 4: the Jade isles have four
-		shape = (shape + 1 + posmod(hash(h * 7 + Vector2i(3, 5)), 3)) % SHAPES
+	var beside := [posmod(hash(h - Vector2i(2, 0)), SHAPES) % 4, posmod(hash(h - Vector2i(0, 2)), SHAPES) % 4]  # % 4: the Jade isles have four
+	if shape % 4 in beside:
+		shape = (shape + 1 + posmod(hash(h * 7 + Vector2i(3, 5)), SHAPES - 1)) % SHAPES
+		while shape % 4 in beside:
+			shape = (shape + 1) % SHAPES
 	return [shape + SHAPES * posmod(hash(h * 3 + Vector2i(11, 2)), DRESSES), posmod(hash(h * 5 + Vector2i(1, 17)), 2) == 1]
 
 
@@ -147,13 +177,12 @@ static func look_at(h: Vector2i) -> Array:
 static func villa(shape: int, look: int) -> Dictionary:
 	var key := "villa%d_%d" % [shape, look]
 	if not _cache.has(key):
-		var file: GDScript = load("res://scripts/models/grown/house3.gd")
 		var wide := shape & 10 != 0
 		var plan := shape
 		if look == 1 and wide:
 			plan = (shape & 5) << 1 | (shape & 10) >> 1
 		var b := Builder.new()
-		var spots: Array = file.villa(b, plan)
+		var spots: Array = file("grown/house3").villa(b, plan)
 		var mesh := b.commit()
 		if look == 1:
 			mesh = _mirror(mesh)
@@ -174,8 +203,10 @@ static func villa(shape: int, look: int) -> Dictionary:
 ## plot: the footprint's size on the ground (World.plot_size). Models laid out for the old hex plots are squeezed
 ## to fit it: each axis only as much as it needs, then shifted inside.
 static func building(model: String, tier := 1, variant := 0, mirrored := false, plot := Vector2.ZERO) -> Dictionary:
-	if model == "jadehouse" and tier < 13:
+	if model == "jadehouse":
 		variant = variant % 4 + variant / SHAPES * SHAPES  # four shapes there
+	elif model in ["citywall", "citygate"]:  # which neighbours it joins
+		variant &= 63  # ... and how it is dressed (Main.fort_look)
 	elif model != "house" or tier > 2:
 		variant = 0
 	else:
@@ -188,54 +219,22 @@ static func building(model: String, tier := 1, variant := 0, mirrored := false, 
 				"vents": m["vents"].map(func(v: Array) -> Array: return [v[0] * Vector3(-1, 1, 1), v[1]])}
 		return _cache[mk]
 	var key := "%s%d_%d%s" % [model, tier, variant, plot]
-	var dress := variant / SHAPES
-	if dress and not _cache.has(key):  # the plain one of the same yard, in other colours; Greek yards come in three kinds
+	var dress := variant / SHAPES if model in ["house", "jadehouse"] else 0
+	if (dress or model == "house" and tier == 1) and not _cache.has(key):  # the plain one of the same yard, in other colours; Greek yards come in three kinds
 		var bare := variant % SHAPES + (dress % 3 * SHAPES if model == "house" else 0)
 		var from := "%s%d_%d%s_bare" % [model, tier, bare, plot]
 		if not _cache.has(from):
 			var made := Builder.new()
-			load("res://scripts/models/grown/%s.gd" % ("house%d" % tier if model == "house" else model)).build(made, tier, bare, 0)
+			file("grown/" + ("house%d" % tier if model == "house" else model)).build(made, tier, bare, 0)
 			_cache[from] = {"mesh": made.commit(), "spot": made.spot, "vents": made.vents}
-		_cache[key] = {"mesh": _dyed(_cache[from]["mesh"], _dyes(model, variant % SHAPES, dress)), "spot": _cache[from]["spot"], "vents": _cache[from]["vents"]}
+		_cache[key] = {"mesh": _dyed(_cache[from]["mesh"], _dyes(model, variant % SHAPES, dress, tier)), "spot": _cache[from]["spot"], "vents": _cache[from]["vents"]}
 	if not _cache.has(key):
 		var b := Builder.new()
-		var grown := "res://scripts/models/grown/%s.gd" % ("house%d" % mini(tier, 3) if model == "house" else model)  # the new models, one file each (tasks/modelling)
-		var new := ResourceLoader.exists(grown)
-		if new:
-			load(grown).build(b, tier, variant, 0)
-		else:
-			match model:
-				"bathhouse": Civic._bathhouse(b)
-				"gymnasium": Civic._gymnasium(b)
-				"murexhut": Country._murexhut(b)
-				"vinehut": Rustic._vinefarm(b)
-				"sheepfold": Country._sheepfarm(b)
-				"goathut": Country._goatfarm(b)
-				"kiln": Country._charcoal(b)
-				"coppermine": Country._coppermine(b)
-				"tinmine": Country._tinmine(b)
-				"quarry": Country._marblequarry(b, MARBLE)
-				"smelter": Civic._furnace(b, Color("7a3a2a"))
-				"foundry": Civic._furnace(b, Color("5a4a3a"))
-				"architects": Civic._architects(b)
-				"lacquerhut": East._lacquergrove(b)
-				"jademine": Country._jademine(b)
-				"barracks": War._barracks(b)
-				"armoury": War._armoury(b)
-				"bowyer": War._bowyer(b)
-				"watchtower": War._watchtower(b)
-				"stockade": War._stockade(b)
-				"lacquerworks": East._lacquerworks(b)
-				"jadecarver": East._jadecarver(b)
-				"winepress": Town._winepress(b)
-				"olivepress": Town._oilpress(b)
-				"dyeworks": Town._dyeworks(b)
-				"parchmenter": Town._parchment(b)
-				"sculptor": Town._studio(b)
-				"toolsmith": Town._smithy(b)
-				_: push_error("no model for %s" % model)
-		if plot != Vector2.ZERO and not new:  # new models fit their plot by themselves
-			b.fit(plot - Vector2(0.1, 0.1))
+		var grown := "grown/" + ("house%d" % mini(tier, 3) if model == "house" else model)  # the new models, one file each (tasks/modelling)
+		if not ResourceLoader.exists("res://scripts/models/%s.gd" % grown):
+			push_error("no model for %s" % model)
+			return {"mesh": ArrayMesh.new(), "spot": Vector3.ZERO, "vents": []}
+		file(grown).build(b, tier, variant, 0)  # it fits its plot by itself
 		var mesh := b.commit()
 		_cache[key] = {"mesh": mesh, "spot": b.spot, "vents": b.vents}
 	return _cache[key]
@@ -259,7 +258,7 @@ static func off_middle(footprint: Array) -> Vector2:
 static func harbour_boat() -> ArrayMesh:
 	if not _cache.has("harbour_boat"):
 		var b := Builder.new()
-		load("res://scripts/models/grown/harbour.gd").boat(b)
+		file("grown/harbour").boat(b)
 		_cache["harbour_boat"] = b.commit()
 	return _cache["harbour_boat"]
 
@@ -378,7 +377,8 @@ static func decor(kind: String) -> ArrayMesh:
 
 
 ## The trireme, bow pointing along +x.
-## Ships by kind: trade trireme, war trireme (red sail, shields), pirates (black sail), the Kraken.
+## What is afloat and no ship of the players (those are in ship_models.gd): the Telchines' ships ("pirate", and "raider"
+## without a sail), the Kraken; "wreck": a shipwreck adrift, its origin on the waterline.
 static func ship(kind: String) -> ArrayMesh:
 	if _cache.has("ship_" + kind):
 		return _cache["ship_" + kind]
@@ -395,65 +395,9 @@ static func ship(kind: String) -> ArrayMesh:
 			for j in 9:
 				var f := j / 8.0
 				b.ball(0.42 - f * 0.28, dir * (1.4 + f * 3.0) + Vector3(0, sin(f * PI) * 2.2, 0), skin.lightened(f * 0.15), 1.0, 8)
-	elif kind == "gaulos":
-		_gaulos(b)
-	elif kind == "junk":
-		load("res://scripts/grown_ships.gd").junk(b)
-	else:
-		var hull: Color = {"trade": Color("6e4a2e"), "warship": Color("5a3a26"), "pirate": Color("2e2a2a"), "raider": Color("3a2e26")}[kind]
-		var sail: Color = {"trade": Color("f2ead6"), "warship": Color("b8432e"), "pirate": Color("26221f"), "raider": Color("6a2a22")}[kind]
-		var stripe: Color = {"trade": ROOF, "warship": Color("e9d9b0"), "pirate": Color("a8322a"), "raider": Color("1e1a18")}[kind]
-		var length := 3.4 if kind == "warship" else 3.0
-		b.box(Vector3(length, 0.3, 0.6), Vector3(0, -0.15, 0), hull)
-		b.box(Vector3(length * 0.9, 0.12, 0.66), Vector3(0, 0.15, 0), hull.lightened(0.2))
-		b.box(Vector3(0.5, 0.2, 0.3), Vector3(length * 0.55, -0.1, 0), Color("b08a3a") if kind == "warship" else Color("8a7f6a"))  # ram
-		b.box(Vector3(0.08, 1.8, 0.08), Vector3(0, 0.25, 0), WOOD)
-		b.box(Vector3(0.05, 1.0, 1.2), Vector3(0.05, 0.85, 0), sail)
-		b.box(Vector3(0.06, 0.15, 1.22), Vector3(0.06, 1.3, 0), stripe)
-		for i in 6:
-			for side in [-1, 1]:
-				b.box(Vector3(0.05, 0.04, 0.6), Vector3(-1.0 + i * 0.35, 0.05, side * 0.55), Color("c9a06a"))
-				if kind == "warship":
-					b.cyl(0.13, 0.04, Vector3(-0.9 + i * 0.35, 0.3, side * 0.34), Color("c9a03a") if i % 2 else Color("b8432e"), 0.13, 8)
-		b.box(Vector3(0.3, 0.5, 0.3), Vector3(-length * 0.47, 0.15, 0), hull.lightened(0.15))  # stern
-		if kind in ["pirate", "raider"]:
-			b.box(Vector3(0.02, 0.3, 0.4), Vector3(0, 1.9, 0), Color("1e1a1a"))  # flag
+	elif kind in ["pirate", "raider"]:
+		file("telchines_ship").build(b, kind == "pirate")
+	elif kind == "wreck":
+		file("shipwreck").build(b)
 	_cache["ship_" + kind] = b.commit()
 	return _cache["ship_" + kind]
-
-
-## The gaulos, the round merchant ship: a deep tubby hull with no oars, a stern curling up into a goose neck, a
-## low prow, one broad square sail with brails, two steering oars at the stern, amphorae and bales on deck.
-static func _gaulos(b: Builder) -> void:
-	var hull := Color("7a5232")
-	var L := 3.3
-	for k in 7:  # the hull in slices: fat amidships, rising at both ends
-		var x := -L * 0.5 + (k + 0.5) * L / 7.0
-		var f := 1.0 - pow(absf(x) / (L * 0.5), 2.0)
-		var rise := (1.0 - f) * 0.25
-		b.box(Vector3(L / 7.0 + 0.02, 0.42 + rise, 0.3 + f * 0.55), Vector3(x, -0.12 + rise * 0.5, 0), hull.lightened(0.04 * (k % 2)))
-	b.box(Vector3(L * 0.86, 0.06, 0.82), Vector3(0, 0.12, 0), Color("a88058"))  # the deck
-	b.box(Vector3(L * 0.86, 0.06, 0.05), Vector3(0, 0.12, 0.43), Color("e9d9b0"))  # a painted wale
-	b.box(Vector3(L * 0.86, 0.06, 0.05), Vector3(0, 0.12, -0.43), Color("e9d9b0"))
-	for k in 6:  # the stern curling up and forward: the goose neck
-		var a := k / 5.0 * 2.2
-		b.box(Vector3(0.14, 0.14, 0.14), Vector3(-L * 0.5 - 0.05 + sin(a) * 0.3 - 0.15, 0.2 + (1.0 - cos(a)) * 0.35, 0), hull.darkened(0.1))
-	b.ball(0.08, Vector3(-L * 0.5 + 0.05, 0.95, 0), Color("c9a03a"), 1.0, 6)  # its gilded head
-	b.box(Vector3(0.35, 0.18, 0.18), Vector3(L * 0.52, 0.12, 0), hull.darkened(0.05))  # the low prow
-	for e in [-1, 1]:  # painted eyes on the bow
-		b.box(Vector3(0.12, 0.08, 0.02), Vector3(L * 0.42, 0.02, e * 0.44), Color("f2ead6"))
-		b.box(Vector3(0.05, 0.05, 0.025), Vector3(L * 0.43, 0.02, e * 0.445), Color("1e1a18"))
-	for e in [-1, 1]:  # steering oars
-		b.box(Vector3(0.7, 0.04, 0.05), Vector3(-L * 0.38, 0.0, e * 0.5), WOOD_DARK)
-		b.box(Vector3(0.22, 0.04, 0.12), Vector3(-L * 0.65, -0.15, e * 0.5), WOOD_DARK)
-	b.box(Vector3(0.1, 2.2, 0.1), Vector3(0.15, 0.2, 0), WOOD)  # the mast, yard and a broad square sail
-	b.box(Vector3(0.08, 0.08, 1.9), Vector3(0.18, 1.95, 0), WOOD)
-	b.box(Vector3(0.05, 1.25, 1.8), Vector3(0.22, 1.3, 0), Color("f0e2c0"))
-	for k in 4:  # brails: lines down the sail, and a dyed band
-		b.box(Vector3(0.06, 1.25, 0.02), Vector3(0.25, 1.3, -0.68 + k * 0.45), Color("d2c09a"))
-	b.box(Vector3(0.06, 0.16, 1.81), Vector3(0.25, 1.75, 0), Color("a8322a"))
-	for k in 5:  # amphorae in rows and a couple of bales
-		b.cyl(0.08, 0.22, Vector3(-0.6 + (k % 3) * 0.22, 0.15, -0.18 + (k / 3) * 0.3), CLAY, 0.04, 8)
-	b.box(Vector3(0.35, 0.2, 0.3), Vector3(0.85, 0.25, 0.12), Color("d8c79a"))
-	b.box(Vector3(0.3, 0.18, 0.28), Vector3(0.95, 0.25, -0.2), Color("c9b48a"))
-	b.box(Vector3(0.45, 0.3, 0.6), Vector3(-1.15, 0.3, 0), Color("8a6a48"))  # a little stern cabin

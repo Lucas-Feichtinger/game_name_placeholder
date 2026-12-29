@@ -128,6 +128,24 @@ func refresh() -> void:
 				if tiles.is_empty():
 					tiles = [hover]
 				_fill(im, game.road_start, SELECT_COLOR)
+		elif tool == "wall":
+			var isle: int = world.island.get(hover, -1)
+			if game.road_start == game.NO_HEX:
+				why_not = economy.lock_problem("wall", world.region(isle)) if isle >= 0 else "Not on the water"
+				color = OK_COLOR if why_not.is_empty() and world.wall_piece(hover, isle) != "Something is already built here" else BAD_COLOR
+				game.message = "Click where the wall starts"
+			else:
+				var plan: Dictionary = game.wall_plan()
+				why_not = plan["why"]
+				for h: Vector2i in plan["bad"]:
+					_fill(im, h, BAD_COLOR)
+				tiles.assign(plan["tiles"].keys())
+				color = OK_COLOR if plan["why"] == "" else BAD_COLOR
+				var gates: int = plan["tiles"].values().count("gate")
+				game.message = "City wall: %d tiles%s, %s" % [tiles.size(), " with %d gate%s" % [gates, "" if gates == 1 else "s"] if gates else "", ", ".join(plan["price"].keys().map(func(g: String) -> String: return "%d %s" % [plan["price"][g], g.replace("_", " ")]))] if tiles else plan["why"]
+				_fill(im, game.road_start, SELECT_COLOR)
+				if tiles.is_empty():
+					tiles = [hover]
 		elif game.house_from != game.NO_HEX:
 			var plan: Array = game.house_plan()
 			for p: Dictionary in plan:
@@ -242,7 +260,7 @@ func _by_the_sea(h: Vector2i) -> bool:
 ## Shades the reach or the fields of the selected building, and those of the farms round the mouse while laying fields
 ## for them. A mesh of its own, drawn again only when a building or one of those changes: twelve farms are thousands of tiles.
 func _draw_reach() -> void:
-	var list := [] if game.selected.is_empty() else [game.selected]
+	var list := [] if game.selected.is_empty() or game.selected.has("foreign") else [game.selected]
 	var parent: String = world.types.get(game.tool, {}).get("module_of", "")
 	if parent and world.terrain.has(game.hover):
 		for b in world.buildings:
@@ -333,13 +351,18 @@ func _ghost(id: String, tiles: Array[Vector2i]) -> void:
 	if not def.has("model"):
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = Models.building(def["model"], def.get("tier", 1), game._variant(tiles[0]), game.mirrored(id, tiles[0], game.rot), world.plot_size(game.tool))["mesh"]
+	if id in World.FORTS:
+		var look: Array = game.fort_look(id, tiles[0], game.rot)
+		mi.mesh = Models.building(def["model"], look[0], look[1], game.rot >= Tile.TURNS, world.plot_size(game.tool))["mesh"]
+	else:
+		mi.mesh = Models.building(def["model"], def.get("tier", 1), game._variant(tiles[0]), game.mirrored(id, tiles[0], game.rot), world.plot_size(game.tool))["mesh"]
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(1, 1, 1, 0.6)
 	mi.material_override = mat
-	game._turn(mi, game.rot)
+	if id not in ["wall", "gate"]:
+		game._turn(mi, game.rot)
 	game._stand(mi, id, tiles)
 	ghost.add_child(mi)

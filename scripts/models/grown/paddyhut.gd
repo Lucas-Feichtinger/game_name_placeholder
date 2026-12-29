@@ -29,6 +29,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	T.stook(b, Vector3(0.92, 0, 1.3), 0.85, K.GRAIN, 66)
 	T.stook(b, Vector3(1.28, 0, 1.36), 0.75, K.GRAIN, 68)
 	P.turned(b, Vector3(-1.08, 0, 1.12), 0.35, func() -> void: T.beast(b, true, 70))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.hen(b, Vector3(-1.2, 0, 0.62), 0.5, true, 500)
+	T.hen(b, Vector3(-0.98, 0, 0.82), 2.8, false, 504)
+	T.sacks(b, Vector3(0.7, 0, -1.44) + Vector3(0.4, 0, 0), 2, 508)
 	b.spot = Vector3(-0.32, 0, 0.18)
 
 

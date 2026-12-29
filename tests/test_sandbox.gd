@@ -24,6 +24,10 @@ func _init() -> void:
 	w.place("temple", Vector2i(3, 3), 0)
 	e.tick(60.0)
 	check(e.gold >= 0.0, "sandbox: no upkeep")
+	for id: String in w.types:  # up to 2026-12-23 Greek tier 3 had 2 to 5, from before the houses grew
+		var of: Dictionary = w.types[id]
+		if of.has("produce") and of["unlock"] in [2, 3]:
+			check(of["workers"]["count"] >= 15 and of["workers"]["count"] <= 30, "%s employs %d" % [id, of["workers"]["count"]])
 	# buildings unlock with the people who work or want them; sandbox unlocks everything
 	e.sandbox = false
 	e.reached = 1
@@ -34,8 +38,15 @@ func _init() -> void:
 		check(e.unlock_tier(id) == 3, "%s waits for tier 3" % id)
 	for id in ["sheep", "sheeppasture", "murex", "dyeworks"]:
 		check(e.unlock_tier(id) == 4, "%s waits for tier 4" % id)
-	for id in ["farm", "mill", "bakery"]:
-		check(w.types[id]["cost"].get("poros", 0) > 0, "%s needs poros stone" % id)
+	for id: String in w.types:  # everything Greek from tier 2 on, but not what makes the first poros, nor fields
+		var d: Dictionary = w.types[id]
+		if d.get("region", "west") == "east" or d.has("module_of") or not d.has("cost") or d.get("unlock", 1) < 2:
+			continue
+		check((w.cost_of(id, "west").get("poros", 0) > 0) == (id not in ["stonequarry", "stonemason"]), "%s needs poros stone: %s" % [id, w.cost_of(id, "west")])
+		if d["unlock"] == 3 and d.has("produce"):
+			check((w.cost_of(id, "west").get("tools", 0) > 0) == (id not in ["charcoal", "coppermine", "smelter", "toolsmith"]), "%s needs copper tools: %s" % [id, w.cost_of(id, "west")])
+	for id: String in w.types:
+		check(not w.cost_of(id, "east").has("poros") or w.types[id].get("region", "west") == "west", "%s takes no poros on the Jade isles" % id)
 	check(not e.tiers[2]["needs"].has("statues") and e.tiers[2]["needs"].has("pottery") and e.tiers[3]["needs"].has("statues"), "tier 2 wants clay pots, statues are for tier 3")
 	check(e.unlock_tier("tinmine") == 3, "tin is only for bronze: the tin mine waits for tier 3")
 	check(Economy.new(w).gold == World.rules().get_value("start", "gold"), "a new game starts with the sheet's gold")

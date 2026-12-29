@@ -42,4 +42,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	# the stack
 	for q: Array in [[1.0, 0.0, 0.92, 0.06], [1.0, 0.0, 1.28, -0.04], [1.42, 0.0, 1.06, 0.1], [1.06, 0.26, 1.08, 0.2]]:
 		K.block(b, Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[0], q[1], q[2])), Vector3(0.4, 0.26, 0.32), LIME, 100 + int(q[2] * 20), K.mass(-0.3, 0.6), 0.25)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.turned(b, Vector3(-0.86, 0, 0.14), 0.1, func() -> void: T.beast(b, false, 500))  # the mule that carries it away
+	for z: float in [-0.02, 0.3]:
+		P.basket(b, Vector3(-0.98, 0.32, z), 0.13, P.WHITE, 510)
+	P.barrel(b, Vector3(-0.2, 0, -1.36), 516)
+	for i in 3:
+		T.block(b, Vector3(-1.3 + i * 0.36, 0 , -1.34), Vector3(0.3, 0.2, 0.24), 0.1 * i, 520 + i)
 	b.spot = Vector3(0.52, 0, 0.12)

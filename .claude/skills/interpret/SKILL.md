@@ -28,7 +28,10 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Change gradually.** Stock, supply and needs fade over time; they never jump to 0 or 100.
 - **Information:** it belongs in the build menu cards and the selection panel, not in hovers over the world. Icons above buildings show only while Alt is held. Problems such as worker shortages are always visible. Actions get a button and a hotkey (U upgrades, R rotates, F mirrors).
 - **Names and setting:** early Mediterranean antiquity with Greek mythology, and an eastern layer of old Asian islands with 3 tiers of their own. Use old Greek names and flavour (diagrammata, aoidoi). Each building belongs to the right god's domain; Demeter has the mill and the bakery.
-- **Parked:** battles, fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back.
+- **Battles** are back since 2026-12-23: the look is built (DESIGN.md 8.1). Orders and formations too, with the battle menu bottom right. Morale is a bonus from the town, nobody flees (see below). Next, when he asks: cavalry, once he has said where the horses come from (tasks/battles/TASK.md, question 1).
+- **Enemies come from Greek myth, not plain pirates** (user, 2026-12-24: "something a little more diving into mythology"): the Telchines (DESIGN.md 8.7). They stay at sea and never raid a harbour ("no raiding players"), can be beaten, come back, and pay in goods. How strong such a threat is, is a choice for the player.
+- **A map may favour one player** (user, 2026-12-28: "The map can be advantagious"): neutral places need not be equally far from both.
+- **Parked:** fires, the gods' favour (`Economy.GODS_ON`, user 2026-12-21), and tiers 4 and 5 wait until the user brings them back.
 - **No minimap.** That is a decision, not a gap.
 - **The Deep is gone, and nobody buys or sells yet** (user, 2026-12-22: "this should also remove the deep", "no buying yet"). Goods move only between the player's own islands. Not every island has everything ("clay should not be on every island").
 
@@ -67,6 +70,17 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 
 ## Art, terrain and nature
 - **Pixels grow when zooming in** (user, 2026-12-22: "like this at every zoom, maybe a bit more detailed but just a tiny bit"): a model always shows about the pixels it has at the starting zoom. Judge new models in that mode ("Pixels up close: Grow"), at zoom 40, 14 and 7.
+- **Up close finer than Grow** (user, 2026-12-23: "battles look a bit too pixelated close up", "i like b"): the pixels now grow about half as much. Judge models at zoom 9, 14, 26 and 40 with "Pixels up close: Fine".
+- **What matters must never hide behind grass or flowers** (user, 2026-12-23: "they still hide too much behind props like grass"): soldiers have a rim, are drawn bigger and in front of low plants.
+- **New Jade isles** (user, 2026-12-23: "create similar as for the Greek islands a set of islands that the map generator uses"): what goes for made Greek islands goes for the Jade isles too, with shapes of their own (DESIGN.md 3.2).
+- **Fights are to last** (user, 2026-12-23: "at least 50% longer"): change `pace` in `[battle]`, not the soldiers' own numbers.
+- **No routing** (user, 2026-12-23: "remove the routing and make morale give them a small buff"): soldiers never run by themselves. Morale is how content the people of their home are, and only ever a bonus.
+- **Player colours** (user, 2026-12-23): whatever shows whose something is takes `main.colour_of(owner)`, never a colour of its own.
+- **Fortifications** (user, 2026-12-23): the player's own look different from the neutral Spartan fort: pale stone and coral tiles, on the Jade isles rammed earth and green tiles (`grown_walls.gd`), never its brick and crimson.
+- **Greek islands and Jade isles are one player's** (user, 2026-12-23: "its not greek against asia, its a combined play"): everybody starts on a Greek island and goes on to the Jade isles. What one side can't make comes from the other.
+- **Multiplayer** (user, 2026-12-23: "for now, I would just like the groundwork"): two players, own islands, by address (Hamachi). New rules must keep to `is_mine`, `remote` and `foreign` (plans/multiplayer.md), and `tests/test_multiplayer.gd` must pass. Conquest and team play wait until he says how they should work.
+- **Battles should feel like Mount & Blade** (user, 2026-12-23): nobody stops or celebrates while enemies are left; every man keeps fighting whoever is nearest.
+- **No soldier in plain brown and green** (user, 2026-12-23: "archers look a bit boring"): armour, straps, metal and one clear colour on every kind.
 - **Workplaces are not cramped** (user, 2026-12-22: "too cramped with things"): a few clear work places with open ground between them, not every corner filled with props.
 - **Pixel style:** mild 3D pixel art. Everything is clearly readable; it feels cozy, old and real, but not rough or blocky. Pixels are fine enough for plants and roof tiles to read. Use plain shading on small pieces.
 - **World map** (user, 2026-12-22): about square, not a long strip; large islands as big as Thera, in a shape chosen on the New game page.
@@ -102,7 +116,7 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
   - **Build menu stays compact** (user, 2026-12-20: "reduce unnecessary writings and fillers"): no titles, group names, key hints or section headings; a fact is an icon and a number, and nothing is said twice.
 - **Controls feel smooth.** Camera moves and zooms ease instead of jumping, and zoom stays anchored on the mouse (user, 2026-12-17: "make zooming in and out smooth").
 - **Sharp when zoomed out** (user, 2026-12-19: "i dont want it to get too pixelated"): the pixels get finer the further out the camera is (`CameraRig.pixel_at`). Look at anything new at zoom 60, 160 and 320 too, at 1920×1080.
-- **Game menu and settings** (user, 2026-12-19: "I need an Game menu", "with graphic settings"): Esc or Menu. Anything the player may want to change is a row in `Settings.ROWS`, never only a constant; a new key also goes into `GameMenu.KEYS`. What can't be undone asks "Sure?" on its button.
+- **Game menu and settings** (user, 2026-12-19: "I need an Game menu", "with graphic settings"): Esc or Menu. Anything the player may want to change is a row in `Settings.ROWS`, never only a constant; a new key also goes into `GameMenu.KEYS`. What can't be undone asks "Sure?" on its button; something as big as losing an island asks in a popup in the middle (`hud.ask`, user, 2026-12-23).
 - **Size:** the UI must not get big in full screen; it grows gently with the window (`UI_GROWTH` in camera_rig.gd). Check new panels at 1920×1080 too (`--resolution 1920x1080`).
 - **Every new screen** is built from the pieces in UiTheme, is checked at 1280×720 and doesn't overlap other panels (`tests/test_ui.gd` measures it; add the new one there).
 
@@ -120,13 +134,19 @@ Ask only when the brief has a real design fork that no rule settles. Ask in plai
 - **Unlocks:** buildings whose goods only matter for a later tier are locked to that tier even if tier-1 people work them (2026-12-20: stone road, shipwright, flax, limestone quarry, clay pit → tier 2; charcoal, vineyard, winepress, olive press, goat farm, parchment, architects, copper mine, sculptor, marble quarry, tin mine → tier 3; sheep, murex, dye works → tier 4; tier 1 keeps only path, house, harbour, warehouse, temple, fishery, olive grove, woodcutter). Tier 2 needs clay pots and an agora in reach to move up (user, 2026-12-22); a bakery or potter nearby is an optional +1 resident, +1 gold for tiers 2–5. Statues are tier 3. Grain needs poros, so it is grey until stone is made.
 - **Numbers live in `data/gamerules.cfg`** (user, 2026-12-18: "a gamerule sheet that is easily editable"). Every new tunable number goes there, never hard-coded; tests read it, or set their own numbers, so that no change in the sheet breaks them. The user edits it while you work, so read it before assuming values, never write over it, and run the tests with the newest one.
 - **Consumption is per house** (user, 2026-12-18: "people living in a building should not change the consumption"), and need taxes are flat gold, shown as "+1 gold", never as a percentage.
+- **Building costs follow the tiers** (user, 2026-12-23): everything Greek from tier 2 on costs poros, every tier-3 workshop copper tools too, bigger ones more. Never the buildings that make that material themselves.
+- **New maps have every good twice** (user, 2026-12-23), so that two players can each have all of them.
+- **Trees are forest, not a field** (user, 2026-12-25): building on trees removes them for good; planting for a woodcutter makes the tile forest again, owned by nobody.
 - **Each producer has its own fields** (user, 2026-12-18): fields are owned by the farm they were placed for, never taken by a nearer neighbour. Never lock something a lower tier needs to reach the next one (poros for the tier-2 upgrade). Tiers the player hasn't reached are hidden in the build menu, not just dimmed.
 - **Upgrades** cost what `upgrade` says for the tier in `data/gamerules.cfg`. The player upgrades a ready house by selecting it and pressing the button or U; in sandbox, any house can be upgraded at any time.
 
 ## Bugs
 - Find the root cause in the shared code and fix it once. Add a test that fails without the fix. Then check the related suites and, where it shows on screen, a screenshot.
+- **Sounds are picked by the user** (2026-12-28): put them on the page "Plutus sounds" with Keep and No, and only what he kept goes into the game. Big ships need heavy, deep sounds ("they sound like a small rowing boat"), nature soft ones ("the river sound is way too heavy").
 
 ## Checks (how to verify)
+- **The player starts with `play.bat`, without the editor** (2026-12-23: "the game doesnt start right now"): Godot then knows no new `class_name` and no new picture. New scripts are preloaded and never get a class_name (`tests/test_classes.gd`); after adding a picture run the project once with `--headless --import`. Last check of every delivery: start the project as it lies there, without an import before.
 - **Tests:** `python tests/run.py ui menu land` runs the named suites, without names all of them, up to 4 side by side (`-j`). Always use it: each suite gets its own empty player folder, so none can touch the player's saves, and a suite that crashes halfway counts as failed (Godot alone reports success). `balance` and `town` take about 40 s each.
+- **Record of the models** (user, 2026-12-28: "yes, fix the models test now"): `tests/fixtures/model_shapes.txt` holds shape, facing, colours and texture of 64 models, with room for the rounding of another computer. If `models` says one "is not as recorded" and the change was meant, look at the building, then renew only its line: `godot --headless --path . --script res://tests/test_models.gd -- --record <building>`. Not meant: a shared piece changed it, so fix that.
 - **Gallery:** `--screenshot <png> --gallery id1,id2,... [--gzoom 10]` (up to 8, building ids not model names) shows buildings side by side on cleared meadow; `--gzoom` gives a close look at the first two. Use it to check many models at once.
 - **Screenshots:** `--path . --quit-after 12000 -- --screenshot <png> [--show <type> --tier N --variant N --zoom 8 --back] [--card <id>|tierN [--locked]] [--production] [--game-menu <page>] [--grain|--olives --fields] [--sail] [--sea-fight] [--map seed,size,island size,fertile,variety,shape] [--focus <type>]`. Crop close-ups and look at them before reporting.

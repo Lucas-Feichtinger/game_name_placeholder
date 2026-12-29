@@ -7,11 +7,15 @@ const FROM := 85.0      # camera distance at which they are there ...
 const FADE := 15.0      # ... and over how much they come in
 const ICON := 24.0
 const MOST := 5         # goods shown one way
+const KEEP := 10        # frames in which goods and troubles stay as they are; the lines themselves follow the camera
 
 var game: Node
 var shown := []         # what the last frame drew: [harbour, harbour, goods there, goods back, state]
 var _ways := {}         # [quay, quay] -> the way over the sea
 var _gen := -1
+var _legs := []         # legs() as of frame _legs_at, for [the picked ship, world.gen] in _legs_of
+var _legs_of := []
+var _legs_at := 0
 
 
 func _ready() -> void:
@@ -79,7 +83,12 @@ func _draw() -> void:
 	if see <= 0.0:
 		return
 	var goods := []  # over all the lines
-	for leg: Array in legs():
+	var picked: Ship = game.fleet.selected_ship
+	if _legs_of != [picked, game.world.gen] or game.hud.trade.visible or Engine.get_process_frames() - _legs_at >= KEEP:
+		_legs = legs()
+		_legs_of = [picked, game.world.gen]
+		_legs_at = Engine.get_process_frames()
+	for leg: Array in _legs:
 		var points: Variant = way(leg[0], leg[1])
 		if points == null or points.size() < 2:
 			continue

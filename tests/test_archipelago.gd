@@ -6,6 +6,9 @@ extends SceneTree
 
 const CROPS := ["grain", "olives", "flax", "grapes", "wool", "murex", "copper", "tin", "marble", "clay"]
 
+const FOURTH := 1860729162  # ... and one of maker 4, with what grows there
+const OLD_MAP := 1042689915  # hash of a map of maker 3: saves of that time stand on it
+
 var fails := 0
 var _lock := Mutex.new()
 var types := {}
@@ -65,7 +68,10 @@ func _map(map: Dictionary) -> void:
 	var count := [0, 0, 0]
 	for c in 3:
 		count[c] = int(rules.get_value("islands", ["large", "medium", "small"][c])[size])
-	check(w.islands.size() == 1 + count[0] + count[1] + count[2] + 2 and w.harbours.size() == w.islands.size(), "%s has all its islands: %d" % [name, w.islands.size()])
+	var jade := [0, 0, 0]
+	for c in 3:
+		jade[c] = int(rules.get_value("islands", ["jade_large", "jade_medium", "jade_small"][c])[size])
+	check(w.islands.size() == 1 + count[0] + count[1] + count[2] + 2 + jade[0] + jade[1] + jade[2] and w.harbours.size() == w.islands.size(), "%s has all its islands: %d" % [name, w.islands.size()])
 	check(w.cols == w.rows, "%s is square: %d x %d" % [name, w.cols, w.rows])
 	var open := {}
 	for h: Vector2i in w.island:
@@ -89,6 +95,32 @@ func _map(map: Dictionary) -> void:
 			if c == 0:
 				check(not w.islands[at]["fertility"].any(func(f: String) -> bool: return f in ["copper", "tin", "marble"]), "%s: no ores on a large island" % name)
 			at += 1
+	check(w.islands[at]["name"] == "Lianhua" and w.islands[at + 1]["name"] == "Yushan", "%s: Lianhua and Yushan are there" % name)
+	at += 2
+	var kinds := {}
+	for c in 3:  # the Jade isles that differ from game to game
+		var of: Array = rules.get_value("islands", ["large_tiles", "medium_tiles", "small_tiles"][c])
+		var factor: float = rules.get_value("islands", "size_factor")[int(map["island_size"])]
+		for k in jade[c]:
+			var isle: Dictionary = w.islands[at]
+			check(isle["region"] == "east" and isle["name"] in World.Archipelago.NAMES_EAST, "%s: %s is a Jade isle" % [name, isle["name"]])
+			check(open[at] >= of[0] * factor * 0.88 and open[at] <= of[1] * factor * 1.12, "%s: %s has %d tiles, for %s x %.2f" % [name, isle["name"], open[at], of, factor])
+			var wrong := IslandMaker.problems(w, at, sea, c < 2, rules.get_value("islands", "town_room") if c == 0 and factor >= 1.0 else 0.0)
+			check(wrong.is_empty(), "%s: %s (%s): %s" % [name, isle["name"], isle["plan"].get("kind"), wrong])
+			check(not isle["fertility"].is_empty() and isle["fertility"].all(func(f: String) -> bool: return f in World.Archipelago.CROPS_EAST + World.Archipelago.ORES_EAST), "%s: %s grows what the east grows: %s" % [name, isle["name"], isle["fertility"]])
+			if c == 0:
+				check(not isle["fertility"].any(func(f: String) -> bool: return f in ["jade", "tin"]), "%s: no ores on a large Jade isle" % name)
+			check(not kinds.has([c, isle["plan"].get("kind")]) or k >= World.Archipelago.KINDS_EAST[c].size(), "%s: no two alike: %s" % [name, isle["plan"].get("kind")])
+			kinds[[c, isle["plan"].get("kind")]] = true
+			at += 1
+	var wests := 0.0  # the Jade isles have the east of the map to themselves
+	var easts := INF
+	for h: Vector2i in w.island:
+		if w.region(w.island[h]) == "west":
+			wests = maxf(wests, h.x)
+		else:
+			easts = minf(easts, h.x)
+	check(easts > wests + 12, "%s: the Jade isles lie east of all the others: %s, %s" % [name, wests, easts])
 	for i in w.islands.size():
 		names[w.islands[i]["name"]] = true
 		if w.region(i) == "west":
@@ -98,7 +130,8 @@ func _map(map: Dictionary) -> void:
 		check(dock != Vector2i.MAX and (i == 0 or not sea.path(home, dock).is_empty()), "%s: ships reach %s" % [name, w.islands[i]["name"]])
 	check(names.size() == w.islands.size(), "%s: no name twice" % name)
 	check(all.has_all(CROPS), "%s: everything grows somewhere: %s" % [name, all.keys()])
-	check(w.posts.size() == 1 and w.outposts.has(Tile.from_plane(w.posts[0]["center"])), "%s: the fort stands on its rock" % name)
+	_for_two(w.islands, name)
+	check(w.posts.filter(func(o: Dictionary) -> bool: return not o.has("kind")).size() == 1 and w.outposts.has(Tile.from_plane(w.posts[0]["center"])), "%s: the fort stands on its rock" % name)
 	# open sea between any two coasts
 	var gap := int(rules.get_value("islands", "gap"))
 	var shore := w.island.keys().filter(func(h: Vector2i) -> bool: return not w.stacks.has(h) and Tile.neighbors(h).any(func(n: Vector2i) -> bool: return not w.island.has(n)))
@@ -115,6 +148,62 @@ func _map(map: Dictionary) -> void:
 	check(close >= gap * 0.75, "%s: the islands keep apart: %.0f tiles" % [name, close])
 
 
+## Two players can share the islands out so that each has everything on his own: tried out good by good.
+func _for_two(islands: Array, name: String) -> void:
+	for region: String in ["west", "east"]:
+		var goods: Array = CROPS.duplicate() if region == "west" else World.Archipelago.CROPS_EAST + World.Archipelago.ORES_EAST
+		var on := {}
+		for g: String in goods:
+			on[g] = range(islands.size()).filter(func(i: int) -> bool: return islands[i]["region"] == region and g in islands[i]["fertility"])
+			check(on[g].size() >= 2, "%s: %s on two islands at least: %d" % [name, g, on[g].size()])
+		goods.sort_custom(func(a: String, b: String) -> bool: return on[a].size() < on[b].size())
+		check(_share(goods, on, 0, {}), "%s: two can share the %s out: %s" % [name, region, on])
+
+
+func _share(goods: Array, on: Dictionary, k: int, whose: Dictionary) -> bool:
+	if k == goods.size():
+		return true
+	for a: int in on[goods[k]]:
+		for b: int in on[goods[k]]:
+			if a != b and whose.get(a, 0) == 0 and whose.get(b, 1) == 1:
+				var next := whose.duplicate()
+				next[a] = 0
+				next[b] = 1
+				if _share(goods, on, k + 1, next):
+					return true
+	return false
+
+
+## What grows where on many more maps, without making their land: how the islands lie is roughly right.
+func _many() -> void:
+	var A := World.Archipelago
+	var most := 0
+	var clay := 0
+	for n in 60:
+		var map := World.map_of({"seed": 1000 + n, "size": n % 3, "island_size": 1, "fertile": n / 3 % 3, "variety": n / 9 % 3, "shape": n % 6})
+		var jobs: Array[Dictionary] = A._jobs(map, RandomNumberGenerator.new())
+		var chart: Dictionary = A.sketch(map)
+		var k := 0
+		for j in jobs:
+			j["r"] = 100.0
+			if not j.has("post"):
+				j["isle"]["center"] = chart["isles"][k]["at"]
+				k += 1
+		A._fertile(null, jobs, map["seed"], map, rules)
+		var isles := jobs.filter(func(j: Dictionary) -> bool: return not j.has("post")).map(func(j: Dictionary) -> Dictionary: return j["isle"])
+		_for_two(isles, "map %s" % [map.values()])
+		clay = maxi(clay, isles.filter(func(i: Dictionary) -> bool: return "clay" in i["fertility"]).size())
+		for i: Dictionary in isles:
+			var has: Array = i["fertility"]
+			most = maxi(most, has.size())
+			check(range(has.size()).all(func(x: int) -> bool: return has.find(has[x]) == x), "nothing twice on %s: %s" % [i["name"], has])
+			if i.get("class", 1) == 0:
+				check(not has.any(func(f: String) -> bool: return f in ["copper", "tin", "marble", "clay", "murex", "jade"]), "large islands have crops only: %s" % [has])
+	check(most <= 5, "no island has too much: %d" % most)
+	check(clay <= 8, "clay is not on every island: %d" % clay)
+	print("60 maps: at most %d goods on an island, %d islands with clay" % [most, clay])
+
+
 func _game() -> Node:
 	var g: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -127,6 +216,11 @@ func _game() -> Node:
 
 
 func _in_the_game() -> void:
+	_many()
+	var fourth := _made({"seed": 7, "size": 0, "island_size": 1, "fertile": 0, "variety": 1, "shape": 1, "maker": 4})
+	check(hash([fourth.terrain, fourth.level, fourth.islands.map(func(i: Dictionary) -> Array: return [i["name"], i["fertility"]])]) == FOURTH, "a map from before every good was there twice comes out as it was")
+	var old := _made({"seed": 7, "size": 0, "island_size": 1, "fertile": 1, "variety": 1, "shape": 1, "maker": 3})
+	check(old.islands.size() == 18 and hash([old.terrain, old.level]) == OLD_MAP, "a map from before the new Jade isles comes out as it was: %d, %d" % [old.islands.size(), hash([old.terrain, old.level])])
 	var map := World.map_of({"seed": 7, "size": 0, "island_size": 1, "fertile": 1, "variety": 1, "shape": 1})
 	World.next = {"map": map, "sandbox": true}
 	var g: Node = await _game()
@@ -145,7 +239,7 @@ func _in_the_game() -> void:
 	g.new_game(false)
 	check(World.next.is_empty() and g.world.buildings.is_empty() and g.world.map == map, "a new game as now keeps the islands")
 	g.new_game(false, {})
-	check(World.next == {"map": {}, "sandbox": false}, "another map makes the game again")
+	check(World.next == {"map": {}, "sandbox": false, "gold": -1, "telchines": -1, "home": 0}, "another map makes the game again")
 	g.queue_free()
 	await process_frame
 

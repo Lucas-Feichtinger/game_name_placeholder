@@ -1,10 +1,13 @@
 extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_workers.gd   (exit code = number of failures)
-## Figures cost nothing while they stand idle or are out of the picture, and never freeze: they move again as soon as
-## there is work or the camera comes back.
+## People and soldiers: the graphics card plays their movements, so no figure costs a script anything from frame to frame.
+## Their poses keep them on the ground, and every kind of work and every soldier has all it needs.
+
+const Rig := preload("res://scripts/rig.gd")
+const Figures := preload("res://scripts/figures.gd")
+const WarRigs := preload("res://scripts/war_rigs.gd")
 
 var failures := 0
-var cam := Camera3D.new()
 
 
 func check(ok: bool, what: String) -> void:
@@ -17,112 +20,67 @@ func _init() -> void:
 	_run.call_deferred()
 
 
-func look(p: Vector3) -> void:
-	cam.position = p + Vector3(0, 12, 12)
-	cam.look_at(p)
-	await frames(2)
-
-
-func frames(n: int) -> void:
-	for k in n:
-		await process_frame
-
-
-## Everything about a figure that moves.
-func pose(w: Worker) -> Array:
-	return [w.position, w.rotation, w._body.transform, w._hip.transform, w._arm.transform, w._arm2.transform, w._legs[0].transform, w._legs[1].transform]
-
-
-## Whether the figure moves within a few frames.
-func moves(w: Worker) -> bool:
-	var was := pose(w)
-	await frames(4)
-	return pose(w) != was
-
-
 func _run() -> void:
-	root.add_child(cam)
-	CameraRig.away = 20.0
-	await look(Vector3.ZERO)
-	var far := Vector3(500, 0, 0)
+	var r: Rig = Figures.the_rig()
+	for kind: String in ["chop", "hammer", "dig", "harvest", "stir", "carry", "pray", "wave", "write", "exercise", "sweep", "walk", "haul"]:
+		for east in [false, true]:
+			var w := Worker.make(kind, 3, east)
+			root.add_child(w)
+			check(w.doing == ("walk_none" if kind == "walk" else kind), "%s: at work it does its work" % kind)
+			check(not w.is_processing() and w.get_child_count() == 1, "%s: one mesh and no script running" % kind)
+			w.active = false
+			check(w.doing == "ease_none", "%s: idle it stands at ease" % kind)
+			w.active = true
+			check(w.doing != "ease_none", "%s: work again, it moves again" % kind)
+			w.free()
+	var world := World.new()
+	world.load_types()
+	for def: Dictionary in world.types.values():
+		check(not def.has("work") or r.moves.has(def["work"]), "a movement for %s" % def.get("work"))
 
-	for kind: String in ["chop", "carry", "sweep", "stir", "walk"]:
-		var w := Worker.make(kind, 3)
-		w.position = Vector3(1, 0, 0)
-		root.add_child(w)
-		check(await moves(w), "%s: at work it moves" % kind)
-		w.active = false
-		await frames(2)
-		check(not w.is_processing() and not await moves(w), "%s: idle it sleeps" % kind)
-		check(w._legs[0].rotation == Vector3.ZERO and w._body.position == Vector3.ZERO, "%s: standing straight, not frozen in mid-stride" % kind)
-		if kind in ["carry", "sweep"]:
-			check(w.position == Vector3(1, 0, 0), "%s: back at its spot" % kind)
-		w.active = false
-		check(not w.is_processing(), "%s: told again that it is idle, it sleeps on" % kind)
-		w.active = true
-		check(await moves(w), "%s: work again, it moves again" % kind)
+	# in no pose does a foot sink into the ground, or a standing man float
+	var low := {}
+	for name: String in r.moves:
+		var m: Dictionary = r.moves[name]
+		var least := 9.0
+		for f in m["n"]:
+			var x := r.stand(m["pose"].call(float(f) / m["n"]))
+			for foot: String in ["sr", "sl"]:
+				least = minf(least, (x[r.bone(foot)] * Vector3(0, -Figures.SHIN, 0)).y)
+		low[name] = least
+		check(least > -0.05, "%s: his feet stay above the ground (%.3f)" % [name, least])
+		if name.begins_with("ease") or name.begins_with("guard") or name.begins_with("walk"):
+			check(least < 0.03, "%s: and on it (%.3f)" % [name, least])
 
-		await look(far)  # out of the picture
-		check(not await moves(w), "%s: out of the picture it isn't animated" % kind)
-		await look(Vector3.ZERO)
-		check(await moves(w), "%s: back in the picture it moves" % kind)
-		check(w.position.distance_to(Vector3(1, 0, 0)) < 0.6, "%s: and hasn't wandered off" % kind)
+	# every soldier can walk, run, stand, guard, strike in two ways, parry, be hurt and cheer
+	for kind: String in Squad.KINDS:
+		var s := Worker.soldier(kind, 1)
+		for what in ["ease_", "walk_", "run_"] + ([] if s.arms == "none" else ["guard_", "hit1_", "hit2_", "block_", "hurt_", "cheer_"]):
+			check(r.moves.has(what + s.arms), "%s: a movement %s%s" % [kind, what, s.arms])
+		var other := Worker.soldier(kind, 2)
+		check(kind in ["crossbowcart", "trebuchet"] or other._body.mesh != s._body.mesh, "%s: not all alike" % kind)
+		s.free()
+		other.free()
+	for kind in ["crossbowcart", "trebuchet"]:
+		for what in ["ease", "roll", "shoot", "broken"]:
+			check(WarRigs.rig(kind).moves.has(what), "the %s can %s" % [kind, what])
+		check(WarRigs.mesh(kind).get_surface_count() == 1, "the %s is one mesh" % kind)
 
-		await look(far)  # the work ends and starts while nobody looks
-		w.active = false
-		await frames(2)
-		await look(Vector3.ZERO)
-		check(w._legs[0].rotation == Vector3.ZERO and w._hip.rotation == Vector3.ZERO, "%s: idle since we looked away: it stands idle" % kind)
-		await look(far)
-		w.active = true
-		await frames(2)
-		await look(Vector3.ZERO)
-		check(await moves(w), "%s: at work since we looked away: it works" % kind)
-		w.free()
-
-	# just beside the picture it still moves (its shadow may be seen); its place is the one the game gave it
-	var c := Worker.make("walk", 1)
-	root.add_child(c)
-	await look(far)
-	c.position = far
-	check(await moves(c) and c.position == far, "a carrier walked into the picture strides")
-
-	# soldiers change what they do without being told to wake up
+	# struck down he falls once, and lies
 	var s := Worker.soldier("hoplites", 0)
-	s.position = far
 	root.add_child(s)
-	await frames(2)
-	check(not s.is_processing(), "a soldier at ease sleeps")
-	for what in ["march", "thrust", "shoot"]:
-		s.kind = what
-		s.active = true
-		check(await moves(s), "and wakes to %s" % what)
-	s.kind = "stand"
-	s.active = false
-	await frames(2)
-	s.fall()
-	await frames(2)
-	check(s._body.rotation.x < -1.0, "struck down from standing he lies on the ground")
+	s.fall(Vector2(1, 0))
+	check(s.down and s.doing.begins_with("die_") and not r.moves[s.doing]["loop"], "struck down he falls, once")
+	var x := r.stand(r.moves[s.doing]["pose"].call(1.0))
+	check(x[r.bone("head")].origin.y < 0.2, "and lies on the ground")
+	s.free()
 
-	# hidden (aboard a ship) and shown again
-	c.visible = false
-	check(not await moves(c), "hidden it isn't animated")
-	c.visible = true
-	check(await moves(c), "shown again it moves")
-
-	# what it is for: a thousand of them
-	var crowd: Array[Worker] = []
+	# what it is for: a thousand of them share their meshes
+	var meshes := {}
 	for k in 1000:
 		var w := Worker.make("chop", k)
-		w.active = false
-		w.position = far
-		root.add_child(w)
-		crowd.append(w)
-	await frames(3)
-	check(not crowd.any(func(w: Worker) -> bool: return w.is_processing()), "a thousand idle figures cost nothing")
-	for w in crowd:
+		meshes[w._body.mesh] = true
 		w.free()
-	c.free()
-	s.free()
+	check(meshes.size() <= Figures.GREEKS, "a thousand figures, %d meshes" % meshes.size())
 	print("tests: %d failure(s)" % failures)
 	quit(failures)

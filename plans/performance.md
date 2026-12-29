@@ -29,7 +29,7 @@ Numbers marked **[M]** were measured with rendering on this machine. **[E]** mar
    - long sea routes: 150 ms, already planned in archipelago Step 1 [M]
 
 **Measured, and changing them gains nothing, so they get no work:**
-- shadow map size: 2048, 4096 and 8192 cost the same [M]
+- shadow map size: 2048, 4096 and 8192 cost the same [M] (no longer true, see `performance-late-game.md`: 4096 saves 2 to 7 ms)
 - a tighter shadow range [M]
 - cheaper outline maths [M]
 - the plants setting [M]

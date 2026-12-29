@@ -31,6 +31,23 @@ static func contrast(a: Color, b: Color) -> float:
 	return (maxf(l[0], l[1]) + 0.05) / (minf(l[0], l[1]) + 0.05)
 
 
+func _right(at: Vector2, down: bool) -> void:
+	_move(at)
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_RIGHT
+	e.pressed = down
+	e.position = at
+	e.global_position = at
+	root.push_input(e, true)
+
+
+func _move(at: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = at
+	e.global_position = at
+	root.push_input(e, true)
+
+
 func _run() -> void:
 	if not OS.has_environment("GAME_TEST"):  # it writes the player's files: only in the runner's own folder
 		print("Run this with: python tests/run.py ui")
@@ -152,6 +169,8 @@ func _run() -> void:
 		await frames(2)
 		check(hud.panel.visible and _inside(hud, hud.panel), "the panel of a %s fits: %s" % [id, hud.panel.get_global_rect()])
 	for id: String in w.types:  # every kind there is, on an island where it belongs
+		if id == "trees":
+			continue  # no building: planting makes the tile forest
 		var there := Tile.from_plane(w.islands[0 if w.types[id].get("region", "west") in ["any", "west"] else w.islands.size() - 1]["center"])
 		var b_: Dictionary = {}
 		for h: Vector2i in Tile.within(there, 40):
@@ -196,7 +215,66 @@ func _run() -> void:
 		g._select_none()
 		g.selected_squads.assign(squads)
 		g._selection_changed()
-		check(hud.panel.visible, "%d squads have a panel" % squads.size())
+		check(hud.panel.visible == (squads.size() == 1) and hud.battle.visible, "%d squads have the battle menu" % squads.size())
+		check(not hud.bar.menu.visible, "the building menu steps aside for them")
+	while squads.size() < 9:  # as many as anybody picks, in every window
+		squads.append(g._make_squad(["hoplites", "archers", "warriors"][squads.size() % 3], Tile.to_plane(town), "player"))
+	for n: int in [1, 2, 9]:
+		for size: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1100, 900)]:
+			for scale: float in [1.0, 1.3]:
+				Settings.pick("ui_scale", scale)
+				root.size = size
+				Settings.apply(g)
+				g.selected_squads.assign(squads.slice(0, n))
+				g._selection_changed()
+				await frames(4)
+				var there := {"battle": hud.battle, "bar": hud.bar.row, "corner": hud.corner, "top": hud.top}
+				if n == 1:
+					there["panel"] = hud.panel
+				for k: String in there:
+					check(there[k].visible and _inside(hud, there[k]), "%d squads at %s, %s: the %s is on the screen: %s" % [n, size, scale, k, there[k].get_global_rect()])
+					for o: String in there:
+						check(k >= o or not there[k].get_global_rect().intersects(there[o].get_global_rect()), "%d squads at %s, %s: %s lies over %s" % [n, size, scale, k, o])
+	Settings.pick("ui_scale", 1.0)
+	root.size = Vector2i(1280, 720)
+	Settings.apply(g)
+	g.selected_squads.assign(squads.slice(0, 2))
+	g._selection_changed()
+	for id: String in hud.battle.order_buttons:
+		if id not in ["charge", "back", "follow"]:
+			hud.battle.order_buttons[id].pressed.emit()
+			check(squads[0].order == id and squads[1].order == id and hud.battle.order_buttons[id].button_pressed, "the button gives the order: %s" % id)
+	hud.battle.form_buttons["wall"].pressed.emit()
+	check(squads[0].form == "wall" and squads[1].form == "line", "only men with shields make a wall")
+	hud.battle.form_buttons["loose"].pressed.emit()
+	check(squads[1].form == "loose" and hud.battle.form_buttons["loose"].button_pressed, "archers spread out")
+	hud.battle.fire_button.pressed.emit()
+	check(not squads[1].fire and hud.battle.fire_button.button_pressed, "archers hold their fire")
+	# the right button: a click sends them, a drag draws their line
+	g.rig.set_view(Tile.to_plane(town), 30.0)
+	await frames(3)
+	squads[0].order = "free"
+	var spots := [Vector2(500, 300), Vector2(760, 300)]
+	_right(spots[0], true)
+	_move(spots[1])
+	g._draw_line()  # the game itself stands still in this test
+	check(g.marks.plan.size() == 2, "while the button is held the line shows: %d" % g.marks.plan.size())
+	var drawn: Array = g.marks.plan.duplicate(true)
+	_right(spots[1], false)
+	check(g.marks.plan.is_empty(), "and is gone when it is let go")
+	if drawn:
+		check(squads.slice(0, 2).any(func(s: Squad) -> bool: return s.ordered and not is_nan(s.facing)), "they march to it")
+	_right(Vector2(600, 360), true)
+	_right(Vector2(600, 360), false)
+	check(g.line_from == Vector2.INF and g.marks.plan.is_empty(), "a click is no line")
+	g.give_order("hold")
+	check(squads[0].order == "hold" and squads[0].path.is_empty(), "hold stops the march")
+	hud.battle.order_buttons["follow"].pressed.emit()
+	check(g.tool == "" and g.message != "" or g.tool == "follow", "following asks for a squad to follow")
+	g.set_tool("")
+	while squads.size() > 2:
+		var gone: Squad = squads.pop_back()
+		g.army._drop(gone)
 	ship.troops = [squads[0]]
 	g._select_none()
 	g.fleet.selected_ship = ship
@@ -204,11 +282,10 @@ func _run() -> void:
 	check(hud.panel.find_children("*", "Button", true, false).any(func(b__: Button) -> bool: return b__.text == "Land 1 squad"), "soldiers aboard can be put ashore")
 	ship.troops = []
 	var raiders: Squad = g._make_squad("raiders", Tile.to_plane(town), "pirates")
-	raiders.loot = {"wood": 4.0}
 	g._select_none()
 	g.selected_squads.assign([raiders])
 	g._selection_changed()
-	check(hud.panel.visible, "pirates have a panel")
+	check(hud.panel.visible, "Telchines have a panel")
 
 	# a route over four harbours, full to the brim, for the trading screen
 	ship.stops = [made["warehouse"], made["warehouse"], made["warehouse"], made["warehouse"]]
@@ -250,6 +327,15 @@ func _run() -> void:
 			for k: String in ["bar", "panel"]:
 				check(not hud.store_panel.get_global_rect().intersects(parts[k].get_global_rect()), what + "the storage lies over the %s" % k)
 			check(_inside(hud, hud.store_panel), what + "the storage is on the screen: %s" % hud.store_panel.get_global_rect())
+			if size.x == 1920 and scale == 1.0:  # room beside the bar: down to the edge
+				check(hud.map.get_global_rect().end.y > hud.play.size.y - 12.0, what + "the small map stands on the bottom edge: %s" % hud.map.get_global_rect())
+				g._select_none()
+				hud.store_panel.shut()
+				hud.store_panel.toggle()
+				await frames(3)
+				check(hud.store_panel.get_global_rect().end.y > hud.play.size.y - 12.0 and not hud.store_panel.get_global_rect().intersects(parts["bar"].get_global_rect()), what + "and so does the storage: %s" % hud.store_panel.get_global_rect())
+				g.selected = made["house"]
+				g._selection_changed()
 			hud.store_panel.shut()
 			hud.production.toggle()
 			await frames(3)

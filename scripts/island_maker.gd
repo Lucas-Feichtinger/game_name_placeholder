@@ -316,6 +316,8 @@ static func _outpost(w: World, o: Dictionary, seed_: int, f: Dictionary, who: Pa
 			f["wood"][k] = -1.0
 			f["wet"][k] = 0.0
 			f["bluff"][k] = o["high"] - 0.35 if c > -3.0 else 0.0
+			if o.has("kind"):  # low: level under what is built, and a beach in the south
+				f["bluff"][k] = (o["high"] - clampf(c * BEACH, 0.0, 0.35)) * (1.0 - smoothstep(World.SITE_BEACH.x, World.SITE_BEACH.y, p.y - mid.y)) if c > -3.0 else 0.0
 			who[k] = -1
 
 
@@ -324,23 +326,34 @@ static func _give_away(w: World, o: Dictionary) -> void:
 	var mid: Vector2 = o["center"]
 	var lo := Tile.from_plane(mid - o["half"] - Vector2(MARGIN, MARGIN))
 	var hi := Tile.from_plane(mid + o["half"] + Vector2(MARGIN, MARGIN))
-	var over: Array = load("res://scripts/models/grown/%s.gd" % o["model"]).BUILT
+	var over := World.built_on(o)
+	var open := {}  # of a site: where one can stand
 	for y in range(maxi(lo.y, 0), mini(hi.y + 1, w.rows)):
 		for x in range(maxi(lo.x, 0), mini(hi.x + 1, w.cols)):
 			var h := Vector2i(x, y)
 			if w.island.get(h, -1) >= 0:
 				continue
 			var p := Tile.to_plane(h) - mid
-			var built := over.any(func(r: Rect2) -> bool: return r.grow(0.5).has_point(p))
+			var built := over.any(func(r: Rect2) -> bool: return r.grow(0.2 if o.has("kind") else 0.5).has_point(p) \
+				or (o.has("kind") and Tile.from_plane(mid + r.get_center()) == h))  # soldiers walk close past what stands on a site
 			if w.island.has(h) or built:
 				w.island.erase(h)
 				w.level.erase(h)
 				w.shelf.erase(h)
 				w.stacks.erase(h)
 				w.outposts[h] = World.T.ROCK
+				if not built and o.has("kind"):
+					open[h] = true
 			elif w.terrain[h] == World.T.SHALLOW:
 				w.outposts[h] = World.T.SHALLOW
 	w.stand_outposts()
+	var from: Array[Vector2i] = [Tile.from_plane(mid + Vector2(0, World.SITE_BEACH.y))]
+	while from and open:  # all that can be reached from the beach, and not past a corner only
+		var h: Vector2i = from.pop_back()
+		if open.erase(h):
+			w.sites[h] = World.SITE_LAND + w.posts.find(o)
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				from.append(h + d)
 
 
 ## Works out the fields round one island.

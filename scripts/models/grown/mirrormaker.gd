@@ -39,6 +39,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.block(b, Transform3D(Basis(), Vector3(0.38, 0, 0.72)), Vector3(0.34, 0.28, 0.24), K.WOOD, 130)
 	K.cyl(b, Vector3(0.38, 0.42, 0.64), Vector3(0.38, 0.42, 0.8), 0.16, 0.16, K.STONE, 131, null, 9, K.STONE[2], K.STONE[3])
 	P.basket(b, Vector3(-0.12, 0, 1.32), 0.15, SHINE, 134)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.lantern(b, Vector3(-0.72, 0.78, 0.36), 500)
+	E.lantern(b, Vector3(0.6, 0.78, 0.36), 504)
+	T.cat(b, Vector3(0.8, 0, 0.72), 2.2, T.COAL, 508)
+	E.jar(b, Vector3(-1.4, 0, 0.42), 0.55, P.BLUE, P.WHITE, 512)
 	b.spot = Vector3(0.0, 0, 0.62)
 
 

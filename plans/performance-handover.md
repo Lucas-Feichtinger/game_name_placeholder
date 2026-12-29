@@ -80,7 +80,9 @@ Plan budgets: tick ≤ 8 ms (838) and ≤ 20 ms (1,956); first tick after a buil
 
 ## Model hashes (pre-P2 code, headless)
 
-Full table: `tests/fixtures/model_hashes.txt` (copy also in `_backup/golden/model_hashes.txt`). Hash covers positions, normals, colours and UVs of every surface. Rows with `surfaces 0` are fields, roads and trees: they have no building mesh.
+(Since 2026-12-28 the test compares with a tolerance and reads `tests/fixtures/model_shapes.txt`; the hashes are gone.)
+
+Full table then: `tests/fixtures/model_hashes.txt` (copy also in `_backup/golden/model_hashes.txt`). Hash covers positions, normals, colours and UVs of every surface. Rows with `surfaces 0` are fields, roads and trees: they have no building mesh.
 
 House tier 2 variant 0 and 3 share hash `3225556572`. House tier 3 variant 0 and 3 share hash `190169650`. That is the pre-P2 code, not a recording error.
 

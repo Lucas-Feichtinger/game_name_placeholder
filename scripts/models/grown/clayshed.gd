@@ -48,4 +48,8 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		for e in [-1.0, 1.0]:
 			K.beam(b, Vector3(e * 0.14, 0.22, -0.2), Vector3(e * 0.16, 0.26, -0.55), 0.05, K.WOOD, 102)
 		K.lump(b, Vector3(0, 0.28, 0), Vector3(0.17, 0.16, 0.24), red, 104))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.stack(b, Vector3(0.02, 0, 1.16), 4, 3, Vector3(0.14, 0.085, 0.24), P.BRICK, 500)
+	P.pithos(b, Vector3(-1.32, 0, 0.42), 0.46, 0.04, false, 515)
+	K.heap(b, Vector3(-0.6, 0, 0.5), 0.22, 0.18, T.RED_EARTH, 522)
 	b.spot = Vector3(0.62, 0.02, 0.5)

@@ -38,4 +38,8 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.beam(b, Vector3(-1.38, 0.76, 0.12), Vector3(-0.42, 0.76, 0.12), 0.07, K.WOOD, 131, m)
 	for i in 4:
 		K.cyl(b, Vector3(-1.18 + i * 0.19, 0.72, 0.14), Vector3(-1.18 + i * 0.19, 0.34, 0.16), 0.05, 0.085, T.FLAX.slice(1), 133 + i, K.mass(0.1, 0.8), 6, null, null, 0.3)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.basket(b, Vector3(-0.3, 0, -0.06), 0.14, T.FLAX, 500)
+	P.potted(b, Vector3(1.44, 0, -0.62), 0.8, true, 504)
+	T.cat(b, Vector3(0.28, 0, -0.04), 0.4, P.WHITE, 510)
 	b.spot = Vector3(0.22, 0, 0.5)

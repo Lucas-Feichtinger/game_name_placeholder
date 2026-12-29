@@ -30,6 +30,18 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	for x: float in [-1.0, -0.3]:
 		K.block(b, Transform3D(Basis(), Vector3(x, 0.04, 1.29)), Vector3(0.06, 0.25, 0.5), P.ROPE, 80)
 	K.heap(b, Vector3(0.46, 0, 1.24), 0.2, 0.09, LEAF, 82)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.lantern(b, Vector3(-0.98, 0.86, -0.36), 500)
+	for i in 5:  # shoots in a tray, a panda who came for them
+		K.lump(b, Vector3(-1.34 + i * 0.12, 0.04, 0.06), Vector3(0.05, 0.16, 0.05), E.RAW, 504 + i, null, 6, 2)
+	var pan := Vector3(-0.3, 0, -0.06) + Vector3(0.5, 0, 0)
+	K.lump(b, pan, Vector3(0.17, 0.32, 0.15), P.WHITE.slice(3) + P.WHITE.slice(3), 512, null, 8, 3)
+	K.lump(b, pan + Vector3(0, 0.26, 0.05), Vector3(0.11, 0.18, 0.1), P.WHITE.slice(3) + P.WHITE.slice(3), 513, null, 7, 3)
+	for s: float in [-1.0, 1.0]:
+		K.lump(b, pan + Vector3(s * 0.09, 0.4, 0.03), Vector3(0.04, 0.07, 0.035), T.COAL, 514, null, 6, 2)
+		K.lump(b, pan + Vector3(s * 0.14, 0.0, 0.12), Vector3(0.07, 0.12, 0.09), T.COAL, 516, null, 6, 2)
+		P.face(b, [pan + Vector3(s * 0.02, 0.33, 0.15), pan + Vector3(s * 0.065, 0.33, 0.14), pan + Vector3(s * 0.065, 0.38, 0.135), pan + Vector3(s * 0.02, 0.38, 0.145)], K.HOLE, Vector3.BACK)
+	E.cane(b, pan + Vector3(-0.16, 0.12, 0.2), pan + Vector3(0.12, 0.34, 0.2), 0.045, E.RAW, 518, 3)
 	b.spot = Vector3(-0.32, 0, 0.42)
 
 

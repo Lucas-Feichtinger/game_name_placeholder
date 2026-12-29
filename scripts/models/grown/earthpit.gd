@@ -47,4 +47,8 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.tool(b, Vector3(0.86, 0.02, 0.86), Vector3(0.62, 0.5, 0.62), "axe", 84)
 	E.jar(b, Vector3(1.26, 0, 1.3), 0.8, K.CLAY, null, 86)
 	K.bush(b, Vector3(-1.3, 0.96, -1.2), 1.1, "olive")
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.banner(b, Vector3(-1.46, 0, 1.42), 1.0, [P.OCHRE[1], P.OCHRE[2], P.OCHRE[3]], 500)
+	P.basket(b, Vector3(-0.38, 0, 0.98), 0.14, E.LOAM, 504)
+	P.basket(b, Vector3(0.22, 0, 1.1), 0.14, E.LOAM, 508)
 	b.spot = Vector3(0.14, 0, 0.36)

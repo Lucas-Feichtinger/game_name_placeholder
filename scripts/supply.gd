@@ -1,9 +1,8 @@
 extends RefCounted
-## What the player's islands run short of, and which of them could help each other out by ship. It looks at one island a
-## second. A shortage is written on the island's first harbour ("short"), which gets the red ! (Economy.problem).
+## Which of the player's islands could help each other out by ship. It looks at one island a second. Harbours don't warn of
+## goods their people miss (user, 2026-12-23: "remove that").
 ## Use it with `const Supply := preload("res://scripts/supply.gd")`.
 
-const Texts := preload("res://scripts/texts.gd")
 const EVEN := 0.05  # a minute: less than this is neither too much nor too little
 const TIPS := 5
 
@@ -49,14 +48,12 @@ func harbour(i: int) -> Dictionary:
 
 func look(i: int) -> void:
 	ledgers[i] = ProductionScreen.ledger(game.economy, game.world, i)
-	var at := harbour(i)
-	if at:
-		at["short"] = shortage(i)
 
 
-## What an island makes of a good and uses of it a minute. Workshops that stand still make nothing.
+## What an island makes of a good and uses of it a minute. Workshops that stand still make nothing;
+## those that wait for ingredients the ledger has already counted out.
 func _flow(r: Dictionary) -> Array:
-	var works: float = 1.0 - float(r["stalled"]) / maxi(1, r["makers"].size())
+	var works: float = 1.0 - float(r["stalled"] - r.get("waiting", 0)) / maxi(1, r["makers"].size())
 	return [r["made"] * works, r["houses"] + r["work"]]
 
 
@@ -69,32 +66,6 @@ func shipped(i: int, g: String) -> bool:
 			if s.stops[k]["island"] == i and s.plans[k]["ashore"].has(g):
 				return true
 	return false
-
-
-## In a few words what runs out within the next minutes ("" if nothing). Only goods the island has had before: what
-## its people are still waiting for the first time is no alarm, nor is what only its own workshops pass on to each other.
-func shortage(i: int) -> String:
-	var warn: float = World.rules().get_value("trade", "warn_minutes", 6)
-	var stock: Dictionary = game.economy.isle(i).stock
-	var found := []  # [minutes, words]
-	for g: String in ledgers.get(i, {}):
-		var r: Dictionary = ledgers[i][g]
-		if r["houses"] < EVEN and r["makers"]:  # flour, herbs...: mills that could grind more than the farms grow always run dry; if it matters, bread runs out
-			continue
-		var flow := _flow(r)
-		var gap: float = flow[1] - flow[0]
-		if gap < EVEN or not stock.has(g):
-			continue
-		var left: float = stock[g] / gap
-		var name: String = Texts.good_name(g)
-		if stock[g] < 0.5:
-			found.append([0.0, "%s: none left%s" % [name, ", the ship brings too little" if shipped(i, g) else ""]])
-		elif left <= warn and not shipped(i, g):
-			found.append([left, "%s: %d min left" % [name, ceili(left)]])
-	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	if found.is_empty():
-		return ""
-	return found[0][1] + (" (and %d more)" % (found.size() - 1) if found.size() > 1 else "")
 
 
 ## What one island makes too much of and another lacks, while no ship brings it: {good, from, to (islands), rate},

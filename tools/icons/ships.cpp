@@ -33,12 +33,40 @@ int main(){
         for(int i=0;i<7;i++){F yy=-hh+hh*2*i/6;F tt=yy/hh;F sl_=mix(.5f,4.6f,(tt+1)*.5f);F hw2=hw*(1-.16f*(tt+1)*(tt+1)*.5f)+1.4f;s(cap(w,v(-hw2,yy-sl_*hw2/hw,3.2f),v(hw2,yy+sl_*hw2/hw,3.2f),.72f),i==0||i==6?LR:WD,33);}};
       fan(v(-1,13.5f,2),13.6f,14.5f,31);fan(v(-20.5f,9.6f,4),7.2f,9.4f,32);},
     PNT{V q=sl(c.p)-v(0,-1,0);if(c.part==1){planks(c,q,JK,LR,-4.6f);}if(c.part==31||c.part==32){c.dt+=.2f+(ns(v(c.p.x*.9f,c.p.y*.35f,5))-.5f)*1.6f;}if(c.part==4&&fr(q.x/2.2f)<.28f)c.dt-=1;if(c.part==3&&fabsf(q.x-20.4f)<1.6f&&q.y<13)c.mat=LR;},O);
-  // raiders: dark red sail with black bars
-  render("_raidship",GEO{V q=sl(p);s(T(q),OW,1);s(box(q-v(0,.6f,0),v(19,.5f,4)),OW,2);fan(q,s,25,10,OW);s(cap(q,v(-24,6,0),v(-26.6f,14,0),1.9f,1.1f),OW,3);s(cap(q,v(-23,-3.4f,0),v(-30,-3.8f,0),2,1.1f),IR,5);rig(p,s,1,7,16,12,6,WN,1.1f);},
-    PNT{V q=sl(c.p);if(c.part==1){c.mat=BK;c.dt-=.3f;planks(c,q,T,CH,-4.2f);if(c.mat==WD)c.mat=OW;}if(c.part==31){V w=wl(c.p,1,7,0);c.dt+=.3f;if((w.y>6.4f&&w.y<8.8f)||(w.y<-5&&w.y>-7.4f)){c.mat=CH;c.dt-=.2f;}}if(c.mat==OW)c.dt-=.6f;},O);
-  // pirates: black sail
-  render("_pirship",GEO{V q=sl(p);s(T(q),OW,1);s(box(q-v(0,.6f,0),v(19,.5f,4)),OW,2);fan(q,s,25,10,OW);s(cap(q,v(-24,6,0),v(-26.6f,14,0),1.9f,1.1f),OW,3);s(cap(q,v(-23,-3.4f,0),v(-30,-3.8f,0),2,1.1f),IR,5);rig(p,s,1,7.5f,16.5f,12.5f,6,CH,1.2f);},
-    PNT{V q=sl(c.p);if(c.part==1){c.mat=CH;c.dt-=.2f;planks(c,q,T,LR,-4);if(c.mat==WD)c.mat=OW;}if(c.part==31){V w=wl(c.p,1,7.5f,0);c.dt-=.3f;if(w.y>8.6f&&w.y<11){c.mat=LR;c.dt-=.2f;}}if(c.mat==OW)c.dt-=.9f;},O);
+  // the Telchines: a low black hull grown over, a hound's head of bronze at the bow, ribs of a whale over the stern, a green
+  // lantern; a sail like the fin of a fish between spines of bone (0), or only more ribs (1)
+  static const Hull TH{25,5.4f,6.5f,1.6f,5.5f,6};
+  static const F SP[6][2]={{-70,25},{-43,32},{-16,40},{11,41},{38,34},{64,24}};
+  static auto fin=[](V p){V w=ry(p-v(3.5f,-11.5f,0),-.2f);return w;};
+  for(int bare=0;bare<2;bare++)render(bare?"_raidship":"_pirship",GEO{V q=sl(p);s(TH(q),BK,1);s(box(q-v(0,-.6f,0),v(19,.5f,4)),OW,2);
+      static Tube nk({v(-20,-3,0),v(-24.6f,2.4f,0),v(-26,8.4f,0),v(-26.6f,11.4f,0)},3.5f,4.2f),tl({v(22,3,0),v(27,8,0),v(28.6f,15,0),v(25.4f,20.6f,0),v(21,21.4f,0)},2,.9f);s(nk(q),GR,3);s(tl(q),BK,4);
+      {V h=q-v(-26.8f,13,0);h=v(-h.x,h.y,h.z);F az=fabsf(h.z);F d=smin(ell(h-v(-.6f,1.6f,0),v(4.8f,4.4f,4.3f)),cap(h,v(2,1,0),v(9.4f,-.4f,0),2.9f,1.8f),1.4f);d=mn(d,cap(h,v(1,-1.6f,0),v(7.4f,-4.2f,0),2,1.1f));s(d,BZ,5);s(sph(h-v(10.4f,.6f,0),1.4f),BA2,6);s(cap(v(h.x,h.y,az),v(-1.6f,4.6f,2.2f),v(-3.4f,11.6f,3.4f),1.9f,.4f),GR,7);s(tor(rz(h-v(-.4f,-4.6f,0),.2f),4.6f,1),GD,8);}
+      F rm=mn(cap(q,v(-21,-4.4f,0),v(-31,-4.6f,0),2,1),cap(q,v(-21,-2,0),v(-29,-1.4f,0),1.1f,.6f));s(rm,BZ,9);
+      for(int i=0;i<7;i++){F x=-15+i*5.2f;V o=q-v(x,.9f,TH.W(x)+.5f);F r=len2(o.x,o.y);s(mx(len(v(o.x,o.y,o.z*2.2f))-2.5f,-o.z-.8f)*.7f,SH,10+i);}
+      for(int k=0;k<(bare?6:3);k++){F x=20-k*(bare?6.4f:4.6f),w=TH.W(x)+.7f,h=(bare?17:15)-k*(bare?1.1f:.4f);V o=q-v(x,2,0);F yy=o.y/h,zz=o.z/w;F r=len2(mx(yy,0),zz);F d=mx(fabsf(r-1)*mn(h,w)*.9f,fabsf(o.x+3.4f*yy*yy)-0.f);d=len2(mx(fabsf(r-1)*w,0),o.x+3*yy*yy)-1.05f;s(mx(d,-o.y-3)*.6f,LN,20+k);}
+      {V o=q-v(29.6f,9.6f,0);s(cyl(o,2.6f,3.1f,.8f),GF,28);s(cyl(o-v(0,3.6f,0),2.9f,.9f,.3f),BZ,29);s(cyl(o+v(0,3.6f,0),2.9f,.8f,.3f),BZ,29);}
+      if(!bare){V w=fin(p);F a=atan2f(w.x,w.y)/D,r=len2(w.x,w.y);int k=0;while(k<4&&a>SP[k+1][0])k++;F f=cl((a-SP[k][0])/(SP[k+1][0]-SP[k][0]));F R=mix(SP[k][1],SP[k+1][1],f)-mix(1.5f,8,sinf(f*PI)*.8f+.2f*(k%2)*sinf(f*PI));F out=mx(SP[0][0]-a,a-SP[5][0])*D*r-.5f;F hole=k==1?len2(w.x+11,w.y-17)-2.3f:k==3?len2(w.x-9.6f,w.y-15)-2:9;
+        s(mx(mx(fabsf(w.z-1.6f*sinf(f*PI))-.6f,mx(r-R,out)),-hole)*.45f,GR,31);
+        for(int i=0;i<6;i++){F b=SP[i][0]*D;s(cap(w,v(0,0,.8f),v(sinf(b)*SP[i][1],cosf(b)*SP[i][1],.8f),1.3f,.7f),LN,32);}s(sph(w,2.6f),BZ,33);}},
+    PNT{V q=sl(c.p);if(c.part==1){c.dt-=.3f;planks(c,q,TH,-1);if(q.y<-3+2*sinf(q.x*.9f)&&c.n.y<.7f&&ns(v(q.x*.3f,1,2))>.42f){c.mat=KP;c.dt=.8f;}if(h3(floorf(q.x/1.6f),floorf(q.y/1.6f),3)<.09f&&q.y<-1){c.mat=LN;c.dt=-1;}}if(c.part==3&&h3(floorf(q.x/2),floorf(q.y/2),7)<.25f){c.mat=KP;c.dt=.8f;}if(c.part==4)c.dt-=.6f;
+      if(c.part==5)c.dt+=.2f;if(c.part==31){V w=fin(c.p);F r=len2(w.x,w.y);c.dt+=.6f+(ns(v(atan2f(w.x,w.y)*9,r*.14f,2))-.5f)*1.7f;if(r<13)c.dt-=.7f;}if(c.part>=10&&c.part<17){F x=-15+(c.part-10)*5.2f;V o=q-v(x,-1.2f,0);if(fr(atan2f(o.x,o.y)*1.9f)<.4f)c.dt-=1.1f;c.dt+=.5f;}if(c.mat==LN)c.dt-=.7f;if(c.part==28)c.dt+=1.6f;},Opt{.e=13,.ox=-1.5f,.oy=0,.k=.95f});
+  // a wreck: the bow stands out of the water, rolled over, ribs in the broken end; the mast snapped, its sail torn; its cargo drifts
+  static auto wr=[](V p){return ry(rx(rz(p-v(-3,-16,-4),-.62f),.22f),.2f);};
+  static const Hull WK{27,9.4f,11,5,7,7};
+  render("_wreck",GEO{V q=wr(p);F d=WK(q);F jag=q.x-14-4*sinf(q.y*1.1f)-2.4f*sinf(q.y*2.7f+q.z);d=mx(d,jag*.6f);F hol=len2(q.x+4,q.y+3.4f)-2.7f;d=mx(d,q.z>0?-hol:-9.f);s(d,WD,1);
+      {F t=box(q-v(-6,2.6f,0),v(13,.6f,WK.W(q.x)-.6f));t=mx(t,-box(q-v(-3,3,0),v(3.6f,3,3)));s(t,WD,2);}
+      for(int k=0;k<3;k++){F x=9+k*4.6f;V o=q-v(x,0,0);F w=WK.W(x)*.95f;F r=len2(o.y-3,o.z*11/w);F a=mx(len2(r-10.6f,o.x)-1.15f,o.y-6-3*sinf(k*2.f+(o.z>0?1:0)));s(a*.6f,OW,3+k);}
+      s(cap(q,v(-24.6f,-3,0),v(-28.6f,15,0),2,1.5f),WD,7);
+      s(cap(p,v(2,-16,-4),v(7,17,-4),1.7f,1.4f),WD,8);s(cap(p,v(7,17,-4),v(20.5f,9.5f,-2),1.3f,1),WD,9);
+      {V w=rz(p-v(7,12,-1),-.24f);s(cap(w,v(-16,0,0),v(15,0,0),1.35f,1.1f),WD,10);F low=-(14+3.4f*sinf(w.x*.5f+2)+2.6f*sinf(w.x*1.25f+1));F t=mx(fabsf(w.z-1.6f*sinf(w.x*.5f))-.6f,mx(fabsf(w.x+.4f)-13.4f,mx(w.y,low-w.y)));t=mx(t,-(len2(w.x+4,w.y+6.4f)-2.3f));t=mx(t,-(len2((w.x-7.6f)*1.5f,w.y+9)-2.6f));s(t*.5f,LN,11);}
+      s(rock(q-v(-13,-8.6f,6),v(2.4f,2,2),3,8),LN,12);
+    },
+    PNT{V q=wr(c.p);if(c.part==1){F in=dot(c.n,v(0,0,1));c.mat=BK;c.dt+=.7f;planks(c,q,WK,LR,-4.6f);if(q.y<-7){c.mat=GR;c.dt-=1;}if(q.x>4)c.dt-=.6f;}if(c.part==2){c.mat=OW;if(fr(q.z/2.6f)<.2f)c.dt-=1.2f;}
+      if(c.part==11){V w=rz(c.p-v(7,12,-1),-.24f);if(fr((w.x+13.8f)/9)<.4f){c.mat=LR;c.dt+=.3f;}}if(c.mat==WD||c.mat==OW)wood(c,v(1,.2f,0),.7f);},Opt{.e=16,.ox=0,.oy=0,.k=1});
+  // its cargo: a crate and an amphora, bobbing
+  render("_drift",GEO{V o=ry(rz(p-v(-20,-21.5f,10),.3f),.6f);s(box(o,v(5,5,5),.4f),WD,13);for(int k=-1;k<2;k+=2)s(box(o-v(0,k*4.2f,0),v(5.5f,1,5.5f),.2f),OW,17);
+      {V a=rz(p-v(12,-21.5f,14),-1.2f);static Prof a1({{.8f,-7},{1.2f,-5.6f},{4,-1},{4.3f,2},{3,4.6f},{1.5f,6},{1.5f,8.4f},{2.3f,9}});s(a1(a)*.9f,TC,14);V h=v(fabsf(a.x)-2.6f,a.y-6.2f,a.z);s(tor(rx(h,PI/2),1.7f,.6f),TC,15);}},
+    PNT{if(c.mat==WD||c.mat==OW)wood(c,v(1,.2f,0),.7f);},Opt{.e=16,.ox=0,.oy=0,.k=1});
   // the Kraken
   render("_krak",GEO{
     F b=smin(ell(p-v(0,8,-3),v(15.5f,19.5f,14)),ell(p-v(0,-12,0),v(13.4f,12,12.5f)),5);F x=fabsf(p.x);b=smin(b,ell(v(x-9.4f,p.y+6,p.z-7.4f),v(5.4f,4.6f,4.6f)),2);b+=(fbm(p*.2f)-.5f)*1.4f;s(b*.8f,GP,1);

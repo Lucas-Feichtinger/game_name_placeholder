@@ -1,4 +1,6 @@
-# Game Design Document (working title: *game_name_placeholder*)
+# Plutus: Game Design Document
+
+**The name is Plutus** (user, 2026-12-23), after the Greek god of wealth. It is `config/name` in `project.godot`; the home screen and the window take it from there. Players' saves and settings stay in the folder they were always in, `Godot/app_userdata/game_name_placeholder` (`custom_user_dir_name`): change that and everybody's saves are gone from the game. The project folder keeps its old name too.
 
 > Living document. Decisions marked **Open** are not settled yet.
 
@@ -43,13 +45,10 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
     - **Yards:** `Models._tree`, `_cypress` and `_olive_tree` put the same trees into a building's mesh as a part of its own (`Trees.into`).
   - Roads cannot climb a cliff; carriers can. A carrier's route counts only each tile's walking time, with no extra cost for climbing (user, 2026-12-22: "remove the climbing"; built in performance step 1). A diagonal step takes √2 times as long as a straight one (user, 2026-12-22). No building may straddle a cliff, or ground of 3+ levels between neighbouring tiles ("Too steep").
   - Buildings can go anywhere on land except mountains, cliff faces and rivers. The ground is drawn to their plot, and the building **leans with the hill**, by half the slope and at most 10°, so it looks built uphill. What stands at the water stays level. When it is pulled down, the hill comes back.
-  - **People** are small Greek figures, about five heads tall:
-    - **Body:** a chiton with a flared skirt (knee length, or ankle length with a bun and headband), a belt at the waist, and on some a himation draped over the left shoulder.
-    - **Limbs:** slim bare arms ending at hip height, and slim legs in sandals.
-    - **Head:** the face shows, with eyes and a nose. The hair is a cap over the top and back; some have a beard.
-    - **Variety:** skin, tunic, cloak and hair vary by building.
-    - **Joints:** arms swing at the shoulder, legs at the hip, and the body bends at the hip.
-    - **Movement:** walkers stride with swinging arms and a step bob. Two-handed jobs use both arms, and carriers bring sacks home on the shoulder, steadied with a raised hand.
+  - **People** (new 2026-12-23, user: "create new models for people, soldiers and war machines on the map, with animations, weapons and blood"; `scripts/figures.gd`, `rig.gd`, `worker.gd`): figures with elbows and knees, 0.64 tall.
+    - **Greeks:** seven looks (exomis, apron, peplos with a bun, himation and beard, traveller's hat and cloak, headscarf, bare to the waist). **Jade isles:** four (straw hat and robe, topknot, long robe with a bun, bare to the waist). Clothes, skin and hair vary by building.
+    - **Movement:** the poses are worked out once and kept in a texture; the graphics card bends the meshes (`shaders/figure.gdshader`). A figure is one mesh and runs no script. All of it hangs on `Rig.clock`, so a pause stops everybody.
+    - **Rim:** a dark line one picture pixel wide (`figure_rim.gdshader`), gone from about zoom 30 outwards, where it would swallow them.
 - **Fertility per island:** each island can grow only some crops (olives here, grapes there). Some resources exist only in one region (tin and silver in the west, silk and jade in the east).
 - **Performance:** only visible chunks are drawn. Off-screen buildings are simulated as numbers only (no walking workers or animations).
   - **Lookups, not scans (2026-12-22).** `World.gen` moves whenever a building, its tiles or a field owner changes, and at the end of `SaveGame.restore`. Buildings are indexed by island and type. Field claims are made in one ordered pass per kind and kept until `gen` moves. Service reach is marked per tile. The economy tick of the 838-building town fell from about 43 ms to about 3.5 ms, with the same gold, residents and stock after 60 ticks.
@@ -59,13 +58,14 @@ A pixel-art strategy game set in a mythic ancient world. You grow island cities 
   - **Chunks and the second (2026-12-22).** After a build, one dirty terrain chunk is rebuilt each frame, the one nearest the camera first. Crops are kept per tile and sown again only within 2 tiles of a change. A grove is sown whole, because its gate depends on the whole grove. The economy still ticks on the first frame of each second; stats, then workers and signs, then the army, the Deep and the shipyard follow on the next frames. A hitch finishes the leftover parts before the next tick.
   - **Graphics (2026-12-22).** The depth pre-pass **stays on**: switched off it saved about 2.8 ms, but the outline pass reads the normals it writes, and close up it drew ridge lines and speckled boxes all over the grass and darkened flowers and bushes (user, 14:40: "i have theese fragments when zooming in"). Trees switch to the middle version at 120 units, about zoom 50: the plan's 90 made the near trees coarse at zoom 20 and at the starting zoom 40, and 120 keeps those views on the near trees. Figures stop animating once the lens is past 200 units, the same distance at which their meshes already hide. The Shadows row says Crisp takes more graphics memory. Sharp stays the zoomed-out default until that choice is made.
   - **Saves and panels (2026-12-22).** Autosave takes the picture on one frame, packs on the next, and writes the JSON on a worker. A load, a manual save, or quitting waits for that write. Field owners are packed from an index built once. The storage panel builds its cells while it is closed, so selecting a warehouse on the 838-building town stays under 16 ms. The production screen and the save list keep their rows and pictures, and only the numbers move. Save pictures are resized with bilinear filtering. Version 6 and version 5 saves still load.
+  - **Late game (2026-12-28; user: "even in a late game scenario players wont experience stuttering or lag").** 13 fixes with the same rules and numbers as before: sea routes and soldiers' ways are remembered until something is built, the once-a-second work goes over sorted lists, the autosave is packed by a worker, model scripts are compiled while loading, plants follow their ground one frame later, signs and animals only near the view. Whoever changes `terrain` in a running game does it with `World._turn()`. Measured with `python tests/speed.py`; the suite `speed` counts the work done. Numbers, causes and what is left: `plans/performance-late-game.md`. Escorts sail on along the way they have, with at most one long search a second among all ships (user, 2026-12-28: "add the escort fix"): fights come out about the same, but an escort is far behind its ship 8% of the time instead of 5%.
 
 ### 3.1 The Greek archipelago (built 2026-12-22)
 
 **As built:** `scripts/archipelago.gd` makes the map, New game asks for it, `World.map` holds the choices and saves keep them.
-- **New game** (game menu): Islands (new ones · as now · the first eight), a map number to type or roll, Shape, Map size, Island size, Fertile land, Variety. The game still opens on the eight hand-made islands.
-- **The map is square** (user, 2026-12-22: "it should be more of a square with big islands in a shape selectable from the creation"). **Shape** is how the large islands lie, Thera among them: Ring · Crescent (open to the east, Thera in the middle of the bow) · Star (Thera in the middle) · Chain (corner to corner) · Scattered · Center (user, 2026-12-22: "add a center option": all large ones close together in the middle, the others round them). The medium and small ones fill the sea between. The Jade isles lie one above the other in the east. Medium is about 650 to 700 tiles a side.
-- **Sizes** (user, same message: "large islands should be as big as thera", medium "between the current medium size and the old large size", small "between the current small size and the old medium"): large 7,000–8,600 buildable tiles, medium 1,900–3,000, small 700–1,200. These replace the numbers in the spec below. The Jade isles keep theirs (4,517 and 2,509).
+- **New game** (game menu): Islands (new ones · as now · the first eight), a map number to type or roll, Shape, Map size, Island size, Fertile land, Variety. The eight hand-made islands are one of the choices ("The first eight"). Since 2026-12-23 it is a row of steps, see Home screen.
+- **The map is square** (user, 2026-12-22: "it should be more of a square with big islands in a shape selectable from the creation"). **Shape** is how the large islands lie, Thera among them: Ring · Crescent (open to the east, Thera in the middle of the bow) · Star (Thera in the middle) · Chain (corner to corner) · Scattered · Center (user, 2026-12-22: "add a center option": all large ones close together in the middle, the others round them). The medium and small ones fill the sea between. The Jade isles have the east of the map, see 3.2. Medium is about 650 to 700 tiles a side.
+- **Sizes** (user, same message: "large islands should be as big as thera", medium "between the current medium size and the old large size", small "between the current small size and the old medium"): large 7,000–8,600 buildable tiles, medium 1,900–3,000, small 700–1,200. These replace the numbers in the spec below. Lianhua and Yushan keep theirs (4,517 and 2,509).
 - **Each island is made alone** on a small world on a thread: plan, shape, measure, resize until its buildable tiles fit its class, then checked (`IslandMaker.problems`: harbour, beach, fishery, mountain, plateau, town room). After 6 failed plans it takes a hand-made one. Then it is set into the sea.
 - **Shapes:** highland, twin bays, crescent, long, gentle, fortress, rock. A plan can be drawn out (`stretch`), bent and frayed more than the hand-made ones. Thera is tile for tile the old one.
 - **Clay** (user, 2026-12-22: "clay should not be on every island"): only clay islands have pits. Melos on the fixed map. On a new map the smaller island nearest to Thera has clay, the next nearest marble, and a few others clay too. Pits already standing elsewhere keep working and can be moved.
@@ -83,7 +83,7 @@ User, 2026-12-22: "at least 20 different large islands, 15 medium sized islands 
 **Decided (user, 2026-12-22):**
 - **Thera stays** as the hand-made home island, at its current size, and keeps its copper. "Home" in the tables below means Thera: grain, olives, flax and copper.
 - **All the other islands are free to settle.** No island is held by pirates, so Skyros loses its pirates. 
-- **The Jade isles stay** as they are for now.
+- **The Jade isles stay** as they are for now. (They got others round them on 2026-12-23, see 3.2.)
 - **Longer sailing:** the open sea between islands is wider than the minimum gap, so sailing out is a real trip.
 - The **solver** agent plans the build first.
 - **Map size sets the island count** (user, 2026-12-22). This replaces the "20 large, 15 medium, 15 small" above. Counts are on top of Thera:
@@ -95,7 +95,7 @@ User, 2026-12-22: "at least 20 different large islands, 15 medium sized islands 
   | Large | 6 | 5 | 10 | 21 |
 
 - **Every fertility is on the map at least once**, on any map size: grain, olives, flax, grapes, wool, murex, copper, tin and marble. This replaces the guarantees below that call for "at least 4" or "at least 10".
-- **The game opens on the same fixed map as before** (the 8 hand-made islands). Generated maps come only from New game.
+- **The fixed map stays** (the 8 hand-made islands), as one of the choices of New game. Generated maps come only from New game.
 - **The other open questions follow the plan's recommendations** (`plans/archipelago.md` 6.2): Thera in the western third, at its current size; old saves keep loading; island names and fertility icons on the sea when zoomed far out; a `home` index for later; Variety Low, Normal and High as recommended; sandbox ignores fertility.
 - **Every large island is a main island** (user: "large islands should be all main islands in the finished game"): each has a good harbour bay and room for a full town, as Thera does. Crops: 2 of grain, olives and flax and sometimes one more (user: "not graind olvies and flax always, maybe 2 of the 3 and one other random sometimes").
 
@@ -126,7 +126,7 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 - **Flax becomes a fertility.** Clay too, see "As built".
 - **Not fertilities:** limestone (poros) is quarried from any rock, because tier 2 needs it to move up and must never be locked. Wood grows in any forest, and fish live along any coast.
 - **Guarantees, on every map size and every setting.** If a roll breaks one of these, it is rolled again and then repaired:
-  - every Greek fertility on at least one island: grain, olives, flax, grapes, wool, murex, copper, tin and marble
+  - **every good for two players** (user, 2026-12-23: "at least enough islands so every player can have the one for each resource"): grain, olives, flax, grapes, wool, murex, clay, copper, tin and marble each on at least two Greek islands, and rice, mulberry, incense, lacquer, jade and tin on at least two Jade isles, so that two players can share the islands out and each has everything on his own. `Archipelago._for_two` deals the islands to two sides and gives a side what it lacks on its poorest island that is not large. Every new map has it, also for one player, since a friend may join later. Maps from before (maker 4 and older) and the first eight islands stay as they were: there clay is only on Melos, and Greek tin only on Kythos.
   - a marble island within a short sail of home, since tier 3 needs it (Thera has copper itself)
 - **Ore islands lie away from home**, spread across the archipelago, so getting them means sailing out to them.
 
@@ -140,7 +140,7 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 - Names are Greek island names (Paros, Andros, Ios, Sifnos ...), each used once.
 - The same seed gives the same archipelago.
 
-**New-game settings.** These go on the "New game" page above the Normal and Sandbox cards. They are saved with the game, not in `Settings`, because they belong to one map. Each row's numbers live in a new `[islands]` section of `data/gamerules.cfg`.
+**New-game settings.** These are steps II and III of New game (see Home screen). They are saved with the game, not in `Settings`, because they belong to one map. Each row's numbers live in a new `[islands]` section of `data/gamerules.cfg`.
 
 | Row | Choices | What it changes |
 |---|---|---|
@@ -156,6 +156,25 @@ Measured on a stand-in map: the Greek side has 28,500 · 33,700 · 39,600 builda
 - Speed: measured at these sizes, the tile dictionaries can stay. The plan has three small fixes: a faster sea-route method, the sea graph on Godot's grid pathfinder, and compressed terrain in saves. Budgets: a new game in 10 s or less, 500 MB or less, routes 50 ms or less, the autosave 80 ms or less.
 - The full plan is in `plans/archipelago.md`.
 - The rest: the settle panel, the HUD island line, the hover cards, tests (`test_land`, `test_m7` and others) and screenshots at zoom 60, 160 and 320.
+
+### 3.2 The Jade archipelago (built 2026-12-23)
+User: "Create similar as for the Greek islands a set of islands that the map generator uses". Same machine as 3.1 (`scripts/archipelago.gd`, `_jobs_east`, `_plan_east`), same size classes, same settings.
+- **Lianhua and Yushan stay** as they are on every map, as Thera does. Round them lie others that differ from game to game. How many follows Map size:
+
+  | Map size | Large | Medium | Small | Total with the two |
+  |---|---|---|---|---|
+  | Small | 1 | 1 | 2 | 6 |
+  | **Medium** | 2 | 2 | 4 | 10 |
+  | Large | 3 | 3 | 5 | 13 |
+
+- **What they are like** (`KINDS_EAST`), dealt out so that no kind comes twice before all have come:
+  - **Large:** terraces (a great mountain, land climbing in steps, two rivers) · karst (a wet plain with limestone pillars) · spine (long, one ridge from end to end) · horseshoe (hills round a deep bay).
+  - **Medium:** lowland (flat rice land) · volcano (a cone with a crater) · neck (two halves joined by a low strip) · karst.
+  - **Small:** pillars (rock teeth round one beach) · sands (flat, long beaches) · islet (a table of rock with a hill).
+- **What grows there:** large 2 of rice, incense and mulberry, sometimes one more (the third, or lacquer), no ores. Medium 1 or 2 crops, half of them jade or tin too. Small always jade or tin, half of them incense or lacquer too. Lianhua and Yushan together have everything, so nothing can be missing.
+- **Where they lie:** scattered over the east of the map, with as much of its width as they need. The chosen Shape is for the Greek side.
+- **Saves** of older maps (`Archipelago.OLDER`) keep their islands: those maps still come out tile for tile. `test_archipelago` checks it.
+- Numbers: `jade_large`, `jade_medium`, `jade_small` in `[islands]` of the rules sheet; the other rows there hold for both sides. The fixed map ("The first eight") is unchanged.
 
 ## 4. Building
 
@@ -224,15 +243,16 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
 | Tier | Needs | Unlocks |
 |---|---|---|
 | 1. Nong (farmers) | rice, salt, incense | paddy, salt works, bamboo cutter and workshop, incense garden and maker, earth pit, rammer's yard; from 300 people the Hall of Shennong |
-| 2. Gong (craftsmen) | tier 1's needs, silk, porcelain, shrine, wrestling ring | silk chain, porcelain kiln, shrine, wrestling ring, fort, war workshop, tin mine, foundry, woodcutter, shipyard, stone road |
+| 2. Gong (craftsmen) | tier 1's needs, silk, porcelain, shrine, wrestling ring | silk chain, porcelain kiln, shrine, wrestling ring, fort, war workshop, tin mine, foundry, shipyard, stone road |
 | 3. Shi (scholars and gentry) | silk, jade, lacquerware, bronze mirrors, pearls, **Greek wine**, **Greek olive oil** | jade mine and carver, lacquer plantation and workshop, mirror maker, pearl fishery |
 
 - **Names** (user, 2026-12-22: "use the classic classes"): Nong, Gong and Shi, the classes of old China, as the Greek tiers carry the words of their time. Older parts of this document still say rice farmers, artisans and nobles.
-- Two Jade isles in the east: **Lianhua** (rice, mulberry, incense, tin) and **Yushan** (rice, lacquer, jade, tin). More islands come later (user).
+- Two Jade isles in the east: **Lianhua** (rice, mulberry, incense, tin) and **Yushan** (rice, lacquer, jade, tin). New maps have more, see 3.2.
 - **Each side of the sea makes its own way:** `Economy.reached` for the Greek islands, `reached_east` for the Jade isles. Greek Spartiates unlock nothing in the east.
-- Tiers are 11-13 internally. Buildings belong to the Greek islands, the Jade isles, or both (roads, harbour, warehouse, shipwright, woodcutter, tin mine, foundry). `unlock_east` and `worker_tier_east` in the rules sheet say where a shared one differs in the east. A building's worker level maps to the local society.
+- Tiers are 11-13 internally. Buildings belong to the Greek islands, the Jade isles, or both (roads, harbour, warehouse, shipwright, tin mine, foundry). `unlock_east` and `worker_tier_east` in the rules sheet say where a shared one differs in the east. A building's worker level maps to the local society.
 - **No fish and no clay in the east** (user): fishery and clay pit are Greek only.
-- **Bamboo poles are the building material** (user: "add a building that converts raw bamboo to a building material the bamboo should be only a good on its own"). Bamboo cutter → raw bamboo → bamboo workshop → poles, one to one. What costs wood in the west costs as many poles there (`World.cost_of`), and nothing is built of raw bamboo: it is only used up by the workshop, the porcelain kiln and the lacquer workshop. Cutter, groves and workshop cost gold only, so nobody gets stuck. A new harbour in the east brings 30 poles (`colony_poles`) for the first houses; the ship still needs 10 wood to found it.
+- **Bamboo poles are the building material** (user: "add a building that converts raw bamboo to a building material the bamboo should be only a good on its own"). Bamboo cutter → raw bamboo → bamboo workshop → poles, one to one. What costs wood in the west costs as many poles there (`World.cost_of`), and nothing is built of raw bamboo: it is only used up by the workshop, the porcelain kiln and the lacquer workshop. Cutter, groves and workshop cost gold only, so nobody gets stuck. A new harbour in the east brings 30 poles (`colony_poles`) for the first houses; the ship needs 10 wood or 10 poles to found it.
+- **No woodcutter in the east** (user, 2026-12-23: "yes remove the woodcutter and allow 10 poles"): nothing there needs wood. Those in older saves go on working and can be moved. A pinned woodcutter stands for the bamboo cutter there.
 - **Bamboo workshop** (`grown/bambooworks.gd`, the first eastern model in the new style): green canes in a stack at the left front, a long bed of embers with canes turning from green to gold over it, a tall rack of finished poles tied with red cord, a shed of woven bamboo under a reed roof with the splitting bench.
 - **From the Greek islands by ship:** clay for porcelain, copper for bronze, wine and oil for nobles.
 - **Rammed earth is the second building material**, as poros is in the west: earth pit → loam, + bamboo → rammer's yard → rammed earth. Moving a house up to tier 2 takes 2, a tile of stone road 1, porcelain kiln, foundry, wrestling ring and mirror maker 4, shrine and war workshop 6, the fort 12. `cost_east` in the rules sheet is what a shared building costs there, where more than the wood differs.
@@ -256,7 +276,7 @@ Resources per island: **Thera** grain, olives, copper · **Naxos** wool, grapes,
   - **Animals:** wild goats, hares, boars, tortoises, storks, gulls, an eagle over each large island's summit, dolphins off the coast.
 - **Ore veins** (user, 2026-12-22: "add vains for the ores on islands"): the rock of an island shows what is in it. Copper is green and blue in a rusty halo, tin dark with a metal glint, marble white, jade green (`vein()` in `shaders/stone.gdshaderinc`, `Wild.stone_code`). Where there are several, each keeps to its own part of the island. Lumps of marble lie at the foot of the rocks.
 - **Mine spots** (user, 2026-12-22: "add spots for mines on the islands, so the mines cannot go anywhere except for limestone and marble"): copper, tin and jade mines stand only on fixed spots, 5 of each ore on a large island, 3 on a medium and 2 on a small one (`mine_spots` in the rules sheet; fewer where there is no room). Limestone and marble quarries still go to any rock. A spot shows as a small trial shaft with a red rag and lumps of its ore; it lies against rock, open to the front, with a way there from the bay. With a mine in hand the free spots of the island light up and the mine jumps to the nearest within 6 tiles; the card counts them. They follow from the map (`World.find_mine_spots`), so saves don't hold them, and mines from before stay where they are. An island without spots of an ore (sandbox, where all land has everything) takes its mines at any rock.
-- **Mine signs** (user, 2026-12-22: "add a icon so it is easy to see the mines"): a round sign with its ore in an orange ring floats over every free mine spot, at every zoom. It goes when something is built there (`signs.gd`).
+- **Mine signs** (user, 2026-12-22: "add a icon so it is easy to see the mines"): a round sign with its ore in an orange ring floats over every free mine spot. It goes when something is built there (`signs.gd`). Zooming out, the signs fade away from 200 to 240, just as the islands' names with their resources come in (user, 2026-12-23: "hide ore signs when zooming out at the point where the island resources show").
 - **Calm shores** (user, 2026-12-22: "beaches get built too swirly"): `IslandMaker._calm` draws the coasts out into long easy lines, without hooks, spits and slits. Saves from before keep their old shores (`World.coast` 1, map maker 2).
 - **The land** (2026-12-22; user: "start building the map design for asian islands, they should have asian fauna and flora as well as stone and beach adapted"). East of `Land.east_x`, a line drawn through the Deep, everything natural is different; heights, tiles and building rules are the same, so old saves only look different.
   - **Stone:** blue-grey karst with upright ribs, dark wet and rusty streaks and moss (`karst()` in `shaders/stone.gdshaderinc`). The planned towers and the sea stacks are pillars with round heads and crooked pines on them (`Rocks.KARST`), boulders are round and mossy.
@@ -342,7 +362,7 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 
 **Routes you can read (2026-12-22)**
 - **On the sea:** from zoom 85 on, and at any zoom while the trading screen is open, every stretch between two harbours is a line with the goods that go along it, there above the line and back below. The picked ship's route is gold, one with a problem red (`scripts/lanes.gd`).
-- **Running out:** a harbour gets the red ! when a good its island has had will last less than 6 minutes (`warn_minutes`) and no ship brings it, or when there is none left (`scripts/supply.gd`). A good that only the island's own workshops pass on to each other (flour, herbs, cocoons) is no alarm: mills that could grind more than the farms grow always run dry, and if it matters, the bread runs out.
+- **Harbours don't warn of missing goods** (user, 2026-12-23: "harbours show problems, when the population is missing a good, remove that"). What an island lacks is in the production ledger, the storage, the houses' needs and the tips of the trading screen (`scripts/supply.gd`); a workshop without its ingredients still has its own red !.
 - **Worth trading:** under the ships on the trading screen, up to 5 goods one island has too much of and another lacks. A click plans it for a ship that calls at both or has no route.
 - **Several ships on one route:** "+ Ship". They share stops and plans, so a change counts for all.
 - **No buying or selling yet** (user, 2026-12-22: "no buying yet"): Kythera and other peoples do not trade for now.
@@ -375,10 +395,14 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 | Junk (Jade isles only) | 8 | 180 | 0.8 | 700 gold, 24 poles | eastern tier 2 |
 | War trireme | 1 | | | | |
 
+- **A heavy load slows a ship** (user, 2026-12-25: "ships should become slower when loaded too much"): up to half its hold it sails at full speed, from there on slower and slower, a full one at 65% (`light` and `full_speed` under `[ships]`). Goods count by amount, a squad as a full slot, so a war trireme with soldiers aboard is slow. The Telchines' ships aren't slowed. The ship's panel shows its speed in percent, and it lies deeper in the water.
 - **Building ships takes time** (user, 2026-12-21: "this should not be instant"; `scripts/shipyard.gd`):
   - **Each side builds its own ships** (2026-12-22): a shipwright on the Jade isles builds only the junk, one on the Greek islands everything else. Ships sail and trade everywhere.
+  - **What ships look like** (user, 2026-12-24: "i want ships to get new models, they should be nicely detailed. showing for example on their model if troops are on board and they should be bigger so they are easily visible"): about 6 units long, twice as long as before (`scripts/ship_models.gd`, the Telchines' own is `models/telchines_ship.gd`). `scripts/ship_view.gd` shows what a ship is doing: under way the sail is set and braced so that one sees it, the oars row and there is white water; at anchor the sail is rolled up. On deck lies what it carries, a pile for every slot of a good; a squad aboard is three of its men with their shields on the rail, a machine is under a cloth. Stripes, sail and pennant have the player's colour. Beside a pier it lies a little further out than its tile, so that its bow stays clear of the quay (looks only).
   - A trireme takes 1:30, a war trireme 2:30, a gaulos 3:00, a junk 3:30 with all 20 workers; with half of them twice as long, with none nothing moves, and the yard gets its red !. The times are under `[ships]` in the rules sheet.
   - An order is paid at once. A yard takes up to four and works them off one after the other. Its panel shows the ship on the slip with its time, and those that wait; ✕ takes one back and the whole price with it, and so does pulling the yard down.
+  - **Work and queue** (2026-12-23): shipwright, barracks, fort and war workshop show alike what they make: a well with picture, name, time and bar for what is in work, and under the heading "Queue" a row of small numbered pictures for what waits. A click on one takes it out and pays its whole price back (`SelectionPanel._in_work`, `_waiting`, `Army.cancel`).
+  - **No ship is walled in** (2026-12-23): a quay or pier built where a ship lies moves the ship to open water beside it (`Fleet.free_ships`, asked after loading and whenever something was built). Ships go round the other player's harbours too. `tests/test_queues.gd`.
   - The ship grows on the slip: keel, ribs, planks, deck and mast (`scripts/slip.gd`, laid at `Slip.AT` in the shipwright's model, so a new model of the yard has to leave room there). An empty slip means nothing is ordered.
   - A finished ship lies in the water by the yard, the news line says so, and V goes to it. Orders are saved and move with the building. In sandbox a ship is there at once.
   - `tests/test_shipyard.gd`. Screenshot: `--show shipwright --slip 0.6 [--bare]`.
@@ -397,6 +421,15 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
   - The plan is in `Ship.plans`, `Ship.forecast` works out the hold along the way, `Economy.trade` carries it out. `tests/test_trading.gd`. Screenshot: `--trade [stop]`.
   - Not built: several ships sharing one route, and suggestions of what is worth trading (`tasks/trading/TASK.md`).
   - `tests/test_loading.gd` plays through it. Screenshot: `--quay [number of ships]`.
+
+### 6.6 Buying and selling with others (user, 2026-12-24: "work on the trading"; plan: `plans/trading.md`)
+- **A place of others is a stop on a route** like a harbour of one's own (`scripts/market.gd`): what the ship unloads there is sold, what it loads is bought. The trading screen shows what is for sale and what they buy, with prices, and what one visit brings. A click on something they buy plans it at both ends.
+- **Fair price** of a good: twice what its makers cost in upkeep, all that goes into it included (`Market.fair`). Numbers: [trade] and [kythera] in the rules sheet.
+- **Kythera** sells armour and copper and buys food, wine, oil, clothes and pottery. It pays 60% of the fair price when it has none, half of that when it is full, and charges 140% and more. So a surplus pays, but no town lives off it, and the other player is always the better partner. Its store (40 of each) is one for both players; the host's computer keeps it.
+- **Friends:** 12,000 gold traded with Kythera makes prices a tenth better and lets one hire **Spartans** (the ship at the pier, a button in its panel): stronger than hoplites, 5,000 gold, the next squad after 10 minutes. No people of ours serve in them.
+- **The other player's harbours** open when both click "Open trade" (top left). **Your market** (trading screen) says for each good: sell all over so much, buy up to so much, the price from 50% to 200% of the fair one. The other sees only that, never the storage.
+- **The owner's computer settles a visit** (`Market.settle`): goods and gold change hands there in one go, then the visitor is told. If the line is cut, what was not answered did not happen. Ships sail past places that are shut.
+- **War comes with a warning** of 2 minutes (`war_warning`), so that traders can get away; harbours close at once. In sandbox everything is free, trade too.
 
 ## 7. Gods (grounded mythology)
 
@@ -422,21 +455,60 @@ Houses pay taxes when their needs are met. Buildings and troops cost upkeep. A s
 - Real-time, seen from above. The player gives orders to **squads**, not to single soldiers.
 - **Battles happen on the same map, with no separate battle scene and no loading.** Squads march across the island, and fights happen wherever armies meet: in fields, on roads, between houses. The economy keeps running during a fight.
 - Orders: move, attack, hold, formation (line, wedge, phalanx, loose), charge, retreat.
-- Morale: squads break and flee. Flanks and the rear matter.
+- Morale: the people at home give their soldiers strength. Nobody runs (user, 2026-12-23). Flanks and the rear matter.
 - Outcome feeds back into the map: territory, captured goods, lost troops.
 
 **Greek units:** hoplites (phalanx), peltasts (javelins), archers, slingers, light cavalry, later heavy cavalry and heroes.
 **Eastern units:** crossbowmen, halberdiers (ji), swordsmen, chariots, cavalry archers.
 
+**How a battle looks** (2026-12-23, user: "battles should feel real"; `scripts/squad.gd`, `battle_fx.gd`, `war_rigs.gd`). `Army` alone decides who wins and how fast, as before; this shows it:
+- **Every man finds a foe of his own.** The lines open up, men strike in two ways each at their own time, parry with sparks, are hurt, are knocked down and get up. When a squad loses a man, he falls to the next blow or arrow that reaches him (at the latest after about a second), in one of four ways.
+- **The fallen stay** for 50 seconds, 90 at most, with their weapons, then sink into the ground. The winners cheer only when no enemy is left within 22 (user, 2026-12-23: "if a fight goes on a unit will stop to cheer?"); until then they go for the next one, also for men of another squad who come at them.
+- **Blood** (setting "Blood", on at first; without it dust and sparks only): drops fly from wounds, a pool spreads under the fallen.
+- **Arrows fly in arcs and stick**, also from watchtowers and stockades. Men storm a building from outside its wall, and splinters fly.
+- **War machines** roll on turning wheels with their crew. The crossbow draws its bows and shoots a bolt; the crew of the trebuchet hauls on the ropes, the arm swings over and a stone flies. Lost, they break down and lie there.
+- **Soldiers are drawn a fifth bigger than townspeople and in front of grass and flowers** (user: "they still hide too much behind props like grass, can they get a small outline or get a bit bigger?"). Houses, trees and rocks still hide them.
+- **Friend and foe by colour:** yours wear red (hoplites and archers) or jade and red (the Jade isles), the Telchines black and bone white. Archers wear leather armour over light tunics (user: "archers look a bit boring just brown and green").
+- 240 men fighting take about 2 ms a frame (`tests/test_battle.gd`).
+
+**How long a fight lasts** (user, 2026-12-23: "i want the fights to play out at least 50% longer", then "remove the routing"): since nobody runs any more, a fight goes to the last man, and `pace` = 0.75 in `[battle]` of the rules sheet slows all damage on land, from walls and at sea (`Squad.blow`). Raiders loot as much slower. Measured without morale in seven set fights: 2 to 3.7 times as long as before. Hoplites against guards 31 seconds instead of 15, four squads against four 35 instead of 12. The same side wins, with more losses. The panels show the damage that is really done.
+
+**Orders and formations** (2026-12-23, user: "start with formations and orders. for this a battle menu should be on the bottom right so the player can interact with the squads selected and give them orders"; `Army.command`, `form_up`, `line_up`, `edge`; `Squad.FORMS`; numbers in `[battle]` of the rules sheet, `tests/test_orders.gd`).
+- **The battle menu** (`scripts/battle_menu.gd`) stands bottom right while soldiers of yours are picked: a card for every squad (click: only this one, Shift: leave it out), five orders, four formations, Hold fire. Everything has a key (group "Soldiers") and a hover card. The building menu steps aside. In Sandbox "Practice fight" lands about as many squads of Telchines as are picked, with a straight way to them where there is one.
+- **Orders:**
+  - Charge: at the nearest enemy within 40, faster. After a run-up of 3.5 units the first 2.7 seconds hit harder and three men are thrown over.
+  - Hold: they stay and look the way they were set; they strike only at what is in reach.
+  - At will: they go for whom they see. What they do without orders.
+  - Follow: behind another squad.
+  - Fall back: 12 units away from the enemy, then hold, turned to him.
+- **Drawing the line:** the right button held and dragged shows every man's place before the squads go. Left to right looks up the screen. Close fighters share the line, archers stand behind, machines behind those; a short line is deeper. A plain right click sends them side by side.
+- **Position beats numbers:** a blow in the side does 1.5 times the damage, in the back 2 times. A squad that fights looks at its own foe, so one pins and another flanks.
+- **Formations:**
+
+| | Good | Bad |
+|---|---|---|
+| Line | room for everybody | |
+| Shield wall (needs shields) | front: 0.6 of blows, 0.4 of arrows, stops a charge | slow, strikes softer, open at the sides |
+| Loose order | 0.45 of arrows, a little faster | 1.25 of blows up close |
+| Wedge | its charge hits 1.35 harder and breaks a wall | 1.3 more from the side |
+
+- They work while the game is paused, and are saved. Pirates fight at will in a line so far.
+- **Not built yet:** cavalry, swordsmen, unit groups (tasks/battles/TASK.md).
+
+**Morale** (user, 2026-12-23: "remove the routing and make morale give them a small buff when fighting. But morale should come from the people living in the town"; `Economy.content`, `Army._spirits`, `Squad.spirit`, `tests/test_morale.gd`). The first version, where squads lost heart and ran, is gone.
+- **Where it comes from:** the people of the island the squad was raised on: how much of what they need they have, each person counted once, extras like the bakery left out. 0 where nobody lives.
+- **What it does:** soldiers strike up to 15% harder (`morale_buff`). It never makes them weaker. Pirates have none; the other player's men have that of their own town.
+- The squad's panel shows it as a bar with what it adds ("+12% hits").
+
 ### 8.2 Sea (later)
 Trireme ramming, boarding and archers. Smaller in scope than land battles.
 
 **As built** (`scripts/sea_fights.gd`; the Deep with its roaming pirates and the Kraken was taken out on 2026-12-22):
-- The only enemy ships are the raiders' (8.3). The models of the pirate ship and the Kraken are kept for later battles.
+- The enemy ships are those of the Telchines (8.7) and, in war, the other player's. The Kraken's model is kept for later.
 - **Triremes can't fight back.** A ship that sinks loses its cargo.
 - The **war trireme** (shipwright: 700 gold, 12 wood, 6 sails, 4 copper tools) chases enemies within 18, fights at range 7, then goes back to its job. That job is a **patrol route** (the same stops as a trade route) or **escorting** one of your ships.
 - Ships repair while they load at a harbour.
-- A sunk enemy pays a bounty.
+- A sunk enemy ship pays a bounty. Beaten soldiers pay nothing (user, 2026-12-23: "defeating an army shouldnt give gold"); the old stockade of the Telchines still gives 400 gold when it falls.
 - Combat is simple for now: hull points and damage per second. Ramming, boarding and archers come later.
 
 ### 8.3 Recruiting
@@ -446,13 +518,13 @@ Troops cost goods and population: hoplites need bronze armour + weapons + Sparti
 
 | Squad | Men | HP/man | Attack/s | Reach | Armour | Cost | Serving | Upkeep | Training |
 |---|---|---|---|---|---|---|---|---|---|
-| Hoplites | 8 | 30 | 12 | close (1.7) | stops 35% | 120 gold, 8 armour | 8 Spartiates | 12 gold/min | 30 s |
-| Archers | 8 | 18 | 8 | 9 | — | 80 gold, 8 bows | 8 Perioikoi | 8 gold/min | 25 s |
-| Warriors (Jade isles) | 6 | 20 | 7 | close | stops 10% | 60 gold, 4 poles | 6 artisans | 6 gold/min | 20 s |
-| Crossbow cart | 6 | 14 | 8 | 11 | — | 150 gold, 6 poles, 2 bronze | 6 artisans | 10 gold/min | 45 s |
-| Trebuchet | 6 | 14 | 2, on buildings 10 | 14 | — | 250 gold, 10 poles, 4 bronze | 6 artisans | 14 gold/min | 60 s |
-| Raiders (pirates) | 6 | 25 | 9 | close | — | — | — | — | bounty 60 |
-| Guards (pirates) | 8 | 28 | 10 | close | — | — | — | — | bounty 80 |
+| Hoplites | 8 | 30 | 12 | close (1.7) | stops 35% | 120 gold, 8 armour | 8 Spartiates | 40 gold/min | 30 s |
+| Archers | 8 | 18 | 8 | 9 | — | 80 gold, 8 bows | 8 Perioikoi | 30 gold/min | 25 s |
+| Warriors (Jade isles) | 6 | 20 | 7 | close | stops 10% | 60 gold, 4 poles | 6 artisans | 20 gold/min | 20 s |
+| Crossbow cart | 6 | 14 | 8 | 11 | — | 150 gold, 6 poles, 2 bronze | 6 artisans | 35 gold/min | 45 s |
+| Trebuchet | 6 | 14 | 2, on buildings 10 | 14 | — | 250 gold, 10 poles, 4 bronze | 6 artisans | 45 gold/min | 60 s |
+| Raiders (Telchines) | 6 | 25 | 9 | close | — | — | — | — | none |
+| Guards (Telchines) | 8 | 28 | 10 | close | — | — | — | — | none |
 
 - **Buildings (Army tab):**
   - Barracks: 6 tiles, a drill yard, tier 3. Trains one squad at a time. Wounded squads near it heal 1.5 HP per man per second.
@@ -468,13 +540,68 @@ Troops cost goods and population: hoplites need bronze armour + weapons + Sparti
   - Squads fight whatever comes within reach on their own. Men fall one by one as HP drops; a squad at 0 is gone.
 - **Ships carry squads:** each squad takes one hold slot. "Land troops" puts them on the nearest shore within reach. A ship that sinks drowns everyone aboard.
 - **No island is held by pirates on a new game any more** (2026-12-22; older saves keep theirs). What is built for it: pirates hold an island behind a stockade (900 walls, its archers shoot 7/s within 8) with two squads of guards. Taking it pays 400 gold, and the island becomes free to settle.
-- **Raids:** now and then a raider ship lands a band at one of your harbours. They loot 2 goods/s up to 30, then sail off. Kill them on land, or sink the ship with a warship.
-- Saved: squads with their HP, home, post and the ship they're aboard; the stockade's walls. Raids in progress aren't saved.
+- **Raids on harbours are gone** (user, 2026-12-24: "they only are on the sea no raiding players"). See the Telchines, 8.7.
+- Saved: squads with their HP, home, post and the ship they're aboard; the stockade's walls.
 
 ### 8.4 Colonies (2026-12-17)
-- Islands start **unsettled**. Thera is yours, all others are free. You build only on your own islands (sandbox: anywhere, and building there claims it).
-- **Founding:** sail a ship with **10 wood** in its hold to a free island's coast, and the **settling screen** opens (2026-12-20, see Interface): take the harbour from it and place it on the coast within 16 of the ship. The gold comes from the treasury and the wood from the ship. The island is yours from then on.
+- Islands start **unsettled**. The one you started on is yours (Thera, unless another was picked), all others are free. You build only on your own islands (sandbox: anywhere, and building there claims it).
+- **Founding:** sail a ship with **10 wood or 10 bamboo poles** in its hold (with both aboard it takes what they build with on that island) to a free island's coast, and the **settling screen** opens (2026-12-20, see Interface): take the harbour from it and place it on the coast within 16 of the ship. The gold comes from the treasury, the wood or the poles from the ship. The island is yours from then on.
+- **Giving an island up** (user, 2026-12-23: "destroying the harbour leads to losing the island, a popup should ask the player if he is sure"): whoever pulls down the last harbour of an island loses it. Buildings, people and stores are gone, it is free for anyone to settle, ships and soldiers stay. A popup (`scripts/ask_panel.gd`) names what goes and asks first; the game waits behind it, except with two players. With a second harbour on the island nothing is asked. The only island can't be given up (in sandbox it can).
 - New islands: Melos (south; grapes, olives, clay), Skyros (north; marble, copper, wool) and Anafi (north-west; olives, murex).
+
+### 8.5 Two players
+(user, 2026-12-23: "two people settling different islands", "just connect via IP address"; the groundwork, `scripts/net.gd`, plan and open questions in `plans/multiplayer.md`)
+- **Home screen, Multiplayer:** open a new or saved game, or join a friend by address. A running game can be opened from the game menu. Over the internet both use Hamachi, Radmin VPN or Tailscale; the game shows the addresses of this computer.
+- **Each player picks their starting island** (user, 2026-12-23: "let each player pick their starting island"). The host clicks it on the chart in New game, also when playing alone; Thera is what is picked at first, and free if another is taken. The one who joins gets the host's chart after Join, with what grows on each island, and picks a free one, once. If it was settled in the meantime, they pick again.
+- **What can be picked:** large and medium Greek islands. Small ones only when no other is free. A starting island grows its own crops and all that Thera grows, and both start with the same gold and goods.
+- **Each computer runs its own player's side** and shows the other's. The host sets islands and rules and keeps both games in his save; a friend who comes back gets his town back.
+- **Peace at first.** Either can declare war, peace takes both. In war soldiers, warships and watchtowers strike the other's soldiers and ships. Walls, towers and harbours can be broken and islands taken, see 8.6.
+- **Colours** (user, 2026-12-23: "add color selection to the multiplayer"): red, blue, green, purple, orange or teal (`Net.COLOURS`), chosen on the page Multiplayer. If both want the same, the guest gets the next one and is told. Islands on the small map, the stripe over an island's name, soldiers and the other's bars show it. Red is what soldiers wear anyway, and what a single player has. The panel at the top left says who they are, how many people they have, and holds the war button.
+- Speed and pause are shared, and menus don't stop the game.
+
+### 8.6 Walls, towers and taking an island (built 2026-12-23)
+User: "yes i like the attack plan. But the fortification should cost 500 gold 12 wood 10 poros and 4 tools", "add harbour defense towers normal walls and towers, but they should have a different look than the neutral fort we built", "its not greek against asia, its a combined play". `scripts/conquest.gd`, `scripts/grown_walls.gd`, numbers in `[harbour_fort]`, `[wall]`, `[gate]`, `[watchtower]`, `[harbourtower]`; tests `conquest`, `walls`, `multiplayer`.
+
+| | Cost | Stands | Shoots |
+|---|---|---|---|
+| Fortified harbour (button in the harbour's panel) | 500 gold, 12 wood, 10 poros, 4 tools | 900 | 8 a second, 8 units, soldiers and ships |
+| City wall, a tile | 10 gold, 1 poros | 400 | |
+| City gate | 60 gold, 4 wood, 2 poros | 500 | |
+| Tower (was the watchtower, now one tile) | 250 gold, 8 wood, 6 poros | 700 | 6 a second, 9 units, soldiers and ships |
+| Harbour tower (2x2, coast, tier 3) | 450 gold, 10 wood, 12 poros, 2 tools | 900 | ships first: 14 a second, 14 units; soldiers 6, 9 units |
+
+On the Jade isles poles and rammed earth stand in for wood and poros. Damage goes times `pace`.
+- **Look:** Greek ones of pale cut stone with a white covered walk under coral tiles, blue shutters, ochre cloth. Jade ones of rammed earth, white and red, under green tiles. The Spartan fort stays the only one in brick with crimson.
+- **Drawing a wall:** click, click, as a road, along the longer way and round one corner. Where a road passes comes a gate by itself. A gate or a tower can take the place of a wall piece.
+- **Who passes:** one's own people and soldiers only the gates; the enemy nothing. Who is shut out goes for the nearest piece and breaks it, also pirates.
+- **Breaking:** soldiers do 0.4 of their damage to walls, ships and war machines all of it. A broken wall or tower is gone; a harbour's walls lie broken and are mended. All are mended (8 a second) after 10 quiet seconds.
+- **Taking an island:** its main harbour (the fortified one, else the first) decides. With the walls broken and no defender within 8 units, the attacker's soldiers fill a bar: 60 seconds, 120 if it was fortified. A defender in the ring stops it, with no attacker there it goes back. Then town, people and stores change hands whole; the harbour's walls are in ruins.
+- **The two islands the players began on can't be taken yet:** that comes with the fort as the point to take, and the way back (`plans/multiplayer.md`).
+
+### 8.7 Neutral places: lighthouse, shipwrecks, Telchines (built 2026-12-24)
+User: "I want more neutral objectives on the map", "defeating it will give you goods. While it is up pirates will roam the sea", "can we change pirates to something a little more diving into mythology?", "they only are on the sea no raiding players. options in the game settings should be there to make them stronger or weaker". Plan: `plans/neutral-places.md`; `scripts/places.gd`, `scripts/telchines.gd`, numbers in `[places]` and `[telchines]`; tests `places`, `telchines`.
+
+- **Sites:** new maps (maker 6) have small rocks of their own (`World.SITES`), where soldiers can land but nobody builds or settles. Older maps have none, so no Telchines either; shipwrecks come everywhere.
+- **Old lighthouse** (1, 1 or 2 by map size): soldiers of one side alone within 8 units for 60 seconds take it. Its fire burns and all ships of its holder sail 15% faster; two don't add up. It stays theirs without a guard; another player can take it only in war.
+- **Shipwrecks:** about every 15 minutes, once somebody has a ship, at most 2, gone after 10 minutes. 10 to 20 of one good, sooner one the player is short of, for the first ship within 4 units. A ship on a route takes it only if the route unloads that good.
+- **The Telchines,** sea demons and smiths of the Greek islands, replace the pirates. Their lair is a forge on a rock with walls, archers and guards. From the first Spartiates on (sandbox: at once) their ships roam, rob trading ships and sink none. A robbed ship is spared for 5 minutes and its route goes on. They keep 14 units away from every harbour and never land. A sunk ship pays 150 gold and is replaced after 5 minutes.
+- **Beating the lair** ends all their ships. Copper, tools and bronze lie on the beach, plus everything stolen from the winner, for any of the winner's ships to fetch. After 30 minutes they return, with a warning 2 minutes before and one guard squad more each time (3 more at most); goods still on the beach are lost.
+- **Strength,** chosen for a new game and by the host in the game menu, kept in the save. Normal is the default, None in sandbox. A change counts for new ships at once and for the lair at its next return.
+
+| | None | Weak | Normal | Strong |
+|---|---|---|---|---|
+| Ships on a Small, Medium, Large map | 0 | 1, 1, 2 | 1, 2, 3 | 2, 3, 4 |
+| Health and blows | | x0.7 | x1 | x1.4 |
+| Stolen from a ship at most | | 10 | 20 | 30 |
+| Guard squads at first | 0 | 1 | 2 | 3 |
+| Walls | | 600 | 900 | 1300 |
+| Goods for beating them | | 30 | 40 | 60 |
+
+- **Two players:** the host's computer decides about sites, wrecks and Telchines; both see the same.
+- **Look:** the lighthouse a bare grey stepped tower with the stair outside (`grown/lighthouse.gd`); the lair six-sided black pillars round a sea cave, a forge before a giant scallop, a rampart of stolen ship parts (`grown/telchines_lair.gd`); warriors with dogs' or seals' heads, tridents and hammers, never in a player's colour; black ships with a bronze hound's head (`models/telchines_ship.gd`); the wreck broken in two (`models/shipwreck.gd`).
+- **After the check on screen (2026-12-28; user: "continue with the 5 fixes"):** once the walls break, the gate lies in splinters before the gap, the oars are down and the ram is off its stump (`breach()` in the lair's model). Signs for every good stand over the piles on the beach. On the small map the lair's sign lies over its guards, and signs at the edge stay whole. The old stockade on Skyros has a bronze trident and hounds' heads instead of a black flag and skulls. Warriors are black and bone white, a pair no player's colour has.
+- **How far the lighthouse and the lair lie from each player may differ** (user, 2026-12-28: "ignore the lighthouse placement. The map can be advantagious"): a map may favour one side.
+- The code still says "pirates", "guards" and "raiders" so that old saves load.
 
 ## 9. Progression
 
@@ -486,10 +613,11 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
   - The world is drawn in 3D into a small picture, about 340 rows. That picture is shown enlarged by a whole number with no smoothing.
   - **Zooming out, the pixels get finer** (2026-12-19, "i dont want it to get too pixelated"). Up to about zoom 55 (the game starts at 40) they keep their size. Further out they shrink step by step until one game pixel is one screen pixel: at 1080p 3×3, 2×2 from about zoom 55, 1×1 from about 110 (`CameraRig.SHARPEN_FROM`). So a house keeps about the same number of pixels until it is three times as far away, and beyond that it is as sharp as the screen can show. At 4K they stop at 2×2 (`MOST_ROWS`). The window always shows the same stretch of land whatever the pixel size, so nothing jumps at a step. How far it goes is a setting.
   - What is drawn per picture pixel has to stand this: lines and outlines are one pixel thin, and fine patterns fade out by world units per pixel, not by zoom (the sea's dither, wave crests and glints).
-  - **Zooming in, Grow makes the pixels bigger** so a model keeps the look it has at the starting zoom. The sea's dither, caustic sparkle and sun glints fade as those pixels grow (`CameraRig.pixel_grow`, `pixel_grow` in the sea shader): at the closest zoom each dither cell would otherwise sit on the screen as a block. The starting zoom keeps the old dither. `tests/test_camera.gd` and `tests/test_menu.gd` check that the sea is told how far the pixels have grown.
+  - **Zooming in, the pixels grow a little** (setting "Fine", the first choice since 2026-12-23; user: "the battles look a bit too pixelated close up", he picked it from three pictures): `CameraRig.GROW_LITTLE`. "Coarse" is the older Grow: a model keeps the look it has at the starting zoom. The sea's dither, caustic sparkle and sun glints fade as those pixels grow (`CameraRig.pixel_grow`, `pixel_grow` in the sea shader): at the closest zoom each dither cell would otherwise sit on the screen as a block. The starting zoom keeps the old dither. `tests/test_camera.gd` and `tests/test_menu.gd` check that the sea is told how far the pixels have grown.
   - The orthographic camera is pitched 40° and turns in 90° steps. It snaps to whole pixels, so pixels never swim.
   - Toon light comes in three hard steps: a warm afternoon sun, cool blue shade and hard shadows.
-  - Shadows (2026-12-17): the sun stands 36° high, so everything casts a long, crisp shadow. Sun 1.4 against a cool ambient of 0.4 (a6b4e6), so the shade is about half as bright as sunlit ground. Shadow map 8192, no fade, bias 0.01, normal bias 0.3 (the default normal bias wiped every shadow off the ground).
+  - Shadows (2026-12-17): the sun stands 36° high, so everything casts a long, crisp shadow. Sun 1.4 against a cool ambient of 0.4 (a6b4e6), so the shade is about half as bright as sunlit ground. Shadow map 4096 (user, 2026-12-25; 8192 is "Crisp" in the settings), no fade, bias 0.01, normal bias 0.3 (the default normal bias wiped every shadow off the ground).
+  - **The camera sees only as deep as the picture goes** (`CameraRig._apply`, 2026-12-23, user: "low and medium shaders look buggy with just lines running diagonally"). The engine spreads the shadow map over everything between the camera's near and far; for a camera without perspective it ignores the light's own range. With 4000 units of it the ground had stripes on Fast and Balanced, and houses hardly any shadow. Now all levels are crisp. Nothing in the world may stand higher than `HIGHEST` (36).
   - Outlines come from the depth and normal buffers: a dark line on solid silhouettes, a light line on ridges and corners, and a soft line around tree crowns.
   - One material (`shaders/world.gdshader`) covers models and plants. The pixel textures are made in code (`pixel_art.gd`) at 16 texels per world unit: plaster, masonry, barrel roof tiles, planks, thatch, grass, sand, rock, cliff, cobbles, dirt, field, marble and flagstones.
   - Trees are grown meshes covered with small leaf sprays (`scripts/trees.gd`, see **Trees**). Low plants (bushes, grass tufts, flowers, vines) are sprite cards.
@@ -514,21 +642,25 @@ Start on one Greek island → grow tiers → settle more islands → reach tier 
   - Mood: cozy, old and sunlit, with fine pixels that leave room for detail.
 - **Specs for all new models** (user, 2026-12-21: "look like the trees do, not too detailed with gradient colors", "each building should fill the space of squares", "each building should be unique with props"): `tasks/modelling/`, with the style, the reusable functions, an entry for every building and all of the land. Tier 1, tier 2, the villas and Kythera are built (2026-12-22); the fields and land, the other tier 3 buildings, ships, people and the east are still to come, and the board in `TASK.md` keeps the state. Where they differ from what follows here, the specs count.
 - **New models, one file each** (2026-12-22): `Models.building` uses `scripts/models/grown/<model>.gd` when it exists (its `build(b, tier, variant, far)`), otherwise the old model; new models are not squeezed onto their plot, they fit it by themselves. The first is the woodcutter camp (`lumberjack.gd`), its work places in a ring round the fire, each turned toward it, with open ground between them (user, 2026-12-22: "too cramped", "not everything straight, a circular pattern"): the tent with the red blanket (back), a pile of trunks (back right), the high saw frame (left), the chopping block (front) and a stack of split wood (right). `_turned` builds a part at the origin and turns it into place. `tests/test_models.gd` checks triangles, specks, the lightest tone, staying on the plot, cover per tile and that a model comes out the same twice.
-- **Models are grown the way the trees are** (2026-12-21, "all models for the game should be built this way"): many small faces, each with its own facing so the light takes one step, coloured from a ramp, from the pieces in `scripts/grown_kit.gd`. A coarser set of those triangles is kept for shadows far away. The older buildings are still the primitive meshes in `scripts/models/` until they are grown the same way.
+- **Models are grown the way the trees are** (2026-12-21, "all models for the game should be built this way"): many small faces, each with its own facing so the light takes one step, coloured from a ramp, from the pieces in `scripts/grown_kit.gd`. A coarser set of those triangles is kept for shadows far away.
 - **The tier 1 buildings are the standard for all models** (user, 2026-12-22: "delete the old models and start fresh", "done same as the new harbour"): `scripts/models/grown/` holds one file for each (harbour, storehouse, temple, fishery, olivehut, lumberjack, house1 with four looks), built from `scripts/grown_kit.gd` (pieces) and `scripts/grown_parts.gd` (walls, arches, roofs, goods). The old `scripts/grown.gd` and the sculpted huts are gone.
 - **The tier 2 houses** (2026-12-22, `scripts/models/grown/house2.gd`, plan approved by the user): the family's money shows in the house, not in clutter round it: two full floors, painted wall bands, brick arches, pale columns, slabs, one special thing each. A house keeps its look when it upgrades: yard house to courtyard house, flat-roofed to terrace, tall to balcony, farmer's to merchant's.
 - **Tier 3 houses join into villas** (user, 2026-12-22: "the houses should connect and become a large connected villa with a courtyard and a more luxurious style"). Up to four, 2x2, edge to edge and on about one height (`World.join_villas`, key `villa` on the house, saved). Only the look joins: people, needs, tax and upgrades stay with each house. The first house of a villa carries the model of the whole (`Models.villa`, `scripts/models/grown/house3.gd`, drawn from the edges of its plan), all stand on one plane (`Land.plot_plane`), and the villa faces the front whichever way its houses were turned. Tiers 4 and 5 stay in the villa and have no look of their own yet; `scripts/models/houses.gd` is gone.
 - **The tier 2 workplaces** (2026-12-22): all 13 drawn anew in `scripts/models/grown/`, with shared things in `scripts/grown_things.gd`. Each has one big thing to know it by from afar, two or three smaller ones and open ground. Their old models are gone from `scripts/models/`.
+- **The last 27 workplaces and public buildings** (2026-12-23, user: "Start working on the old buildings (27 workshops)"): farms, presses, mines, metalworks, crafts, barracks, armourer, bowyer, bathhouse, gymnasium, the pirates' stockade and four of the Jade isles, each a file in `scripts/models/grown/` with its arrangement at the top. No two share a plan, and the work is what one sees first (the lever press, the lying statue in the quarry, the round fold, the arc of stretched skins). Of the old models only the third-tier house of the Jade isles is left (`scripts/models/east.gd`); `Models.building` only loads files from `grown/`. Shared things are at the end of `scripts/grown_things.gd` (vat, anvil, bellows, wheel, mine mouth, statue, armour, sheep, palm).
+- **Walls have something to show** (2026-12-23, user: "adding a bit more detail to walls, for example the warehouse has a boring wall"): plastered walls with a foot of field stone get corner stones, a course under the eaves, damp over the foot and places where the plaster is off the bricks (`GrownParts.worn`). The smooth houses of the rich don't.
 - **Kythera, the Spartans' fort** (user, 2026-12-22: "it should be very small just holding the fort no buildable tiles, this should be a free trader, where the player can buy armor and troops (spartans) dont implement the spartans for now only build the design"): a rock of about 15 x 12 tiles between Thera, Naxos and Melos, filled by one model, `scripts/models/grown/spartan_fort.gd`. **Only the look is there; the trade in armour and the Spartans themselves are still to come.**
   - Such islands are listed in `World.OUTPOSTS`, not among `islands`: nobody settles them, nothing can be built on them, ships sail round. `IslandMaker._outpost` raises the rock. Saves from before get it too (`World.stand_outposts`). A ship can lie on either side of its pier.
   - Brick has its own surface now (`PixelArt.Surf.BRICK`). Dark red roofs, crimson and bronze are the Spartans' colours.
   - The archipelago plan has Kythera in its pool of names: take it out there, and let the generated map keep room for the outposts.
 - **Fields from afar** (2026-12-22, user: "moving in and out with the camera makes the fields bug"): all crops go at once at one zoom (`TerrainChunk.CROP_END`), never block by block, and their colour is painted on the ground before that (`CROP_PAINT`, `crop_paint` in the land shader). It hangs on the camera's distance, not on the size of the pixels. `tests/test_camera.gd` checks that no field ever lies bare.
 - **Pixels when zooming out** (user, 2026-12-22: "there is this zoom, where everything looks too clean"): they get finer later, at zoom 55 and 110 in a 1080p window (`CameraRig.SHARPEN_FROM`), so a thing keeps about 7 to 20 pixels per unit. The sea's noise uses whole numbers only (`corner` in `sea.gdshader`): with `sin` some graphics cards cut the shallows along straight lines.
+- **Polishing the buildings** (user, 2026-12-24: "yes work on that polishing"), houses first: tiers 1 and 2 have ten shapes instead of eight (the garden house and the stair house, richer as pool house and gallery house), chimneys, flower boxes, a used roof terrace. In the shared parts (`grown_parts.gd`), so on every building: tiles that were mended in another tone, round tile ends along the eaves, bars in the windows, battens on the shutters, bands and a step at the doors. Then (2026-12-25) the harbour (a crane, goods waiting on the quay, a stall), the temple (figures in the gable, gilded shields, garlands, a painted floor round the altar, a second statue) and bakery, sailmaker, stonemason, warehouse, goat farm; the other workshops were looked at and left. Then the big ones (user, 2026-12-25: "continue with the next set of houses ... or buildings"): bathhouse (ribbed domes, dolphins in the pool), gymnasium, agora, architects, shipwright, barracks, smelter. And last (user, 2026-12-25: "what are some buildings still not updated? do them now") all the rest: the Jade isles (tile ends and mended places on their roofs, hoops on round thatch, lanterns, tents in the fort), their tier 3 house new (a mansion and a library, the last old model), the tier 3 villas, every small workshop: animals, stacks and baskets of what they make.
+- **Tier 1 roofs are brown** (user, 2026-12-25: "can we make the tier 1 houses all have brown tones as roof tiles so they stand out better?"): five shades of brown clay, straw stays straw; tier 2 has five reds and no brown (`Models.BROWN_ROOFS`).
 - **The harbour stands half in the water** (2026-12-22): 4x3 tiles and a pier of two (`"quay"` in buildings.json: `edge` tiles may be land or water, `sea` tiles must be water). `World.snap_quay` finds its place, `World.berths` where ships lie, `Sea` leads them round what is built on the water, `World.gate` is where people on foot get to a building, `World.refit_harbour` turns harbours of older saves into new ones.
 - **Stone ground is one pattern of pale slabs** for yards and stone roads (2026-12-22: "too much contrast ... more subtle, blending in with stone paths"): `slab_at` in shaders/worked.gdshaderinc.
 - Every building shows **at least one worker** animated by its job (chopping, hammering, digging, harvesting, stirring, carrying, praying...).
-  - **Model files:** `scripts/models.gd` (class Models: the `building()` dispatcher, mirroring, decor/ship/rowboat/pier) extends `scripts/models/kit.gd` (helpers shared by more than one group), which extends `base.gd` (palette, material, `surface()`, Builder). A new model is one file in `scripts/models/grown/`. The models not redone yet stand in a script for each group, extending the kit: `civic`, `war`, `rustic`, `town`, `country` and `east` (the Jade isles). A helper used by a second group moves to the kit.
+  - **Model files:** `scripts/models.gd` (class Models: the `building()` dispatcher, mirroring, decor/ship/rowboat/pier) extends `scripts/models/kit.gd` (helpers shared by more than one group), which extends `base.gd` (palette, material, `surface()`, Builder). A new model is one file in `scripts/models/grown/`.
 - UI: smooth parchment panels with thin charcoal frames (see **Interface**), Inter for text, Cinzel for headings. Goods and buildings have pixel-art icons (`assets/icons/`).
 - West: white marble, terracotta roofs, olive greens, Aegean blues.
 - **Greek houses:** tiers 1 and 2 have four looks each, chosen by position; a house keeps the number of its look when it moves up. Tier 3 houses join into villas. Tiers 4 and 5 look like tier 3 until they get a look of their own. See **Building forms**.
@@ -581,7 +713,7 @@ A building id that is also a good (flax) only takes the shown name, so `flax.png
 | Jade isles I, II, III | a rice farmer under a conical hat; a shaven monk in orange with beads; a noble with a topknot and a gold pin |
 
 - **Gods are their signs, not faces,** so they don't look like people at 22 pixels: Demeter's horn of plenty, Poseidon's trident in the waves, Athena's owl, Hephaestus' hammer and tongs before a fire.
-- **Soldiers and ships** tell friend from foe by colour: hoplites and the war trireme are red with a gold lambda, pirates wear headscarves and sail under black flags.
+- **Soldiers and ships** tell friend from foe by colour: hoplites and the war trireme are red with a gold lambda, the Telchines have skin black as a seal's, dogs' or seals' heads and pale whalebone, which no player has (2026-12-28), and sail black hulls grown over with shells.
 - **Similar goods differ in outline, not only in colour:**
 
 | Goods | How they differ |
@@ -692,10 +824,9 @@ The way from here to a release, in six stages: `plans/finished-game.md` (2026-12
 
 ## 13. Open questions
 
-- Working title
 - Win condition / campaign vs sandbox
 - Eastern spiritual system
-- Multiplayer (assume **no**)
+- Multiplayer: two players since 2026-12-23, see 8.5 and `plans/multiplayer.md`
 
 ## Sandbox mode
 - The **Sandbox** button in the top bar makes everything free: buildings, roads, ships and house upgrades cost nothing, and there is no upkeep. Taxes still come in. Nothing is locked. The setting is saved with the game.
@@ -758,17 +889,28 @@ The way from here to a release, in six stages: `plans/finished-game.md` (2026-12
 - **Moving buildings** is free, on the same island, and keeps people, goods and progress. Roads, the harbour and pirate buildings can't be moved.
 - `tests/test_bar.gd` plays through all of this. Screenshots: `--menu N` opens the menu at a tier (0 closes it), `--tool <id>` takes a tool or building in hand.
 - **Building icons:** hand-drawn pictures of each building's work, not of the whole building (see **Hand-drawn icons** in section 10). They nearly fill their buttons; the hotkey number has an outline so it reads over them.
-- **UI size:** the HUD is laid out for 1280×720. On bigger windows it grows only a third as fast as the window (1.17× at 1080p, 1.67× at 4K), so panels keep roughly the same physical size and leave more of the island in view. Smaller windows still shrink it. A setting makes it smaller or bigger (0.85 to 1.3), but never so big that less than 1200×684 is left to lay it out in (`HUD_ROOM`), so in a small window Large and Huge come out alike.
+- **UI size:** the HUD is laid out for 1280×720. Up to 1080p it keeps that size, so storage, a selected building and the bars have room beside each other (user, 2026-12-23: "a normal screen size has not enough space for everything"; it was 1.17× there, which the setting Large still gives). On bigger windows it grows slowly (1.22× at 1440p, 1.67× at 4K), so panels keep roughly the same physical size and leave more of the island in view. Smaller windows still shrink it. A setting makes it smaller or bigger (0.85 to 1.3), but never so big that less than 1200×684 is left to lay it out in (`HUD_ROOM`), so in a small window Large and Huge come out alike.
 - `tests/test_ui.gd` checks the words, the contrast of every palette, all cards and panels, that nothing lies over anything else in four window sizes, and changing the colours.
+
+**Home screen** (user, 2026-12-23: "add a main screen the game enters into, where you can have a nice new game setup stepper to configure your game settings. the home screen should have a nice image background with a banner like buttons row in the middle"; `scenes/home.tscn`, `scripts/home.gd`):
+- **The game opens here.** Behind it a picture of a harbour town on Thera, taken from the game itself (`assets/home.webp`), drifting slowly. Down the middle, from top to bottom, a parchment banner between two Greek key borders ("make the banner from top to bottom"), with the game's name on it as the project settings call it.
+- **On the banner:** Continue (the newest save that can be loaded, with its town and time), New game, Load game, Settings, Quit, below each other. Without saves Continue and Load are not there. Load and Settings are the pages of the game menu.
+- **The chart is true** once the islands chosen are shaped, a few seconds after the last choice, in the background (`Archipelago.begin`, `chart`). Until then it is a sketch, which can't be clicked because it puts some islands elsewhere. The game takes the shaped islands over, so starting doesn't take longer.
+- **New game in five steps** (`scripts/game_setup.gd`): I Islands (new ones or the first eight), II Map (number, shape, size), III Land (island size, crops, variety), IV Rules, V Ready with everything on one page. Next, Back, Enter and Esc walk through them, a click on a step jumps there. The first eight leave out II and III.
+- **The chart beside it** (`scripts/map_sketch.gd`) changes with every choice. It is a sketch from `Archipelago.sketch()`: number, size and shape are right, a small island may end up elsewhere.
+- **New rules to pick:** starting gold (`gold_small`, `gold`, `gold_large` in the rules sheet: 2500, 5000, 10000) and how strong the Telchines are (8.7). In sandbox the gold doesn't matter.
+- The game menu's Home screen leads back here, saving first or not. While a map is being made the same picture shows, with "Shaping the islands" or "Loading your town" on the banner.
+- With arguments for the game (`--screenshot`, `--map` ...) the home screen steps aside at once. `tests/test_home.gd` plays through it.
 
 **Game menu (Esc, or Menu in the corner; `scripts/game_menu.gd`, 2026-12-19):**
 - **Esc closes one thing at a time:** the production screen, the storage panel, the road or tool in hand, the selection, the building menu. With nothing left to close it opens the game menu; there, Esc goes straight back to the game.
 - The game stands still while it is open, the HUD is away, and no key reaches the game (F11 does). It goes on at the speed it had.
-- **Left:** Continue, Save game, Load game, New game, Settings, Controls, Quit game. **Right:** the page.
+- **Left:** Continue, Save game, Load game, New game, Settings, Home screen, Quit game. **Right:** the page.
   - **First page:** a picture of what was on the screen, highest tier, gold, people by tier, time played, when the game was last saved (in red after ten minutes, or if never).
   - **Save and load:** every save with its picture, date, time played, tier, people and gold, newest first. Any number of them. Overwrite, load and delete sit on each; saves of older versions are listed but can only be deleted.
-  - **New game:** the same islands from the start, normal or sandbox.
-  - **Controls:** every key. A new key goes into `GameMenu.KEYS` too.
+  - **New game:** the same steps as on the home screen, with "These islands" as a third choice: start over where you are. Start asks once more if there is something to lose.
+  - **Controls** (a page of the settings, user 2026-12-23: "move controls to settings", "add changing of controls to the game"): every key and what it does. A click on a key waits for a new one; Esc leaves it. If another action had the key, the two swap, so nothing is ever without one, and the page says so. "Reset keys" brings back the first ones. Fixed are the mouse, Esc, Shift, 1 to 9 and the arrow keys (which always move the view too).
+  - The keys live in `scripts/keys.gd` (`Keys.ACTIONS`) and are kept in `user://settings.cfg` under `[keys]`. A new key goes in there; code asks `Keys.hit`, `Keys.held` or `Keys.word`, and `data/texts.json` names the action, never the letter, so cards and hints always show the player's own key. The camera keys go by their place on the keyboard, the others by what is printed on them.
   - **Quit:** save and quit, or quit. Closing the window opens this page if there is something to lose; closing it again quits.
 - **Nothing is lost by one click:** whatever can't be undone asks "Sure?" on its button and needs a second click within three seconds. It doesn't ask when the game was saved in the last minute or nothing is built.
 - **Settings** (`scripts/settings.gd`, kept in `user://settings.cfg`, not in the save) take effect at once. On the settings pages the world round the panel stays bright and the mouse still zooms and drags it; on the other pages, and over the panel, the wheel does nothing to the world. A setting is one row in `Settings.ROWS` (page, name, a line about it, choices, the first pick) and one line in `Settings.apply()`.
@@ -781,14 +923,15 @@ The way from here to a release, in six stages: `plans/finished-game.md` (2026-12
 - **Groups** (user, 2026-12-20): All, I to V (the tiers reached in this region) and Materials (wood, poros, tools, diagrammata). A group lists its goods first, then under "What goes into it" everything needed to make them, also goods nobody makes yet. It works them out from the rules and recipes, so new goods appear by themselves. Screenshots: `--production --group N` (-1: materials).
 - **Rows (All):** one per good it makes, uses or stores, in three groups: residents' needs, building materials and workshop goods. Goods with a negative net come first, in a red row.
 - **Columns, per minute:**
-  - **Made:** what its workshops make at the speed they work right now.
-  - **Used:** what the houses eat plus what other workshops use as inputs.
+  - **Made:** what its workshops make at the speed they work right now, with the ingredients they get (user, 2026-12-23: "if a production like bread fails at flour, dont show a total + to bread"). It goes down the whole chain: no grain, no flour, no bread. The number is red when an ingredient is short, and the good's card says which one. Stock over 5 counts as if used up over 5 minutes, so goods brought by ship count and the numbers sink slowly when they run out.
+  - **Used:** what the houses eat plus what other workshops use as inputs at their full speed, so the good that is missing shows the minus.
   - **Change:** made minus used.
   - **Workshops:** how many make it, with a red ! if one of them has a problem.
   - **In storage.**
 - **Steady numbers:** rates come from the buildings, not from carriers arriving, so they don't jump. A workshop's speed is its staffing × the fields or forest in its area × its god's favour (`Economy.speed`), the same number production itself uses. Any bonus or penalty moves the screen at once.
 - **Hover a row** for the good's card, with the split between houses and workshops.
 - **Foot:** the island's taxes, its upkeep and what is left.
+- **Pins** (user, 2026-12-23: "I want to be able to pin production from islands"): the pin at the end of a row puts the good of this island at the top left (`scripts/pins_panel.gd`): picture, island, change a minute, a red ! if its workshops have trouble. It stays there whichever island is in view. A click goes to the island and opens its ledger, a right click takes the pin out. Up to 8, saved with the game; a lost island takes its pins along. Screenshot: `--production --pins`.
 - The rows keep their order while it is open; only the numbers move.
 - **Click a row** to close the ledger and go to the next workshop making that good. Esc or P closes it.
 
@@ -804,6 +947,8 @@ The way from here to a release, in six stages: `plans/finished-game.md` (2026-12
 - **Settling screen** (2026-12-20, `scripts/settle_panel.gd`): stands where the building menu otherwise does, with the harbour to take and place, what grows on the island, the cost, and in red what is missing. It opens at the start of a game until the first harbour stands, and whenever the selected ship lies off a free island. B, Esc or ✕ go on to the building menu. The harbour leaves the hand once it is placed.
 - **Several houses at once** (2026-12-20): press, drag and let go with a house in hand. It lays out a block of up to 8 by 8 side by side; green ones will be built, red ones don't fit or can't be paid for. The hint says how many, for how much, and what keeps the rest. Right click or Esc drops the block, a plain click builds one.
 - `tests/test_town.gd` plays through the people at the top, the storage, settling and the houses. Screenshots: `--start`, `--block`, `--storage [--depot]`, `--colony`.
+
+**Small map** (user, 2026-12-23: "add a minimap on the bottom left, with islands and mark islands with a color a player has settled"; `scripts/minimap.gd`, `shaders/minimap.gdshader`, test `minimap`): bottom left over the bar, above the building menu where the two would meet. All islands from the start; settled ones in the colour of their player with a bright edge, the others as the land is. Squares are harbours, dots ships, diamonds soldiers (pirates black); a ring beats round a harbour that is fought for; the white frame is what the camera sees. Click or drag to go there; the card names the island and who holds it. Settings, Game: Small map on or off. The land is worked out once, a few rows a frame, and the colours are laid over it by the shader.
 
 ## Problems and upgrades
 - **Problem markers:** a red ! floats over every building with a problem: a workplace that isn't working (short of workers, waiting for an input or a carrier, no depot in reach, too few fields), or a temple with no god or no offerings. The ! at the left edge counts them, lists them on its card, and goes to the next one when clicked.
@@ -922,13 +1067,36 @@ Armour and bows (the army's goods) are outside the town balance. A squad costs i
 
 - **Stone:** 1 limestone quarry (3 a minute) supplies 2 stonemasons, each using 1.5 limestone and making 1.5 poros a minute (user, 2026-12-20).
 
+**Everything after unlocking poros uses some** (user, 2026-12-23: "everything uses too little poros, everything after unlocking it should use some"). Before, it piled up to the storage limit unused. Not in it: limestone quarry and stonemason (they make the first poros), fields, and the Jade isles, which build with rammed earth. Prices the user had set stay: sailmaker 4, stone road and wall 1 a tile, gate 2, tower 6, harbour tower 12, fortified harbour 10, copper smelter and toolsmith 8.
+
+| Poros | Buildings |
+|---|---|
+| 2 | flax field, clay pit, goat farm |
+| 3 | grain farm, weaver, tailor, vineyard, charcoal burner, marble quarry, tin mine, sheep farm, murex fishery |
+| 4 | mill, bakery, potter, shipwright, parchment maker, copper mine, bowyer |
+| 5 | winepress, olive press |
+| 6 | sculptor |
+| 8 | agora, architects' guild, bronze foundry, armourer, dye works |
+| 12 to 18 | barracks 12, bathhouse 14, gymnasium 18 |
+| 2 each | a house moving up to tier 3, 4 or 5 |
+
+One of each tier-2 building comes to 41 poros (16 before), 27 minutes of one stonemason. So quarry and stonemason come first; a colony brings a few poros on its ship. The player of `test_player.gd` reaches the Spartiates after 68 minutes (65 before).
+
+**Tier-3 workshops cost copper tools** (user, 2026-12-23: "every workshop in tier 3 should use copper tools as well"): vineyard, goat farm, marble quarry and tin mine 1; winepress, olive press, parchment maker, architects' guild, sculptor, bronze foundry, armourer and bowyer 2. Not the four that make the tools, or nobody could build the first one. One of each comes to 20 tools, 27 minutes of one toolsmith. So the tools come first in tier 3; eight Spartiate houses on bread and chitons staff smelter and toolsmith.
+
+**The tools chain makes a quarter less** (user, 2026-12-23: "the tools produce too fast"): charcoal burner and copper mine 1.5 a minute (was 2), smelter and toolsmith 0.75 (was 1). One charcoal burner and one mine still supply 2 smelters, and one smelter a toolsmith. Bronze gets less copper with it. Upkeep and workers are as before.
+
+**Workers of Greek tier 3** (user, 2026-12-23: "check the worker number for tier 2 and 3 for each building"): tier 2 was right, 15 to 25 each. In tier 3 thirteen workplaces still had 2 to 5, from before the houses grew. Now: goat farm, charcoal burner, parchment maker, bowyer 15 · vineyard, winepress, olive press, architects' guild, sculptor 20 · marble quarry, tin mine, armourer 25 · bronze foundry 30. Copper mine 25, smelter 30 and toolsmith 25 stay; so do the crews of towers (2 and 4).
+
+**Ships and troops cost upkeep** (user, 2026-12-23: "Troops should cost upkeep as well as ships"), gold a minute, at anchor and in peace too, nothing in sandbox: trireme 25, gaulos 45, junk 50, war trireme 60 (`[ships]`) · warriors 20, archers 30, crossbow cart 35, hoplites 40, trebuchet 45 a squad (`[troops]`; before 6 to 14). The card of the gold shows both sums.
+
 ## Rules sheet (2026-12-18)
 - **Every number the player may tweak is in `data/gamerules.cfg`**: start gold and wood, each tier (residents, tax per resident, upgrade cost), each need (`per_house`, `residents`, `tax`, `optional`, `service`), and each building (`unlock`, `cost`, `upkeep`, `workers`, `worker_tier`, `seconds`, `uses`, `makes`, `fields`, `field_radius`). Edit, save, restart. `buildings.json` keeps only looks, footprint and ground; `tiers.json` is gone. World.rules() reads the sheet line by line, because it is edited by hand (2026-12-19, after a comma went missing twice): a comma left out between two goods and a decimal comma (0,3) are put right, and any other line that makes no sense is named in a message box, instead of a game that doesn't start. Numbers come back as floats, as JSON gave them.
 - Tests read prices from the sheet instead of hard-coding them, so tweaking it doesn't break them.
 - **Consumption is per house**, however many people live in it. Tier 1: 0.2 fish and 0.13 olives a minute per house (was 0.3 and 0.2): one fishery or grove feeds about 15 houses.
 - **Taxes:** residents x the tier's tax, plus a flat amount of gold for each need met (tier 1: fish +1, olives +1, temple +2). Cards show "+1 gold", not "+50% tax".
-- **Fields belong to their farm:** a field, patch or planted tree is owned by the newest producer of its kind in reach that still wants fields (saved as "owner"). A producer works its own fields first, then unowned ones (natural forest, fields of a torn-down farm). A new farm placed right beside an old one keeps its own.
-- **Tier 2** opens linen (flax, weaver) and stone (limestone quarry, stonemason) at once. Grain farm, mill and bakery cost 2 poros each, so they show grey until there is stone: build buttons are grey whenever the island in view can't pay (darker with a lock when locked). Tier 2 wants **clay pots** (pottery). They were a bonus until 2026-12-22; now tier 2 needs them, and an agora in reach, to move up (see "Tier 2 needs pottery and the agora").
+- **Fields belong to their farm:** a field or patch (not trees, see "Trees are forest") is owned by the newest producer of its kind in reach that still wants fields (saved as "owner"). A producer works its own fields first, then unowned ones (natural forest, fields of a torn-down farm). A new farm placed right beside an old one keeps its own.
+- **Tier 2** opens linen (flax, weaver) and stone (limestone quarry, stonemason) at once. Everything else of tier 2 costs poros, so it shows grey until there is stone: build buttons are grey whenever the island in view can't pay (darker with a lock when locked). Tier 2 wants **clay pots** (pottery). They were a bonus until 2026-12-22; now tier 2 needs them, and an agora in reach, to move up (see "Tier 2 needs pottery and the agora").
 - **Tier 3** unlocks the charcoal burner, vineyard, winepress, olive press, the diagrammata chain (goat farm, parchment maker, architects' guild), copper mine, sculptor and marble quarry; statues are a tier-3 bonus.
 - **Tier 4** unlocks the sheep farm, murex fishery and dye works (user, 2026-12-20). Olive press and diagrammata moved from tier 2 to 3 the same day; Athena's offering of oil can therefore only be made from tier 3.
 - **Tier 2 menu order** (user, 2026-12-18): Linen → Stone (with the stone road) → Food → Sails & ships → Town (agora) → Pottery last. Set in BottomBar.ORDER; hotkeys and the tier card's "Unlocks" follow it. Buildings it doesn't name still show by category.
@@ -951,12 +1119,38 @@ Six reviewers read all of the code; the list and what became of it is in `tasks/
 - **Tests** run through `python tests/run.py`, each suite with its own empty player folder.
 
 ## Building the game to share (2026-12-20)
-- `build.bat` makes both: `build/game_name_placeholder.zip` (Windows) and `build/game_name_placeholder_mac.zip` (Mac, Apple chips from macOS 13 and Intel from macOS 11).
+- `build.bat` makes both: `build/Plutus.zip` (Windows) and `build/Plutus_mac.zip` (Mac, Apple chips from macOS 13 and Intel from macOS 11).
 - Both need a file from Godot's official 4.8 export templates in `tools/godot/`: `windows_release_x86_64.exe` (2026-12-22; before that the editor program itself was handed out) and `macos.zip`. The Windows template is not signed, so Windows may warn on the first start.
 - The Mac build is signed ad hoc, not by Apple, so on the first start macOS blocks it: System Settings → Privacy & Security → Open Anyway.
 - Anything several threads share (tree forms, noises) is made in `Wild.prepare` before they start; making the tree forms inside the threads is the likely cause of an occasional crash at the start.
 
 **Houses all different** (user, 2026-12-22: "i still would like the randomness of the tier 1 and two houses increased. a city full with them looks pretty boring"):
-- Greek tiers 1 and 2 have **eight shapes** each (`house1.gd`, `house2.gd`), each with **three yards** (tree, oven, well, wood, vegetables, jars ...). The Jade isles' tiers 1 and 2 keep their four shapes.
+- Greek tiers 1 and 2 have **ten shapes** each (`house1.gd`, `house2.gd`), each with **three yards** (tree, oven, well, wood, vegetables, jars ...). The Jade isles' tiers 1 and 2 keep their four shapes.
 - **Six dresses** (`Models._dyes`) paint roof, walls, doors, cloth and straw in other colours, and every other house is turned over left to right. That makes 96 looks per tier.
 - `Models.look_at` picks by the tile, so a town looks the same after loading; next to each other two houses rarely have the same shape. A house keeps its number when it moves up.
+
+**Trees are forest, not a field** (user, 2026-12-25: "building something on top of trees removes them. And placing trees with a woodcutter just adds back trees to that square not a separate field"):
+- Anything built on trees, wild or planted, removes them for good; pulled down again it leaves meadow. `World.woods` remembers planted and cleared tiles, saves keep it.
+- **Plant trees** turns a tile near a woodcutter camp into forest. It belongs to nobody, can't be selected, counts for whichever camp works it, and looks like the woods around it. Planted trees in older saves become forest when loaded. In multiplayer the other player sees planted trees too (protocol 8).
+
+**City walls and towers** (user, 2026-12-25: "yes do that", to finishing the buildings still undone): stretches of wall come in four looks (bare, a cloth, ivy, a shield with a torch) picked by the tile (`main.fort_look`), with corbels, a stone foot and mended blocks. Gates have a frame, iron bands and torches. Towers and harbour towers carry cloths, shields and torches. Greek: ochre and blue under red tiles; Jade isles: red lacquer and silk under green tiles.
+
+**Fields and pastures have things standing on them** (user, 2026-12-25: "yes do that"; models in `grown_crops.gd`, placed by `crops.gd`): pastures have a wattle fence with now and then a hurdle lifted out, flocks that look up, graze or lie, troughs and haycocks. Grain and flax have cleared spots with drying sheaves, grain now and then a scarecrow, vines baskets of grapes, paddies a heron or a scarecrow in a straw hat. The five herbs each have their own shape. Lacquer trees turn red, so they don't look like mulberries. Dirt paths have faint ruts; the stone road stays as subtle as the user wanted it.
+
+**The Telchines' stockade** carries their signs: a great shell over the gate, sea-green fire, shields of the robbed along the front, tridents, drying fish and spoils in the yard.
+
+**Build menu pictures** (2026-12-25): all buildings were photographed from their finished models and laid beside the drawn pictures. Shrunk to 42 pixels most models look alike (red roof, small yard), while the drawn ones show the work, so the drawn ones stay. New pictures for the two houses (brown tiles, thatch) were rejected (user, 2026-12-25: "the new icons are not good"), so the older ones are back until the user picks others: show new pictures before putting them in.
+
+**Buildings go up with a sound** (user, 2026-12-26: "boom, and it should be like a placement on the ground ... And then some building like rising up with nails and hammers"; sounds picked on 2026-12-27, "perfect this i like"):
+- `scripts/raising.gd`: a new building lands with a boom and dust and grows at each of three hammer strokes and the last knock (0.51, 0.70, 0.87, 1.15 s). All sounds share that beat and are at most 2 seconds long. None is sped up.
+- House and warehouse: planks. Workshops: saw. Asian houses and workshops: bamboo. Stone, mines, ovens, walls and towers: stone. Temple, harbour and other big ones: temple. A block of houses, or a house within 3 seconds of the last one: the short one. A moved building sounds and rises like the short one, for the boom alone was marked No (user, 2026-12-28).
+- The other player's buildings make no sound. Settings, page Game: Sound (Off, Quiet, Normal, Loud).
+- Sources in `assets/sounds/README.md`; all CC0.
+
+**Everything else that is heard** (user, 2026-12-28: "Define everything that needs a sound like ships, battefields", then "I selected keep on the ones i liked"): `scripts/sounds.gd` holds the table of sounds, their loudness and how many of one kind play at once.
+- Quieter with distance from where the camera looks and with the zoom; nothing on the map is heard beyond zoom 210, the surroundings only nearer than 85.
+- Battle: single blows, cries, bows, machines over the noise of the whole fight and the tread of marching squads (bronze or light). Still no cheering.
+- Ships: loading, launching, ramming, hits, fire, breaking up. Oars and rivers wait: the first oars "are too light, they sound like a small rowing boat. the river sound is way too heavy" (user, 2026-12-28).
+- Town: laying fields, roads and trees, pulling down, opening and closing screens, a new tier or island. Wind, cicadas (west), crickets (east), surf, animals and workshops up close.
+- Marked No, so silent until something better is found: buttons, "not allowed", gold, a house moving up, soldiers or ship ready, under attack, hits on the body, children, birds in the forest. Music is not chosen yet.
+- Settings, page Game: Surroundings has a loudness of its own.

@@ -7,7 +7,7 @@ const PUFFS := 9
 const FADE := 2.5         # seconds until a fire that goes out has stopped smoking
 const SEEN := 210.0       # farther off than this it is not drawn
 ## kind -> [colour, how high it goes]
-const KINDS := {"wood": [Color("c9c4be"), 1.0], "coal": [Color("8d8783"), 1.35], "steam": [Color("f0efea"), 0.75], "hearth": [Color("d3cec6"), 0.6]}
+const KINDS := {"wood": [Color("c9c4be"), 1.0], "coal": [Color("8d8783"), 1.35], "steam": [Color("f0efea"), 0.75], "hearth": [Color("d3cec6"), 0.6], "verdigris": [Color("8fae96"), 1.1]}
 
 static var _mat: ShaderMaterial
 static var _puffs: ArrayMesh

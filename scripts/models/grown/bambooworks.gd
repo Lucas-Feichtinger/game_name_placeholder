@@ -2,6 +2,8 @@ extends RefCounted
 ## The bamboo workshop, 2x2: raw green canes come in at the left front, are turned over a long bed of embers until they
 ## are straight and golden, and stand to dry in a tall rack behind it; under the reed roof canes are split and trimmed.
 
+const E := preload("res://scripts/grown_east.gd")
+const T := preload("res://scripts/grown_things.gd")
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 
@@ -17,6 +19,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	_rack(b)
 	_fire(b)
 	_raw(b)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 3:  # what is made of it: baskets, a hat
+		P.basket(b, Vector3(0.02 + i * 0.34, 0, 1.2), 0.15, [P.OCHRE, K.GRAIN, P.GREEN][i], 500 + i * 4)
+	E.cap(b, Vector3(1.24, 0.13, 1.24), 0.2, 0.16, 514, E.FRESH)
+	T.cat(b, Vector3(0.94, 0, -0.42), 3.4, P.WHITE, 530)
 	b.spot = Vector3(0.62, 0, 0.0)
 
 

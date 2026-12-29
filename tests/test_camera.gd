@@ -53,6 +53,17 @@ func _initialize() -> void:
 		check(d > 100.0 or (ears[0].visible and mat.get_shader_parameter("crop_paint") == 0.0), "the painted crop shows up close at zoom %d" % d)
 	check(ears[0].visible, "the crops did not come back")
 	TerrainChunk._land_mat = null
+	# The shadow map lies over all the camera sees, from near to far: 4000 of that made stripes of shade (2026-12-23).
+	for d: float in [9.0, 40.0, 150.0, 620.0]:
+		rig.set_view(Vector2(10, 20), d)
+		var deep: float = rig.cam.far - rig.cam.near
+		check(deep < rig.cam.size * 1.3 + 75.0, "at zoom %d the camera sees %d deep, too much for its shadows" % [d, deep])
+		for y: float in [CameraRig.HIGHEST, 1.0 - CameraRig.DEEPEST]:  # the top and the foot of the picture, on the highest rock and the sea's floor
+			for s: float in [-0.5, 0.5]:
+				var at: Vector3 = rig.cam.project_ray_origin(Vector2(rig.view.size.x * 0.5, rig.view.size.y * (0.5 + s)))
+				var way: Vector3 = rig.cam.project_ray_normal(Vector2(rig.view.size.x * 0.5, rig.view.size.y * (0.5 + s)))
+				var away := (y - (at - way * rig.cam.near).y) / way.y
+				check(away >= rig.cam.near - 0.1 and away <= rig.cam.far + 0.1, "at zoom %d what lies at %d is cut off (%.1f of %.1f to %.1f)" % [d, y, away, rig.cam.near, rig.cam.far])
 	# The outline pass reads depth and normals. With the pre-pass off it drew ridge lines all over the grass (2026-12-22).
 	check(ProjectSettings.get_setting("rendering/driver/depth_prepass/enable", true), "the depth pre-pass must stay on")
 	print("tests: %d failure(s)" % fails)

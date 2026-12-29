@@ -58,11 +58,11 @@ func setup(g: Node, h: Hud) -> void:
 const ORDER := {
 	2: [["Linen", ["flax", "weaver", "tailor"]], ["Stone", ["stonequarry", "stonemason", "road"]],
 		["Food", ["farm", "mill", "bakery"]], ["Sails & ships", ["sailmaker", "shipwright"]],
-		["Town", ["agora"]], ["Pottery", ["claypit", "potter"]]],
+		["Town", ["agora"]], ["Pottery", ["claypit", "potter"]], ["Defence", ["wall", "gate", "watchtower"]]],
 	3: [["Wine & oil", ["vineyard", "winepress", "olivepress"]], ["Tools", ["charcoal", "coppermine", "smelter", "toolsmith"]],
 		["Plans", ["goats", "parchment", "architects"]], ["Baths & gymnasium", ["bathhouse", "gymnasium"]], ["Statues", ["quarry", "sculptor"]],
 		["Bronze", ["tinmine", "foundry"]],
-		["Army", ["barracks", "armoury", "bowyer", "watchtower"]]],
+		["Army", ["barracks", "armoury", "bowyer", "harbourtower"]]],
 }
 
 
@@ -271,10 +271,13 @@ func make_good_button(g: String, b: Button) -> void:
 
 # --- pins ------------------------------------------------------------------------
 
-## What a pin stands for in the region in view: the Jade isles have their own house. "" if it can't be built there.
+## What a pin stands for in the region in view: the Jade isles have their own house, and a
+## bamboo cutter for the woodcutter. "" if it can't be built there.
 func _here(id: String) -> String:
 	if id in ["house", "jadehouse"]:
 		return "jadehouse" if region() == "east" else "house"
+	if id == "lumberjack" and region() == "east" and "bamboo" not in pins:
+		return "bamboo"
 	return id if game.world.types.get(id, {}).get("region", "west") in ["any", region()] else ""
 
 
@@ -410,7 +413,10 @@ func take_over(old: BottomBar) -> void:
 
 
 func toggle_menu() -> void:
-	if hud.store_panel.visible:
+	if game._my_squads():
+		open = true
+		game._select_none()
+	elif hud.store_panel.visible:
 		open = true
 		hud.store_panel.shut()
 	elif settle.visible:
@@ -590,8 +596,8 @@ func _mark() -> void:
 	settle.refresh()
 	var store: bool = hud.store_panel.open and game.tool == ""
 	hud.store_panel.visible = store
-	settle.visible = game.tool == "" and not store and not settle.target.is_empty() and not settle.shut and not hud.big_open()
-	menu.visible = open and game.tool == "" and not store and not settle.visible and not hud.big_open()
+	settle.visible = game.tool == "" and game._my_squads().is_empty() and not store and not settle.target.is_empty() and not settle.shut and not hud.big_open()
+	menu.visible = open and game.tool == "" and game._my_squads().is_empty() and not store and not settle.visible and not hud.big_open()
 	var on := {"build": menu.visible, "storage": store, "production": hud.production.visible, "trade": hud.trade.visible}
 	for sign_name: String in _doors:
 		_doors[sign_name].set_pressed_no_signal(on.get(sign_name, false))

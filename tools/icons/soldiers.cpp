@@ -28,18 +28,26 @@ int main(){
     {V b=v(21,-8,-9),u=norm(v(.34f,1,-.05f));V w=p-b;F tt=dot(w,u);V e=w-u*tt;F r=len(e);s(mx(r-6,mx(-tt-34,tt-4))*.9f,HD,9);s(mx(fabsf(r-6)-.9f,fabsf(tt-2.6f)-1.5f),LR,10);for(int i=0;i<4;i++){V a=b+v((i-1.5f)*2.7f,2,(i%2)*2.4f);V s1=a+u*(13+(i%3)*1.6f);s(rod(p,a-u*4,s1,.7f),WD,11);V o=p-s1;F k=dot(o,u);V g=o-u*k;F kk=fabsf(k+4)-4.2f;s(mx(mn(mx(fabsf(g.z)-.4f,fabsf(g.x)-2.1f),mx(fabsf(g.x)-.4f,fabsf(g.z)-2.1f)),kk)*.8f,i%2?LN:LR,12+i);}}
   },PNT{skin(c,c.part==1?.9f:.6f);V q=hl(c.p);if(c.mat==HB)c.dt+=strands(q)*2+.4f;if(c.part==6)folds(c,v(-2,-6,0),9,.8f);
     if(c.part==8){c.dt+=(ns(c.p*.4f)-.5f)-.5f;if(fabsf(q.y-8)<1.5f&&fabsf(q.x)<11.4f&&q.z>-2){c.mat=LR;F z=fr(atan2f(q.x,q.z+1)*3.2f);if(fabsf(q.y-8-(fabsf(z-.5f)*4-1)*.9f)<.6f){c.mat=SL;}}if(q.y<4&&fabsf(q.y+8)<1){c.mat=LR;}}},O);
-  // raider: red headscarf, an eye patch, black beard
-  render("_raid",GEO{HEAD
-    H(face(q),SN,1);H(beard(q,7.2f,8.2f),HK,2);H(mous(q)-.2f,HK,3);s(neck(p)*.9f,SN,4);s(chest(p)*.9f,SN,5);F t=chest(p,1.2f);t=smax(t,-ell(p-v(-1,-15,8),v(9,12,13)),1);t=mx(t,fabsf(p.x)-19.5f);s(t*.85f,NV,6);s(mx(cap(p,v(13,-17,3),v(-15,-40,13),2.5f),-chest(p,1.6f)-3.4f)*.8f,HD,7);
-    H(scarf(q),LR,8);H(sph(q-v(11.6f,5,-4),2.7f),LR,9);H(cap(q,v(12,4.4f,-4),v(17,-2.6f,-6),1.5f,2.5f),LR,10);H(cap(q,v(12,4.4f,-4),v(13.4f,-5.4f,-7),1.4f,2.2f),LR,10);H(tor(rz(q-v(10.6f,-4.9f,-.4f),PI/2),1.5f,.6f),GD,11);
-  },PNT{skin(c,.7f);V q=hl(c.p);if(c.mat==HK)c.dt+=strands(q)*2.2f+.6f;if(c.part==6)folds(c,v(0,-6,0),9,.8f);if(c.part==8){c.dt+=sinf(q.y*1.6f+q.x*.5f-q.z*.2f)*.6f;if(q.y<8.6f+q.z*.12f&&q.z>-4&&q.y>7.2f+q.z*.12f)c.dt-=.9f;}if(c.part==10)c.dt+=sinf(q.x*2)*.7f;},O);
-  // pirate guard: dark scarf, brown beard, wicker shield, spear
-  render("_guard",GEO{HEAD
-    H(face(q),SN,1);H(beard(q,6.4f,8),HB,2);H(mous(q)-.1f,HB,3);s(neck(p)*.9f,SN,4);s(chest(p)*.9f,SN,5);F t=chest(p,1.2f);t=smax(t,-ell(p-v(-1,-14,8),v(10,9,13)),1);s(t*.85f,HD,6);
-    H(scarf(q),NV,8);H(sph(q-v(11.6f,5,-4),2.6f),NV,9);H(cap(q,v(12,4.4f,-4),v(16.4f,-3,-6),1.5f,2.4f),NV,10);
-    V b=v(-29,9,9);V u=norm(v(.02f,1,-.05f));s(rod(p,b-u*60,b,1.35f),WD,11);s(spearhead(p,b,u,3.2f,15),IR,12);
-    F r;V dn=norm(v(-.16f,.1f,.98f));s(disc(p,v(15,-27,13),dn,15.8f,4,&r),SW,13);s(len2(r-15.2f,dot(p-v(15,-27,13),dn)-.6f)-1.8f,HD,14);s(mx(r-4.4f,fabsf(dot(p-v(15,-27,13),dn)-4.6f)-1.4f)*.8f,IR,15);
-  },PNT{skin(c,.7f);V q=hl(c.p);if(c.mat==HB)c.dt+=strands(q)*2.2f+.5f;if(c.part==6)folds(c,v(0,-6,0),9,.8f);if(c.part==8){c.dt+=sinf(q.y*1.6f+q.x*.5f-q.z*.2f)*.6f;if(q.y<8.6f+q.z*.12f&&q.z>-4&&q.y>7.2f+q.z*.12f)c.dt-=.9f;}
-    if(c.part==13){V dn=norm(v(-.16f,.1f,.98f));V w=c.p-v(15,-27,13);V e=w-dn*dot(w,dn);F rr=len(e),a=atan2f(e.y,e.x);bool odd=fr(rr/4.4f)<.5f;c.dt+=fr(a*10/PI+(odd?.5f:0))<.5f?.6f:-.9f;if(fr(rr/2.2f)<.22f)c.dt-=1.1f;}if(c.mat==WD)wood(c,v(0,1,0),.8f);},O);
+  // the Telchines: hounds of the sea with wet blue skin. The guard: pricked ears, green bronze, a mane of weed, a trident
+  static auto hq=[](V p){return ry((p-v(3,1.5f,0))*(1/HS),-.86f);};
+  static auto dog=[](V q,F lg){F ax=fabsf(q.x);F d=smin(ell(q-v(0,4,-1.5f),v(9.4f,9.2f,9.8f)),cap(q,v(0,1,6),v(0,-1.6f,8+lg),5.4f,3.6f),3);d=smin(d,ell(v(ax-3.6f,q.y+1.6f,q.z-9-lg*.5f),v(2.6f,2.8f,5)),1.5f);d=smin(d,cap(v(ax,q.y,q.z),v(1.4f,7.6f,7.2f),v(6.2f,8,4.6f),1.7f),1.2f);return smax(d,-ell(v(ax-4.6f,q.y-4.8f,q.z-9.6f),v(2.4f,1.8f,2.4f)),.8f);};
+  render("_guard",GEO{V q=hq(p);auto H=[&](F d,int m,int k){s(d*HS*.8f,m,k);};F ax=fabsf(q.x);H(dog(q,8),WB,1);H(cap(q,v(0,-5,6),v(0,-6.6f,13.4f),3.4f,1.9f),WB,2);H(ell(q-v(0,.8f,18.8f),v(2.5f,2,2)),BA2,3);
+    {V o=rz(v(ax,q.y,q.z)-v(6.6f,10,-3),-.3f);F h=cl(o.y/17);F w=mix(4.6f,.5f,h*h*.7f+h*.3f);F d=mx(len2(o.x,o.z*1.4f)-w,mx(-o.y-3,o.y-17));d=mx(d,-(len2(o.x,(o.z-3.6f)*1.2f)-w*.86f));H(d*.7f,WB,4);}
+    s(neck(p)*.9f,WB,5);s(chest(p)*.9f,WB,6);F t=chest(p,1.4f);t=mx(t,fabsf(p.x)-18.5f);t=smax(t,-ell(p-v(0,-14,8),v(9.5f,8.5f,13)),1);s(t*.85f,IV,7);for(int k=-1;k<2;k+=2)s(ell(p-v(k*22,-24.5f,-2),v(8,6.4f,8.4f)),k<0?GR:SH,8+(k>0));
+    for(int i=0;i<9;i++){F a=-1.5f+i*.36f;V b=v(3+sinf(a)*13,-9-3*cosf(a),1+cosf(a)*7);s(cap(p,b+v(0,5,-3),b+v(sinf(a)*3,-5-2.6f*(i%3),1),2.5f,1.1f),KP,20+i);}
+    V b=v(-27,8,9);V u=v(0,1,0);s(rod(p,b-u*60,b,1.4f),OW,11);s(cap(p,b+v(-7,0,0),b+v(7,0,0),1.6f),GR,12);for(int k=-1;k<2;k++){V o=p-(b+v(k*7,0,0));F L=k?14:19;s(cap(o,v(0,0,0),v(0,L-5,0),1.4f),k?GR:BZ,13);F tt=o.y-(L-7);F w=tt<2?2.6f*cl(tt/2+.4f):2.6f*(1-(tt-2)/7);s(mx(len2(o.x,o.z*1.8f)-w,mx(-tt,tt-9))*.6f,BZ,14);}
+    s(ell(p-v(-25.6f,-21,10),v(4.2f,3.6f,4)),WB,15);s(smin(cap(p,v(-22,-27,0),v(-31,-34,6),4.6f,3.8f),cap(p,v(-31,-34,6),v(-26.5f,-23,9),3.8f,2.8f),2),WB,16);s(cap(p,v(-30.4f,-31,8.5f),v(-28,-25.4f,10),4.4f,3.6f),IV,17);
+  },PNT{V q=hq(c.p);if(c.mat==WB){c.dt+=.25f+(ns(c.p*.3f)-.5f)*1.1f;if(c.part==1&&(q.z>12||q.y<-2))c.dt+=.6f;if(c.part==4&&c.n.z>.1f&&fabsf(c.n.x)<.75f)c.dt-=.9f;}if(c.part==7){F y=c.p.y;c.dt+=.2f;if(fr(y/4.4f)<.24f){c.dt-=1.2f;}else if(h3(floorf(c.p.x/3),floorf(y/3),4)<.3f){c.mat=BZ;c.dt-=.1f;}}if(c.part==9){V o=c.p-v(22,-31,-2);if(fr(atan2f(o.x,o.y+7)*2.6f)<.36f)c.dt-=1.8f;c.dt+=.4f;}},O);
+  // the raider: a bull of a seal, no ears to speak of but a crest of fins, a smith's hammer on his shoulder, a scallop as shield
+  render("_raid",GEO{V q=hq(p);auto H=[&](F d,int m,int k){s(d*HS*.8f,m,k);};F ax=fabsf(q.x);F d=smin(dog(q,3),ell(q-v(0,-4,0),v(10.4f,8,9.6f)),3);H(d,WB,1);H(cap(q,v(0,-5,5),v(0,-6.4f,9.4f),4.4f,2.8f),WB,2);H(ell(q-v(0,1.4f,13.8f),v(3,2.2f,2)),BA2,3);
+    for(int k=0;k<2;k++)H(cap(v(ax,q.y,q.z),v(3.6f,-4.6f,11.2f),v(3.4f,-8.4f,12.2f),1,.4f),LN,16);
+    {F a=atan2f(q.y-3,q.z+1.5f),r=len2(q.y-3,q.z+1.5f);F g=(a-.9f)/2.1f;F R=11+7*powf(cl(sinf(cl(g)*PI)),.7f)*(.35f+.65f*fabsf(cosf(g*PI*3.f)));H(mx(mx(fabsf(q.x)-.8f,r-R),mx(-g,g-1)*8)*.6f,GR,4);}
+    {V o=rz(v(ax,q.y,q.z)-v(8.4f,6.4f,-2.4f),-1.5f);F h=cl(o.y/9);F w=mix(3.4f,.5f,h);H(mx(len2(o.x,o.z*1.5f)-w,mx(-o.y-2,o.y-9))*.7f,GR,17);}
+    s(neck(p)-1.6f,WB,5);s(chest(p,1)*.9f,WB,6);F t=chest(p,2);t=mx(t,fabsf(p.x+1)-11.5f+(p.y+20)*.15f);t=mx(t,p.y+20.5f);s(t*.85f,IV,7);for(int k=-1;k<2;k+=2)s(cap(p,v(k*8.f,-21,7),v(k*10.f,-15.6f,-6),1.7f),HD,8);
+    V b=v(-25,17,9);V u=norm(v(-.16f,1,-.05f));s(rod(p,b-u*56,b+u*3,1.8f),LN,11);{V o=p-b;V x=norm(v(1,.16f,.25f)),z=cross(x,u);V l=v(dot(o,x),dot(o,u),dot(o,z));s(box(l,v(8.6f,5.4f,5.4f),1.2f),IR,12);s(box(v(fabsf(l.x)-9.4f,l.y,l.z),v(1.9f,6.4f,6.4f),.9f),BZ,13);}
+    s(ell(p-v(-20.6f,-14,10),v(4.4f,3.8f,4.2f)),WB,15);s(smin(cap(p,v(-21,-26,0),v(-29,-32,5),5,4.4f),cap(p,v(-29,-32,5),v(-21.6f,-17,8.6f),4.4f,3),2),WB,18);s(cap(p,v(-26.6f,-26,7.4f),v(-23.4f,-19.6f,9),4.5f,3.8f),IV,19);
+    {V o=rx(ry(p-v(16.5f,-33,14),.1f),-.12f);F a=atan2f(o.x,o.y),r=len2(o.x,o.y);F R=20*(1-.12f*powf(fabsf(a)/1.5f,3))+.9f*fabsf(cosf(a*5.5f));F z=4.5f*(1-powf(cl(r/20),2))+.7f*fabsf(cosf(a*5.5f))*cl(r/14);F dd=mx(mx(r-R,(fabsf(a)-1.55f)*r),fabsf(o.z-z)-1.1f);s(dd*.55f,SH,14);}
+  },PNT{V q=hq(c.p);if(c.mat==WB){c.dt+=.1f+(ns(c.p*.3f)-.5f)*1.2f;if(c.part==1&&q.y>4&&h3(floorf(q.x/2.4f),floorf(q.y/2.4f),floorf(q.z/2.4f))<.2f)c.dt-=1;if(c.part<3&&(q.z>9&&q.y<2))c.dt+=.6f;}if(c.part==4){F a=atan2f(q.y-3,q.z+1.5f);if(len2(q.y-3,q.z+1.5f)<14.6f){c.mat=WB;c.dt-=1;}if(fr((a-.9f)/2.1f*7)<.3f)c.dt+=1.2f;}if(c.part==7){c.dt-=.3f;grit(c,.4f,2);}
+    if(c.part==14){V o=rx(ry(c.p-v(16.5f,-33,14),.1f),-.12f);F a=atan2f(o.x,o.y),r=len2(o.x,o.y);c.dt+=.3f;if(fabsf(cosf(a*5.5f))<.36f)c.dt-=1.4f;if(fr(r/6.5f)<.16f)c.dt-=.5f;}if(c.part==12)c.dt-=.9f;},O);
   puts("");
 }

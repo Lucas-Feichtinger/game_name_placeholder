@@ -37,4 +37,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	for i in 4:
 		K.rock(b, Vector3(0.36 + (i % 2) * 0.24, 0.14 * (i / 3), 1.28 + 0.12 * (i / 2)), Vector3(0.14, 0.15, 0.13), 132 + i)
 	E.banner(b, Vector3(0.22, 0, -1.42), 1.9, E.SILK[3], 140)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.sacks(b, Vector3(-0.3, 0, -1.36), 2, 500)
+	T.brazier(b, Vector3(-2.2, 0, 0.98), 0.48, 504)
+	E.lantern(b, Vector3(-1.4, 0.98, -0.2), 514)
+	E.lantern(b, Vector3(1.4, 0.98, -0.36), 518)
+	E.banner(b, Vector3(2.0, 0, 0.0), 1.2, [E.JADE[1], E.JADE[2], E.JADE[3]], 522)
 	b.spot = Vector3(-0.5, 0, 0.7)

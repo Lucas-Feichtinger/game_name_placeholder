@@ -8,7 +8,7 @@ const AUTOSAVE_PATH := "user://autosave.json"
 const DIR := "user://saves"       # the saves made in the game menu
 const VERSION := 6  # 6: packed terrain (5: new islands, 4: square tiles, 3: more islands, owners and soldiers); older saves cannot be converted
 const ASIDE := ".old"  # what a save is called while the new one takes its place
-const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "orders", "villa"]
+const BUILDING_FIELDS := ["tier", "residents", "progress", "status", "god", "rot", "held", "hp", "down", "orders", "villa"]
 
 static var _job := -1  # autosave JSON+write still running, or -1
 static var _job_err := ""
@@ -29,13 +29,13 @@ static func write(world: World, economy: Economy, ships: Array, path := PATH, ar
 ## Packs now; JSON and the file go to a worker. Callers that read the file wait with wait_write().
 static func write_soon(world: World, economy: Economy, ships: Array, path := PATH, army: Army = null, about := {}) -> void:
 	wait_write()
-	var data := pack(world, economy, ships, army)
+	var data := _take(world, economy, ships, army, world.kinds())
 	data["played"] = about.get("played", 0.0)
 	var head := about.duplicate()
 	head["version"] = VERSION
 	head["time"] = int(Time.get_unix_time_from_system())
 	_job_err = ""
-	_job = WorkerThreadPool.add_task(_spill.bind(path, head, data))
+	_job = WorkerThreadPool.add_task(func() -> void: _spill(path, head, _plain(data)))
 
 
 ## True when no autosave write is in flight, or the worker has finished.
@@ -99,11 +99,24 @@ static func _bring_back(path: String) -> void:
 
 ## The whole game as plain data.
 static func pack(world: World, economy: Economy, ships: Array, army: Army = null) -> Dictionary:
-	var terrain := PackedByteArray()
-	var kinds: Array = world.terrain.values()  # same order as `for h in world.terrain`, without a lookup per tile
-	terrain.resize(kinds.size())
-	for ti in kinds.size():
-		terrain[ti] = int(kinds[ti])
+	return _plain(_take(world, economy, ships, army, PackedByteArray(world.terrain.values())))
+
+
+## The slow part of packing, which needs only what _take took: a worker does it for the autosave.
+static func _plain(d: Dictionary) -> Dictionary:
+	d["terrain"] = Marshalls.raw_to_base64(d["terrain"].compress(FileAccess.COMPRESSION_ZSTD))
+	for row: Dictionary in d["buildings"]:
+		row["tiles"] = row["tiles"].map(func(h: Vector2i) -> Array: return [h.x, h.y])
+	var woods: Dictionary = d["woods"]
+	var built: Dictionary = d["built"]
+	d["woods"] = woods.keys().filter(func(h: Vector2i) -> bool: return not built.has(h)).map(func(h: Vector2i) -> Array: return [h.x, h.y, int(woods[h])])
+	d.erase("built")
+	return d
+
+
+## Everything as it is now, the land and the tiles still in the game's own form. (A building that moves gets a new list
+## of tiles, so the lists can be shared.)
+static func _take(world: World, economy: Economy, ships: Array, army: Army, terrain: PackedByteArray) -> Dictionary:
 	var farm_at := {}  # first tile of a building -> its index, so a field finds its farm without a full scan
 	for i in world.buildings.size():
 		var tiles: Array = world.buildings[i]["tiles"]
@@ -111,7 +124,7 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 			farm_at[tiles[0]] = i
 	var buildings := []
 	for b in world.buildings:
-		var row := {"type": b["type"], "tiles": b["tiles"].map(func(h): return [h.x, h.y])}
+		var row := {"type": b["type"], "tiles": b["tiles"]}
 		for k in BUILDING_FIELDS:
 			if b.has(k):
 				var v = b[k]
@@ -130,26 +143,31 @@ static func pack(world: World, economy: Economy, ships: Array, army: Army = null
 	var own := ships.filter(func(s): return not s.is_enemy())
 	for s: Ship in own:
 		var h := Tile.from_plane(Vector2(s.position.x, s.position.z))
-		ship_rows.append({"hex": [h.x, h.y], "stops": s.stops.map(func(b): return world.buildings.find(b) if not b.is_empty() else -1),
+		ship_rows.append({"hex": [h.x, h.y], "stops": s.stops.map(func(b): return -1 if b.is_empty() else (b["market"] if b["market"] is String else [b["market"].x, b["market"].y]) if b.has("market") else world.buildings.find(b)),
 			"plans": s.plans.duplicate(true), "cargo": s.cargo.duplicate(), "leg": s.leg, "kind": s.kind, "hp": s.hp, "escort": own.find(s.escort),
-			"pos": [s.position.x, s.position.z], "goto": [s.goto.x, s.goto.y] if s.goto != Vector2.INF else null, "name": s.title,
+			"pos": [s.position.x, s.position.z], "goto": [s.goto.x, s.goto.y] if s.goto != Vector2.INF else null, "name": s.title, "spared": s.spared, "fetch": s.fetch,
 			"with": own.find_custom(func(o: Ship) -> bool: return is_same(o.stops, s.stops))})  # the first ship on the same route
 	var squad_rows := []
 	if army:
 		for s: Squad in army.squads:
-			if s.kind == "raiders":  # a raid in progress is not saved
+			if s.kind == "raiders" or s.remote:  # a practice fight and the other player's are not saved
 				continue
-			squad_rows.append({"kind": s.kind, "side": s.side, "hp": s.hp, "pos": [s.position.x, s.position.z], "home": s.home,
-				"title": s.title, "post": [s.post.x, s.post.y] if s.post != Vector2.INF else null, "aboard": own.find(s.aboard) if s.aboard else -1})
+			squad_rows.append({"kind": s.kind, "side": s.side, "hp": s.hp, "might": s.might, "pos": [s.position.x, s.position.z], "home": s.home,
+				"title": s.title, "post": [s.post.x, s.post.y] if s.post != Vector2.INF else null, "aboard": own.find(s.aboard) if s.aboard else -1,
+				"order": "hold" if s.order == "back" else "free" if s.order == "follow" else s.order, "form": s.form, "abreast": s.abreast, "facing": null if is_nan(s.facing) else s.facing, "fire": s.fire})
 	var training := []  # squads being trained: paid for already
 	if army:
 		for q in army.training:
 			var at := int(farm_at.get(q["at"]["tiles"][0], -1))
 			if at >= 0:
 				training.append({"at": at, "kind": q["kind"], "left": q["left"]})
-	return {"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows, "training": training,
+	var theirs := world.foreign.map(func(b: Dictionary) -> Array:  # what the other player built, so that it stands there while he is away
+		return [b["type"], b["tiles"].map(func(h: Vector2i) -> Array: return [h.x, h.y]), b.get("rot", 0), b.get("tier", 0), b.get("villa", -1)])
+	return {"home": world.home, "second": world.second, "rival": world.rival, "colour": world.colour, "rival_colour": world.rival_colour, "war": world.war, "trading": world.trading, "market": world.market.duplicate(true), "places": world.places.duplicate(true), "guest": world.guest_state, "pins": world.pins.duplicate(true), "start_gold": world.start_gold, "foreign": theirs,
+		"owners": world.islands.map(func(i): return i.get("owner", "")), "squads": squad_rows, "training": training,
 		"version": VERSION, "map": world.map, "coast": world.coast, "seed": world.map_seed, "cols": world.cols, "rows": world.rows,
-		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_ZSTD)), "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "reached": economy.reached, "reached_east": economy.reached_east, "most": economy.most.duplicate(), "poles": true,
+		"woods": world.woods.duplicate(), "built": world.occupant.duplicate(),
+		"terrain": terrain, "gold": economy.gold, "upgrades_on": economy.upgrades_on, "sandbox": economy.sandbox, "telchines": economy.telchines, "reached": economy.reached, "reached_east": economy.reached_east, "most": economy.most.duplicate(), "poles": true,
 		"isles": isles, "supply": supply, "buildings": buildings, "ships": ship_rows,
 		"gods_awake": economy.gods_awake, "favour": economy.favour.duplicate()}
 
@@ -235,9 +253,26 @@ static func _readable(version) -> bool:
 	return v == VERSION or v == 5
 
 
+## The fixed map the game has beside the made ones: Greek islands, then the Jade isles (square tiles of 1.6).
+const FIXED := {"seed": 42, "cols": 502, "rows": 135}
+
+
+## What World.next must be for a save to be loaded on its own map: {map, load, coast}. {} if it can't be loaded, or was made
+## on a map this version doesn't make any more. `d`: the save, if it has been read already.
+static func way_to(path: String, d := {}) -> Dictionary:
+	if d.is_empty():
+		d = read(path)
+	if d.is_empty():
+		return {}
+	var map := World.map_of(d.get("map", {}))
+	if map.get("maker", 0) in World.Archipelago.OLDER + [World.Archipelago.VERSION] or (map.is_empty() and FIXED.keys().all(func(k: String) -> bool: return int(d[k]) == FIXED[k])):
+		return {"map": map, "load": path, "coast": int(d.get("coast", 1)), "home": int(d.get("home", 0)), "second": int(d.get("second", -1))}
+	return {}
+
+
 ## Whether a save was made on the map this world is.
 static func fits(d: Dictionary, world: World) -> bool:
-	return World.map_of(d.get("map", {})) == world.map and (not world.map.is_empty() or int(d.get("coast", 1)) == world.coast) and world.map_seed == int(d["seed"]) and world.cols == int(d["cols"]) and world.rows == int(d["rows"])
+	return World.map_of(d.get("map", {})) == world.map and (not world.map.is_empty() or int(d.get("coast", 1)) == world.coast) and world.home == int(d.get("home", 0)) and world.second == int(d.get("second", -1)) and world.map_seed == int(d["seed"]) and world.cols == int(d["cols"]) and world.rows == int(d["rows"])
 
 
 ## Rebuild map, buildings and storage from saved data. Ships are rebuilt by the caller (they are scene nodes).
@@ -248,13 +283,42 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 		else:
 			world.coast = int(d.get("coast", 1))
 			world.generate(int(d["seed"]), int(d["cols"]), int(d["rows"]))
+		world.set_home(int(d.get("home", 0)))
+		world.set_second(int(d.get("second", -1)))
 	_restore_terrain(d["terrain"], world)
+	world.woods.clear()
+	for row: Array in d.get("woods", []):  # older saves have none
+		world.woods[Vector2i(int(row[0]), int(row[1]))] = int(row[2]) == 1
 	world.stand_outposts()
 	var owners: Array = d.get("owners", [])
 	for k in mini(owners.size(), world.islands.size()):
 		world.islands[k]["owner"] = owners[k]
 	world.occupant.clear()
 	world.buildings.clear()
+	world.foreign.clear()
+	world.rival = d.get("rival", "the other player")
+	world.colour = int(d.get("colour", 0))
+	world.rival_colour = int(d.get("rival_colour", 1))
+	world.war = d.get("war", false)
+	world.trading = d.get("trading", false)
+	world.market.clear()
+	world.market.merge(d.get("market", {}).duplicate(true))
+	var boards := {}  # JSON knows only words as keys, and no whole numbers
+	for i in world.market.get("boards", {}):
+		boards[int(i)] = {}
+		for g: String in world.market["boards"][i]:
+			boards[int(i)][g] = {}
+			for k: String in world.market["boards"][i][g]:
+				boards[int(i)][g][k] = int(world.market["boards"][i][g][k])
+	if boards:
+		world.market["boards"] = boards
+	world.places.clear()
+	world.places.merge(d.get("places", {}).duplicate(true))  # older saves have none
+	for w: Dictionary in world.places.get("wrecks", []):
+		w["id"] = int(w["id"])
+	world.guest_state = d.get("guest", "")
+	world.pins = d.get("pins", []).map(func(p: Array) -> Array: return [int(p[0]), str(p[1])]).filter(func(p: Array) -> bool: return p[0] < world.islands.size())
+	world.start_gold = int(d.get("start_gold", -1))
 	for row in d["buildings"]:
 		var tiles: Array[Vector2i] = []
 		for p in row["tiles"]:
@@ -272,9 +336,23 @@ static func restore(d: Dictionary, world: World, economy: Economy) -> void:
 			f["owner"] = world.buildings[int(d["buildings"][k]["owner"])]
 	for b in world.buildings.duplicate():
 		world.refit_harbour(b)
+	for row: Array in d.get("foreign", []):
+		var tiles: Array[Vector2i] = []
+		for p in row[1]:
+			tiles.append(Vector2i(p[0], p[1]))
+		var known := {"rot": int(row[2]), "lit": false}
+		if int(row[3]) > 0:
+			known["tier"] = int(row[3])
+		if int(row[4]) >= 0:
+			known["villa"] = int(row[4])
+		if row[0] == "trees":
+			world.plant(tiles[0])
+			continue
+		world.add_foreign(row[0], tiles, known)
 	economy.gold = d["gold"]
 	economy.upgrades_on = d["upgrades_on"]
 	economy.sandbox = d.get("sandbox", false)  # older saves have none
+	economy.telchines = int(d.get("telchines", 0 if d.get("peaceful", false) else 2))  # peace from pirates, in older saves
 	economy.reached = int(d.get("reached", 1))
 	economy.reached_east = int(d.get("reached_east", 1))  # older saves have none: the houses that stand tell it
 	economy.most = {}
@@ -324,6 +402,17 @@ static func settle_east(d: Dictionary, world: World, economy: Economy) -> Array[
 				else:
 					stock[g] = stock.get(g, 0.0) + given[g]
 		gone.append(world.remove_at(b["tiles"][0]))
+	return gone
+
+
+## Planted trees were fields of their own before 2026-12-25: they become forest. Call once everything that counts the
+## buildings by number is back.
+static func root_trees(world: World) -> Array[Dictionary]:
+	var gone: Array[Dictionary] = []
+	for b in world.buildings.duplicate():
+		if b["type"] == "trees":
+			gone.append(world.remove_at(b["tiles"][0]))
+			world.plant(b["tiles"][0])
 	return gone
 
 

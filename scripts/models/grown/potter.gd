@@ -44,4 +44,9 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		T.table(b, 1.0, 0.4, 0.3, 140)
 		for i in 8:
 			K.cyl(b, Vector3(-0.36 + (i % 4) * 0.24, 0.3, -0.09 + (i / 4) * 0.19), Vector3(-0.36 + (i % 4) * 0.24, 0.4, -0.09 + (i / 4) * 0.19), 0.05, 0.085, P.WHITE.slice(1), 145 + i, null, 7, null, P.WHITE[0]))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 4:  # pots drying before they are fired
+		T.vase(b, Vector3(-1.3 + i * 0.24, 0, 1.36), 0.5 - 0.06 * (i % 2), i % 2 == 0, 500 + i * 8)
+	T.cat(b, Vector3(-0.1, 0, 1.34), 0.6, T.OX, 540)
+	P.basket(b, Vector3(-0.92, 0, 0.3), 0.14, T.RED_EARTH, 545)
 	b.spot = Vector3(-0.62, 0, -0.06)

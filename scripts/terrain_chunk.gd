@@ -55,7 +55,7 @@ const LOW := ["tuft", "bloom", "clump", "thyme", "reeds", "fern", "plume", "lotu
 const SOWN := ["wheat", "flax", "rice0", "rice1", "rice2", "herb0", "herb1", "herb2", "herb3", "herb4"]  # those of them that are crops
 ## How far from the camera small things are still drawn (the camera stands 80 + 0.83 x its zoom away), and from where
 ## on trees are drawn in their simpler versions (about zoom 50 and 205).
-const SEEN := {"chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "azalea": 420.0, "rockrose": 420.0, "caper": 300.0, "driftwood": 260.0, "round": 420.0, "block": 420.0, "cliff": 520.0}
+const SEEN := {"hurdle": 420.0, "grapebasket": 260.0, "heron": 300.0, "chips": 260.0, "scrub": 420.0, "broom": 420.0, "oleander": 420.0, "azalea": 420.0, "rockrose": 420.0, "caper": 300.0, "driftwood": 260.0, "round": 420.0, "block": 420.0, "cliff": 520.0}
 const Trees := preload("res://scripts/trees.gd")
 const WildThings := preload("res://scripts/wild_things.gd")
 ## The crops of all fields go at once, by the camera's zoom and not by each block's own distance, or fields would change
@@ -216,11 +216,14 @@ func _ready() -> void:
 var wild := {}           # what nature put here (see Wild), before buildings cleared some of it
 var _things := {}        # mesh name -> its MultiMeshInstance3Ds (near, and far for trees)
 var _sown := {}          # tile -> that tile's last Crops.sow batches
+var _near := [{}, {}, {}]  # _beside() within 1 and 2 tiles, tile -> what it found, while this block is rebuilt
+static var _young := {}  # _is_young(), by name
 var _worked := {}        # tiles beside a building, now or once: the ground there may have been drawn to its plot
 
 
 ## Rebuild the plants of this chunk. `changed` is the tiles that moved since the last rebuild; empty means sow all.
 func rebuild(changed: Array = []) -> void:
+	_near = [{}, {}, {}]
 	if wild.is_empty():
 		wild = Wild.grow(world, tiles)
 	_mark_worked(changed)
@@ -274,7 +277,7 @@ func _mark_worked(changed: Array) -> void:
 	if changed.is_empty():
 		changed = []
 		for h in tiles:
-			if world.occupant.has(h):
+			if world.occupant.has(h) or world.woods.has(h):
 				changed.append(h)
 		var lo: Vector2i = tiles[0]  # and in the strip round the block
 		var hi: Vector2i = tiles[0]
@@ -336,12 +339,21 @@ func _keep_low(all: Dictionary) -> void:
 
 
 func _is_young(name: String) -> bool:
-	var kind := name.get_slice(":", 1).rstrip("0123456789")
-	return name == "tree:%s%d" % [kind, Trees.count(kind) - 1]
+	if not _young.has(name):
+		var kind := name.get_slice(":", 1).rstrip("0123456789")
+		_young[name] = name == "tree:%s%d" % [kind, Trees.count(kind) - 1]
+	return _young[name]
 
 
 ## Whether a building stands within n tiles, or a road on a neighbouring one. Planted trees and groves don't count.
 func _beside(h: Vector2i, n := 2) -> bool:
+	var known: Dictionary = _near[n]  # many plants stand on one tile
+	if not known.has(h):
+		known[h] = _look_beside(h, n)
+	return known[h]
+
+
+func _look_beside(h: Vector2i, n: int) -> bool:
 	for dy in range(-n, n + 1):
 		for dx in range(-n, n + 1):
 			var b: Dictionary = world.occupant.get(h + Vector2i(dx, dy), {})
@@ -352,6 +364,8 @@ func _beside(h: Vector2i, n := 2) -> bool:
 
 ## Whether the woods that stood here at first have been cleared.
 func _felled(h: Vector2i) -> bool:
+	if world.woods.has(h):  # built on once, or planted since: those trees are Crops'
+		return true
 	return world.terrain[h] == World.T.GRASS and (world.fields["wood"] as PackedFloat32Array)[h.y * world.cols + h.x] > 0.0
 
 

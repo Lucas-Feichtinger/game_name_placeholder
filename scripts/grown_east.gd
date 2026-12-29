@@ -55,6 +55,20 @@ static func roof(b: Models.Builder, c: Vector3, half: Vector2, top: Vector2, ris
 			var d := _on_roof(c, half, top, rise, bend, lift, side, u1, 0.0)
 			var low0 := drop * (0.75 + K.rnd(i, salt + side) * 0.6) if shaggy else drop
 			P.face(b, [a, d, d - Vector3(0, low0, 0), a - Vector3(0, low0, 0)], ramp[1 if shaggy else 0], out, surf)
+			if surf == Surf.TILES and half.x > 0.3:  # round ends of the tiles along the eaves
+				var ends := maxi(1, roundi(a.distance_to(d) / 0.26))
+				for e in ends:
+					var at := a.lerp(d, (e + 0.5) / ends) + out * 0.012
+					var w := (d - a).normalized() * 0.06
+					P.face(b, [at - w + Vector3(0, 0.012, 0), at + w + Vector3(0, 0.012, 0), at + w - Vector3(0, 0.08, 0), at - w - Vector3(0, 0.08, 0)], ramp[4], out)
+			# places mended with new straw, tiles of another tone
+			if not gable and rows > 2 and K.rnd(i * 7 + side, salt + 77) < 0.5:
+				var row := int(K.rnd(i + side * 5, salt + 78) * 2.0)
+				var x0 := lerpf(u0, u1, 0.2 + 0.3 * K.rnd(i, salt + 79))
+				var x1 := x0 + (0.16 if surf == Surf.TILES else 0.3) / maxf(half.x if side % 2 == 0 else half.y, 0.3)
+				var up := (out + Vector3.UP).normalized() * 0.016
+				if x1 < 0.92:
+					P.face(b, [_on_roof(c, half, top, rise, bend, lift, side, x0, float(row) / rows) + up, _on_roof(c, half, top, rise, bend, lift, side, x1, float(row) / rows) + up, _on_roof(c, half, top, rise, bend, lift, side, x1, (row + 1.0) / rows) + up, _on_roof(c, half, top, rise, bend, lift, side, x0, (row + 1.0) / rows) + up], ramp[4 if (i + side) % 2 else 1], out * 0.55 + Vector3(0, 0.8, 0), surf)
 	P.face(b, [c + Vector3(-half.x, -drop * 0.5, -half.y), c + Vector3(half.x, -drop * 0.5, -half.y), c + Vector3(half.x, -drop * 0.5, half.y), c + Vector3(-half.x, -drop * 0.5, half.y)], K.WOOD[0], Vector3.DOWN)
 
 
@@ -87,6 +101,9 @@ static func cap(b: Models.Builder, c: Vector3, r: float, rise: float, salt: int,
 	K.cyl(b, c - Vector3(0, 0.12, 0), c, r * 0.97, r, [ramp[0], ramp[1], ramp[1], ramp[2], ramp[2]], salt, m, 10, ramp[0])
 	K.cyl(b, c, c + Vector3(0, rise * 0.55, 0), r, r * 0.5, ramp, salt + 3, m, 10, null, null, 0.4)
 	K.cyl(b, c + Vector3(0, rise * 0.55, 0), c + Vector3(0, rise, 0), r * 0.5, 0.05, ramp, salt + 6, m, 10, null, null, 0.4)
+	for t: float in [0.2, 0.5, 0.78]:  # hoops of split bamboo hold the straw down
+		var at: float = lerpf(r, r * 0.5, t / 0.55) if t < 0.55 else lerpf(r * 0.5, 0.05, (t - 0.55) / 0.45)
+		K.cyl(b, c + Vector3(0, rise * t - 0.02, 0), c + Vector3(0, rise * t + 0.03, 0), at + 0.035, at + 0.015, DRY, salt + 12, m, 10)
 	K.cyl(b, c + Vector3(0, rise * 0.9, 0), c + Vector3(0, rise + 0.14, 0), 0.075, 0.05, DRY, salt + 9, null, 6, null, DRY[3])
 
 

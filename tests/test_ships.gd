@@ -57,6 +57,20 @@ func _init() -> void:
 	check(s.plane_pos().distance_to(b) < 0.01, "it stops on the spot: off by %.3f" % s.plane_pos().distance_to(b))
 	check(s.goto == b, "it stays anchored there")
 
+	# the load slows it, once it is more than a part of the hold
+	var c := Ship.new()
+	c.set_kind("trade")
+	var empty := c.knots()
+	c.cargo = {"wine": Ship.SLOT * 1.0}
+	check(is_equal_approx(c.knots(), empty), "a third of the hold doesn't slow a ship")
+	c.cargo = {"wine": Ship.SLOT * 2.0}
+	var some := c.knots()
+	c.cargo = {"wine": Ship.SLOT * 3.0}
+	check(some < empty and c.knots() < some and is_equal_approx(c.knots(), empty * Ship.burden_at(1.0)), "more does, a full hold the most: %.2f, %.2f, %.2f" % [empty, some, c.knots()])
+	c.cargo = {"wine": 1.0, "oil": 1.0, "bread": 1.0}
+	check(is_equal_approx(c.knots(), empty), "a little of many goods weighs little")
+	c.free()
+
 	# the order, the free position and the ship's name survive a save
 	var e := Economy.new(w)
 	s.title = "Argo"

@@ -74,6 +74,16 @@ func _run() -> void:
 	await process_frame
 	var over := func() -> bool: return g.signs.shown.any(func(s: Array) -> bool: return s[1] == "spot" and is_same(s[0], mine))
 	check(over.call(), "a sign over a free mine spot")
+	var isle: int = w.island[mine["tiles"][0]]
+	for far: Array in [[190.0, true, false], [220.0, true, true], [245.0, false, true], [190.0, true, false]]:  # the names of the islands take over
+		g.look(Tile.center(mine["tiles"]), far[0])
+		g.signs.queue_redraw()
+		g.isle_names.queue_redraw()
+		await process_frame
+		await process_frame
+		check(over.call() == far[1], "at %.0f the ore sign shows: %s" % [far[0], far[1]])
+		check(g.isle_names.shown.any(func(n: Array) -> bool: return n[0] == isle) == far[2], "at %.0f the island's name shows: %s" % [far[0], far[2]])
+	g.look(Tile.center(mine["tiles"]), 20.0)
 	w.place("coppermine", mine["origin"], mine["rot"])
 	g.signs.queue_redraw()
 	await process_frame

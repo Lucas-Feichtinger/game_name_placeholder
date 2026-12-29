@@ -5,7 +5,9 @@ extends RefCounted
 ## Tier 12, artisans and monks: green glazed roofs, red posts, pale walls. 0 a walled garden with a moon gate, the hall behind ·
 ## 1 a tower of two storeys with a gallery round it · 2 a hall and a wing at an angle, a pond with a red bridge between ·
 ## 3 a hall raised on a terrace under a pine, a tea pavilion before it.
-## Tier 13 keeps its old look until the user gives it one.
+## Tier 13, nobles and scholars (2026-12-25, before that the last of the old models): 0 and 2 the mansion: a hall of two
+## storeys on a terrace, before it a garden with a lotus pond behind a wall with a roofed gate · 1 and 3 the library: a
+## tower of three roofs and an open gallery over a pond with a crooked bridge.
 
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
@@ -18,8 +20,10 @@ const CHARM := Color("b23c34")
 
 static func build(b: Models.Builder, tier: int, variant: int, _far: int) -> void:
 	if tier == 13:
-		load("res://scripts/models/east.gd")._jadehouse(b, tier)
-		b.fit(Vector2(3.1, 3.1))
+		if variant % 2:
+			_library(b, variant % 4 == 3)
+		else:
+			_mansion(b, variant % 4 == 2)
 		return
 	if tier == 12:
 		match variant % 4:
@@ -256,3 +260,130 @@ static func _terrace(b: Models.Builder) -> void:
 	E.tree(b, Vector3(-1.22, 0, -1.0), 1.7, "pine")
 	K.rock(b, Vector3(1.24, 0, 1.2), Vector3(0.24, 0.42, 0.18), 124, E.PLINTH)
 	b.spot = Vector3(-0.2, 0, 0.98)
+
+
+# --- tier 13 ------------------------------------------------------------------------------
+
+## Lotus: round leaves on the water, a flower on some.
+static func _lotus(b: Models.Builder, at: Vector3, r: Vector2, n: int, salt: int) -> void:
+	for i in n:
+		var a := i * 2.4
+		var p := at + Vector3(cos(a) * r.x * (0.35 + 0.4 * K.rnd(i, salt)), 0.045, sin(a) * r.y * (0.35 + 0.4 * K.rnd(i, salt)))
+		K.face_round(b, p, Vector3.UP, 0.075, P.GREEN[3 + i % 2], salt + i, 7)
+		if i % 2 == 0:
+			K.lump(b, p + Vector3(0.02, 0.01, 0.02), Vector3(0.05, 0.09, 0.05), P.FLOWER, salt + 20 + i, null, 6, 2)
+
+
+static func _mansion(b: Models.Builder, other: bool) -> void:
+	# the terrace with its stair
+	K.block(b, Transform3D(Basis(), Vector3(0, -0.3, -0.84)), Vector3(2.96, 0.5, 1.3), E.PLINTH, 200, K.mass(-0.3, 0.4), 0.12)
+	P.stairs(b, Vector3(0, 0, 0.1), Vector3(0, 0, -1), 0.28, 0.2, 0.62, 3, 204, E.PLINTH)
+	for x: float in [-1.4, -0.94, -0.48, 0.48, 0.94, 1.4]:  # a red rail along its edge
+		E.post(b, Vector3(x, 0.2, -0.25), 0.27, 208, 0.06)
+	for q: Array in [[-1.4, -0.48], [0.48, 1.4]]:
+		K.beam(b, Vector3(q[0], 0.44, -0.25), Vector3(q[1], 0.44, -0.25), 0.055, E.LACQUER, 209)
+		K.beam(b, Vector3(q[0], 0.32, -0.25), Vector3(q[1], 0.32, -0.25), 0.045, E.LACQUER, 210)
+	var s := E.hall(b, -1.14, 1.14, -1.34, -0.52, 0.98, 10, 0.2)
+	E.doors(b, s[0][0], 1.14, 0.2, 0.46, 0.56)
+	for x: float in [0.34, 0.74, 1.54, 1.94]:
+		E.lattice(b, s[0][0], x, 0.38, 0.3, 0.36, 20 + int(x * 3))
+	for k: int in [2, 3]:
+		E.moon(b, s[k][0], 0.41, 0.6, 0.17, E.PAPER)
+	for x: float in [0.5, 1.78]:
+		E.lattice(b, s[1][0], x, 0.42, 0.34, 0.32, 27)
+	E.skirt(b, Vector3(0, 1.0, -0.92), Vector2(1.42, 0.68), Vector2(0.84, 0.32), 0.32, 30)
+	var u := E.hall(b, -0.8, 0.8, -1.2, -0.64, 1.78, 60, 1.26)
+	for x: float in [0.3, 0.8, 1.3]:
+		E.lattice(b, u[0][0], x, 1.36, 0.36, 0.28, 66)
+	P.panel(b, u[0][0], 0.5, 1.1, 1.66, 1.8, 0.06, E.GOLD[3], Surf.PLASTER)  # the board with the family's name
+	P.panel(b, u[0][0], 0.55, 1.05, 1.69, 1.77, 0.07, E.JADE[0], Surf.PLASTER)
+	E.glazed(b, -0.8, 0.8, -1.2, -0.64, 1.8, 0.5, 70, 0.4, 0.26, 0.2)
+	K.lump(b, Vector3(0, 2.3, -0.92), Vector3(0.09, 0.2, 0.09), E.GOLD, 78, null, 7, 3)
+	for x: float in [-1.16, -0.5, 0.5, 1.16]:
+		E.lantern(b, Vector3(x, 0.96, -0.3), 80 + int(x * 4))
+	# the garden wall, its gate with a roof of its own
+	_wall(b, Vector3(-1.46, 0, -0.1), Vector3(-1.46, 0, 1.44), 0.36, 110)
+	_wall(b, Vector3(1.46, 0, -0.1), Vector3(1.46, 0, 1.44), 0.36, 114)
+	_wall(b, Vector3(-1.5, 0, 1.44), Vector3(-0.4, 0, 1.44), 0.36, 118)
+	_wall(b, Vector3(0.4, 0, 1.44), Vector3(1.5, 0, 1.44), 0.36, 122)
+	for x: float in [-0.36, 0.36]:
+		E.post(b, Vector3(x, 0, 1.42), 0.8, 126, 0.12)
+	K.beam(b, Vector3(-0.44, 0.68, 1.42), Vector3(0.44, 0.68, 1.42), 0.09, E.LACQUER, 127)
+	P.panel(b, Transform3D(Basis(), Vector3(0, 0, 1.48)), -0.15, 0.15, 0.62, 0.78, 0.0, E.GOLD[3], Surf.PLASTER)
+	E.glazed(b, -0.38, 0.38, 1.36, 1.46, 0.82, 0.22, 128, 0.2, 0.14, 0.1)
+	P.slabs(b, -0.28, 0.28, 0.14, 1.36, 0.02, false, 140)
+	var w := -1.0 if other else 1.0
+	_pool(b, Vector3(0.88 * w, 0, 0.62), Vector2(0.4, 0.46), 150)
+	_lotus(b, Vector3(0.88 * w, 0, 0.62), Vector2(0.4, 0.46), 5, 164)
+	E.tree(b, Vector3(-0.92 * w, 0, 0.72), 1.15 if other else 1.0, "pine" if other else "almond")
+	E.stone_lantern(b, Vector3(-0.56 * w, 0, 1.12), 176)
+	E.stone_lantern(b, Vector3(-1.16 * w, 0, 0.2), 180)
+	P.potted(b, Vector3(0.52 * w, 0, 1.18), 0.9, true, 184)
+	b.spot = Vector3(0, 0, 0.72)
+
+
+static func _library(b: Models.Builder, other: bool) -> void:
+	# the tower: three storeys, each smaller, a roof over every one
+	var c := Vector3(-0.74, 0, -0.76)
+	K.block(b, Transform3D(Basis(), c - Vector3(0, 0.3, 0)), Vector3(1.5, 0.46, 1.44), E.PLINTH, 200, K.mass(-0.3, 0.4), 0.12)
+	P.stairs(b, c + Vector3(0, 0, 0.98), Vector3(0, 0, -1), 0.24, 0.16, 0.5, 2, 204, E.PLINTH)
+	var y := 0.16
+	for k in 3:
+		var r: float = [0.58, 0.44, 0.31][k]
+		var h: float = [0.68, 0.42, 0.36][k]
+		var s := E.hall(b, c.x - r, c.x + r, c.z - r, c.z + r, y + h, 10 + k * 40, y)
+		if k == 0:
+			E.doors(b, s[0][0], r, y, 0.36, 0.5)
+			for side: int in [1, 2, 3]:
+				E.lattice(b, s[side][0], r, y + 0.18, 0.4, 0.3, 20 + side)
+		else:
+			for side in 4:
+				E.lattice(b, s[side][0], r, y + 0.09, r * 1.0, h * 0.55, 22 + k * 4 + side)
+		y += h
+		if k < 2:
+			var next: float = [0.44, 0.31][k]
+			E.skirt(b, c + Vector3(0, y + 0.02, 0), Vector2(r + 0.3, r + 0.3), Vector2(next + 0.02, next + 0.02), 0.26, 30 + k * 40, 0.14)
+			for e: float in [-1.0, 1.0]:  # bells of gold under the corners
+				K.lump(b, c + Vector3(e * (r + 0.27), y - 0.03, r + 0.27), Vector3(0.04, 0.09, 0.04), E.GOLD, 36 + k, null, 6, 2)
+			y += 0.24
+	E.glazed(b, c.x - 0.31, c.x + 0.31, c.z - 0.31, c.z + 0.31, y + 0.02, 0.44, 130, 0.62, 0.26, 0.16)
+	for k in 3:
+		K.cyl(b, c + Vector3(0, y + 0.5 + k * 0.08, 0), c + Vector3(0, y + 0.55 + k * 0.08, 0), 0.075 - k * 0.018, 0.05 - k * 0.012, E.GOLD, 138 + k, null, 7, null, E.GOLD[4])
+	# the gallery: open on posts, scrolls on shelves behind, its floor over the water
+	_pool(b, Vector3(0.62, 0, 0.42), Vector2(0.84, 0.72), 150)
+	_lotus(b, Vector3(0.8, 0, 0.62), Vector2(0.62, 0.4), 6, 164)
+	K.block(b, Transform3D(Basis(), Vector3(0.76, 0.06, -0.78)), Vector3(1.4, 0.1, 1.0), E.DRY, 170, K.mass(-0.2, 0.3))
+	P.panel(b, Transform3D(Basis(), Vector3(0.12, 0, -1.2)), 0.0, 1.28, 0.16, 0.86, 0.0, E.LIME[2], Surf.PLASTER)
+	P.panel(b, Transform3D(Basis(Vector3.UP, PI), Vector3(1.4, 0, -1.25)), 0.0, 1.28, -0.2, 0.86, 0.0, E.LIME[2], Surf.PLASTER)
+	for k in 2:  # the shelves
+		K.block(b, Transform3D(Basis(), Vector3(0.76, 0.36 + k * 0.22, -1.12)), Vector3(1.1, 0.04, 0.14), K.WOOD, 172)
+		for i in 7:
+			K.cyl(b, Vector3(0.3 + i * 0.15, 0.44 + k * 0.22, -1.16), Vector3(0.3 + i * 0.15, 0.44 + k * 0.22, -1.03), 0.05, 0.05, [E.LIME, P.BLUE, E.LACQUER][(i + k) % 3], 174 + i, null, 6, P.WHITE[4], P.WHITE[4])
+	for x: float in [0.12, 0.76, 1.4]:
+		E.post(b, Vector3(x, 0.1, -0.34), 0.8, 184)
+		if x > 0.2:
+			E.lantern(b, Vector3(x - 0.32, 0.86, -0.3), 186 + int(x * 4))
+	for yy: float in [0.26, 0.38]:
+		K.beam(b, Vector3(0.12, yy, -0.32), Vector3(1.4, yy, -0.32), 0.045, E.LACQUER, 190)
+	E.glazed(b, 0.12, 1.4, -1.22, -0.34, 0.9, 0.46, 192, 0.34, 0.14, 0.14)
+	# the crooked bridge over the pond, red rails
+	for q: Array in [[Vector3(0.14, 0.1, 1.24), Vector3(0.14, 0.1, 0.66)], [Vector3(0.14, 0.1, 0.66), Vector3(0.66, 0.1, 0.52)], [Vector3(0.66, 0.1, 0.52), Vector3(0.66, 0.1, -0.26)]]:
+		var a: Vector3 = q[0]
+		var e: Vector3 = q[1]
+		var n := (e - a).cross(Vector3.UP).normalized() * 0.13
+		P.face(b, [a - n, e - n, e + n, a + n], E.DRY[3], Vector3.UP, Surf.BOARDS)
+		for t: float in [-1.0, 1.0]:
+			P.face(b, [a + n * t, e + n * t, e + n * t - Vector3(0, 0.1, 0), a + n * t - Vector3(0, 0.1, 0)], E.DRY[1], n * t)
+		K.beam(b, a + n + Vector3(0, 0.02, 0), e + n + Vector3(0, 0.02, 0), 0.05, E.LACQUER, 200)
+	# a crane by the water, a tree, a table with a scroll and brushes
+	var g := Vector3(1.16, 0.03, 0.5)
+	for x: float in [-0.02, 0.03]:
+		K.beam(b, g + Vector3(x, 0, 0), g + Vector3(x, 0.2, 0), 0.045, K.WOOD.slice(0, 2) + K.WOOD.slice(0, 2), 206)
+	K.lump(b, g + Vector3(0, 0.17, 0), Vector3(0.12, 0.13, 0.075), P.WHITE.slice(3) + P.WHITE.slice(3), 207, null, 7, 2)
+	K.beam(b, g + Vector3(-0.08, 0.25, 0), g + Vector3(-0.13, 0.43, 0), 0.045, P.WHITE.slice(3) + P.WHITE.slice(3), 208)
+	K.beam(b, g + Vector3(-0.13, 0.43, 0), g + Vector3(-0.22, 0.42, 0), 0.045, E.LACQUER, 209)
+	E.tree(b, Vector3(-1.12, 0, 0.98), 1.0, "almond" if other else "pine")
+	P.slabs(b, -1.3, 0.1, 0.3, 1.42, 0.02, true, 212)
+	E.stone_lantern(b, Vector3(-0.2, 0, 0.38), 220)
+	E.stone_lantern(b, Vector3(1.32, 0, 1.3), 224)
+	b.spot = Vector3(-0.42, 0, 0.86)

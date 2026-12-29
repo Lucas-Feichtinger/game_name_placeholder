@@ -90,7 +90,7 @@ func _run() -> void:
 	check(g.tool == "", "opened by its button, it puts the tool away")
 
 	# every page
-	for id: String in GameMenu.ENTRIES.keys() + ["quit", ""]:
+	for id: String in GameMenu.ENTRIES.keys().filter(func(k: String) -> bool: return k != "new") + ["home", "quit", ""]:
 		m.show_page(id)
 		check(m._body.get_child_count() > 0 and m._title.text != "", "page '%s' has something on it" % id)
 		check(m._buttons.keys().filter(func(k: String) -> bool: return m._buttons[k].button_pressed) == ([id] if id else []), "page '%s' is marked in the list" % id)
@@ -146,18 +146,20 @@ func _run() -> void:
 	for round in 2:
 		g._add_view(w.place("house", _free(w, "house"), 0))
 		g._saved_at = -1
-		GameMenu.choice["which"] = "now"
 		m.open("new")
-		var start: Button = buttons(m, "Start")[round]
+		check(m._steps.visible and not m._panel.visible and m._steps.step == 0, "New game shows its steps instead of the menu")
+		m._steps.choice.merge({"which": "now", "sandbox": round == 1, "purse": 1, "telchines": -1 if round else 3}, true)
+		m._steps.go_to(4)
+		var start: Button = m._steps.next_button
 		start.pressed.emit()
 		await process_frame
-		check(m.visible and start.text == "Sure?", "the first click only asks")
+		check(m.visible and start.text == "Give up this game?", "the first click only asks")
 		start.pressed.emit()
 		await process_frame
 		await process_frame
 		check(not m.visible and g.speed == 2.0, "the second one starts")
 		check(w.buildings.size() == g._fresh["buildings"].size() and is_equal_approx(e.gold, fresh_gold) and g.played == 0.0, "a new game begins with nothing built")
-		check(e.sandbox == (round == 1), "sandbox only where asked for")
+		check(e.sandbox == (round == 1) and e.telchines == (0 if round else 3), "sandbox only where asked for, and there no Telchines unless they are")
 		var isle := w.islands.find(w.islands[0])
 		check(e.isle(isle).stock.get("wood", 0.0) == g._fresh["isles"].get(str(isle), {}).get("wood", 0.0), "with the first stock of wood")
 		e.isle(isle).stock["wood"] = 999.0
@@ -180,20 +182,26 @@ func _run() -> void:
 	Settings.pick_quality("Fast")
 	Settings.apply(g)
 	check(g.rig.far_detail == 0 and Settings.quality() == "Fast", "one click for the fast picture")
-	Settings.pick("shadows", 0)
+	Settings.pick("shadow_map", 0)
 	Settings.apply(g)
 	check(not g.sun.shadow_enabled and Settings.quality() == "", "a mix of one's own")
 	Settings.write("user://test_settings.cfg")
 	Settings.reset()
-	check(Settings.of("shadows") == 8192, "reset")
+	check(Settings.of("shadow_map") == 4096, "reset")
 	Settings.read("user://test_settings.cfg")
-	check(Settings.of("shadows") == 0 and Settings.of("plants") == 4, "kept between starts")
+	check(Settings.of("shadow_map") == 0 and Settings.of("plants") == 4, "kept between starts")
 	var cfg := ConfigFile.new()
-	cfg.set_value("settings", "shadows", 77)
+	cfg.set_value("settings", "shadow_map", 77)
 	cfg.set_value("settings", "fps_limit", "lots")
 	cfg.save("user://test_settings.cfg")
 	Settings.read("user://test_settings.cfg")
-	check(Settings.of("shadows") == 8192 and Settings.of("fps_limit") == 0, "what is no choice is ignored")
+	check(Settings.of("shadow_map") == 4096 and Settings.of("fps_limit") == 0, "what is no choice is ignored")
+	for old: Array in [[0, 0], [2048, 2048], [8192, 4096]]:  # what older games saved: an own choice stays, the first one of then becomes that of now
+		cfg = ConfigFile.new()
+		cfg.set_value("settings", "shadows", old[0])
+		cfg.save("user://test_settings.cfg")
+		Settings.read("user://test_settings.cfg")
+		check(Settings.of("shadow_map") == old[1], "shadows of an older game: %d" % old[0])
 	DirAccess.remove_absolute("user://test_settings.cfg")
 	for key: String in Settings.ROWS:
 		var r: Dictionary = Settings.ROWS[key]
@@ -203,7 +211,11 @@ func _run() -> void:
 
 	# zooming out: the same pixels up close, finer further out, never coarser than before
 	var rig: CameraRig = g.rig
-	check(rig.rows < 0, "pixels grow when zooming in, as they start")
+	check(rig.rows == -2, "pixels grow a little when zooming in, as they start")
+	rig._window = Vector2(1920, 1080)
+	var little := rig.pixel_at(9.0)
+	rig.rows = -1
+	check(little > rig.pixel_at(40.0) and little <= rig.pixel_at(9.0) * 0.6, "about half as much as Coarse (%d, %d)" % [little, rig.pixel_at(9.0)])
 	for win: Vector2 in [Vector2(1280, 720), Vector2(1920, 1080)]:  # their size in the world stays about the same nearer than 32
 		rig._window = win
 		var w32 := 32.0 * rig.pixel_at(32.0)

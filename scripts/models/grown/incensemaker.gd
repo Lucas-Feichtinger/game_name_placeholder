@@ -25,6 +25,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	for k in 3:
 		K.cyl(b, at + Vector3(0.3, 0.84 + k * 0.11, 0.06), at + Vector3(0.3, 0.9 + k * 0.11, 0.06), 0.21 - k * 0.06, 0.2 - k * 0.06, YELLOW, 165 + k, null, 9, YELLOW[1], YELLOW[3])
 	b.vent(at + Vector3(0.32, 1.3, 0.04), "hearth")
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.stone_lantern(b, Vector3(-1.4, 0, 0.42), 500)
+	P.basket(b, Vector3(0.42, 0, 0.12), 0.14, T.PURPLE, 504)
+	T.cat(b, Vector3(-1.2, 0, 1.44), 0.5, T.GOAT, 512)
 	b.spot = Vector3(-0.42, 0, 0.42)
 
 

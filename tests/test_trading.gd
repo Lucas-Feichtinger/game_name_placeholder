@@ -258,17 +258,9 @@ func _supply() -> void:
 	var row := func(made: float, used: float) -> Dictionary: return {"made": made, "houses": used, "work": 0.0, "makers": [{}], "stalled": 0}
 	sup.ledgers = {a: {"olives": row.call(4.0, 1.0)}, b: {"olives": row.call(0.0, 2.0), "bread": row.call(0.0, 1.0)}}
 	e.isle(b).stock = {"olives": 8.0}
-	check(sup.shortage(b) == "Olives: 4 min left", "it warns in time, and not of bread the island never had: " + sup.shortage(b))
-	sup.ledgers[b]["flour"] = {"made": 3.0, "houses": 0.0, "work": 4.0, "makers": [{}], "stalled": 0}
-	sup.ledgers[b]["clay"] = {"made": 0.0, "houses": 0.0, "work": 2.0, "makers": [], "stalled": 0}
-	e.isle(b).stock = {"olives": 40.0, "flour": 0.0, "clay": 40.0}
-	check(sup.shortage(b) == "", "bakers who could bake more than there is flour are no alarm: " + sup.shortage(b))
-	e.isle(b).stock["clay"] = 6.0
-	check(sup.shortage(b) == "Clay: 3 min left", "but clay that only ships bring is one: " + sup.shortage(b))
-	sup.ledgers[b].erase("flour")
-	sup.ledgers[b].erase("clay")
-	e.isle(b).stock = {"olives": 40.0}
-	check(sup.shortage(b) == "", "plenty left: no warning")
+	sup.look(b)
+	check(e.problem(quays[1]) == "" and not quays[1].has("short"), "a harbour doesn't warn of goods its people miss")
+	sup.ledgers = {a: {"olives": row.call(4.0, 1.0)}, b: {"olives": row.call(0.0, 2.0)}}
 	var tips: Array = sup.tips()
 	check(tips.size() == 1 and tips[0]["good"] == "olives" and tips[0]["from"] == a and tips[0]["to"] == b and tips[0]["rate"] == 2.0, "olives are worth trading: %s" % [tips])
 	check(sup.carrier(tips[0]) == null, "nobody to carry them")
@@ -282,10 +274,6 @@ func _supply() -> void:
 	check(sup.tips().size() == 1, "still worth it while the ship lies at anchor")
 	button("Set sail").pressed.emit()
 	check(sup.shipped(b, "olives") and sup.tips().is_empty(), "then it is taken care of")
-	e.isle(b).stock["olives"] = 2.0
-	check(sup.shortage(b) == "", "no alarm while a ship is bringing some")
-	e.isle(b).stock["olives"] = 0.0
-	check(sup.shortage(b).contains("the ship brings too little"), "but one when it brings too little: " + sup.shortage(b))
 
 	# a second ship on the same route: every change counts for both
 	button("+ Ship").pressed.emit()

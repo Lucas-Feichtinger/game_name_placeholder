@@ -62,7 +62,7 @@ int main(){
   // rows of low mulberry bushes
   render("_f_mulb",GEO{s(slab(p,true),EA,1);for(int r=0;r<3;r++)for(int k=0;k<3;k++){V b=at(-12.6f+k*12.6f,-12.6f+r*12.6f);s(cap(p,b,b+v(0,4,0),1.3f),BK,10);F z=6.2f+sinf(r*3+k*5.1f)*.6f;s(smin(crown(p,b+v(-1,8,0),z,1.8f,.34f),crown(p,b+v(2,10.4f,0),z*.72f,1.8f,.34f),2),LG,20+r*3+k);}},
     PNT{if(c.mat==EA)ground(c,true);if(c.mat==LG){leaves(c,.34f,1.8f);Cell b=cells(c.p*.3f+v(5,5,5));if(b.a<.24f&&c.n.z>.05f){c.mat=PU;c.dt=.6f;}}},O);
-  // pirate stockade: sharpened logs, a gate, a black flag
+  // the Telchines' stockade: sharpened logs, a gate, the pole of their banner
   render("_stock",GEO{
     s(cyl(p-v(0,-27,0),29,2.2f,1.4f)+(fbm(p*.3f)-.5f)*1.6f,DG,1);
     for(int i=0;i<19;i++){F a=2*PI*i/19+.08f;V b=v(cosf(a)*21.5f,-26,-sinf(a)*19);if(b.z>14&&fabsf(b.x)<7.5f)continue;F H=23+2.2f*sinf(i*2.7f);F r=3.6f;V q=p-b;F d=mx(len2(q.x,q.z)-r*mn(1,(H+6-q.y)/7.5f),-q.y);s(d*.6f,i%3==1?OW:WD,10+i);}

@@ -22,6 +22,8 @@ var game: Node
 var hud: CanvasLayer
 var ship: Ship = null
 var stop := 0          # the harbour whose plan is shown
+var selling := false   # the player's own market is shown, what he offers the other, in place of a route
+var isle := -1         # ... on this island
 var choosing := ""     # picking a harbour from the list: "change" the shown one, "add" one, "ship": one more ship; "" otherwise
 var _ships := UiTheme.column(6)
 var _head := UiTheme.row(8)
@@ -56,7 +58,7 @@ func setup(g: Node, h: CanvasLayer) -> void:
 	add_child(col)
 	var top := UiTheme.row(12)
 	top.add_child(UiTheme.title("Trade", 20))
-	var sub := UiTheme.small("what your ships carry between your harbours")
+	var sub := UiTheme.small("what your ships carry, buy and sell")
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)
@@ -115,6 +117,8 @@ func open(s: Variant) -> void:
 func take_over(old: Control) -> void:
 	ship = old.ship
 	stop = old.stop
+	selling = old.selling
+	isle = old.isle
 	choosing = old.choosing
 	visible = old.visible
 	if visible:
@@ -131,10 +135,18 @@ func fleet_list() -> Array:
 
 
 func pick(s: Ship) -> void:
+	selling = false
 	ship = s
 	stop = 0
 	choosing = ""
 	_sure = 0
+	refresh()
+
+
+## What the player offers on his own islands.
+func pick_market() -> void:
+	selling = true
+	choosing = ""
 	refresh()
 
 
@@ -146,13 +158,20 @@ func pick_stop(k: int) -> void:
 
 ## The harbours a ship can call at.
 func harbours() -> Array:
-	return game.fleet.quays().map(func(q: Array) -> Dictionary: return q[0]).filter(func(b: Dictionary) -> bool: return game.world.is_mine(b["island"]))
+	return game.fleet.quays().map(func(q: Array) -> Dictionary: return q[0]).filter(func(b: Dictionary) -> bool: return game.world.is_mine(b["island"])) + game.market.places()
+
+
+## Whether the stop shown is a place of others, where goods are bought and sold.
+func _at_market() -> bool:
+	return _stands(stop) and ship.stops[stop].has("market")
 
 
 ## Its island; with a number where that has several.
 func harbour_name(b: Dictionary) -> String:
-	if b.is_empty() or not game.world.buildings.has(b):
+	if not game.fleet.stands(b):
 		return "Choose"
+	if b.has("market"):
+		return game.market.name_of(b)
 	var beside := harbours().filter(func(o: Dictionary) -> bool: return o["island"] == b["island"])
 	var says: String = game.world.islands[b["island"]]["name"]
 	return says if beside.size() < 2 else "%s %d" % [says, beside.find_custom(func(o: Dictionary) -> bool: return is_same(o, b)) + 1]
@@ -181,7 +200,7 @@ func _process(dt: float) -> void:
 
 
 func _stands(k: int) -> bool:
-	return k < ship.stops.size() and not ship.stops[k].is_empty() and game.world.buildings.has(ship.stops[k])
+	return k < ship.stops.size() and game.fleet.stands(ship.stops[k])
 
 
 func refresh() -> void:
@@ -199,6 +218,14 @@ func refresh() -> void:
 	var now := [ship, tips, list.map(func(s: Ship) -> Array: return [s, s.title, _carried(s), game.fleet.mates(s).size()]), game.world.gen, stop, choosing, _sure]
 	if ship:
 		now.append_array([ship.plans.duplicate(true), ship.stops.map(func(b: Dictionary) -> Array: return b.get("tiles", [])), game.fleet.route_ok(ship), game.fleet.on_route(ship), _goods()])
+	selling = selling and game.world.second >= 0
+	var mine: Array = game.supply.own()
+	if isle not in mine:
+		isle = mine[0] if mine else -1
+	now.append_array([selling, isle, game.world.second, game.market.board(isle).duplicate(true) if selling and isle >= 0 else {}])
+	if ship and _at_market():
+		var there: Dictionary = game.market.shown(ship.stops[stop])
+		now.append_array([game.market.shut(ship.stops[stop]), there["buys"].duplicate(true), there["sells"].duplicate(true)])
 	if now != _shown:
 		_shown = now
 		_live.clear()
@@ -222,6 +249,9 @@ func _carried(s: Ship) -> Array:
 func _goods() -> Array:
 	if not _stands(stop):
 		return []
+	if _at_market():
+		var for_sale: Dictionary = game.market.shown(ship.stops[stop])["sells"]
+		return game.GOODS.filter(func(g: String) -> bool: return for_sale.has(g) or ship.plans[stop]["aboard"].has(g))
 	var i: int = ship.stops[stop]["island"]
 	if _kept_for != [ship, stop, i]:
 		_kept_for = [ship, stop, i]
@@ -276,10 +306,17 @@ func _on_button(b: Button, gap: int) -> HBoxContainer:
 
 func _fill_ships(list: Array) -> void:
 	_clear(_ships)
+	if game.world.second >= 0:
+		var b := UiTheme.button("Your market", pick_market)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(selling)
+		b.custom_minimum_size.y = 36
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain("Your market", "What %s can buy and sell at your harbours, and for how much." % game.world.rival))
+		_ships.add_child(b)
 	if list.is_empty():
 		_ships.add_child(UiTheme.prose("You have no trading ships yet. A shipwright builds them.", SHIPS - 12.0))
 	for s: Ship in list:
-		var on := s == ship
+		var on := s == ship and not selling
 		var b := UiTheme.button("", pick.bind(s))
 		b.toggle_mode = true
 		b.set_pressed_no_signal(on)
@@ -340,6 +377,13 @@ func take_tip(tip: Dictionary) -> void:
 ## The ship, what is wrong with its route or what it is doing, and what sends it off.
 func _fill_head() -> void:
 	_clear(_head)
+	if selling:
+		_head.custom_minimum_size.y = 34
+		_head.add_child(UiTheme.title("Your market", 17))
+		var says := _yielding("%s sees only what you offer here" % game.world.rival if game.world.trading else "Open trade with %s first: the button is at the top left" % game.world.rival, UiTheme.SOFT if game.world.trading else UiTheme.BAD_INK, 12)
+		says.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_head.add_child(says)
+		return
 	if ship == null:
 		return
 	_head.custom_minimum_size.y = 34
@@ -402,6 +446,16 @@ func _fill_head() -> void:
 ## The harbours in the order they are visited, each with what goes ashore and aboard there.
 func _fill_tabs() -> void:
 	_clear(_tabs)
+	if selling:
+		for i: int in game.supply.own():
+			var b := UiTheme.button(game.world.islands[i]["name"], func() -> void:
+				isle = i
+				refresh())
+			b.toggle_mode = true
+			b.set_pressed_no_signal(i == isle)
+			b.custom_minimum_size = Vector2(110, 34)
+			_tabs.add_child(b)
+		return
 	if ship == null:
 		return
 	for k in ship.stops.size():
@@ -469,6 +523,10 @@ func _fill_body() -> void:
 	for c in [_store, _plan]:
 		if c.get_parent():
 			_clear(c)
+	if selling:
+		_clear_body()
+		_offers()
+		return
 	if ship == null:
 		_clear_body()
 		return
@@ -554,10 +612,10 @@ func _choice() -> void:
 		var b := UiTheme.button(harbour_name(h), choose.bind(h))
 		b.custom_minimum_size = Vector2(150, 44)
 		b.disabled = beside.any(func(o: Dictionary) -> bool: return is_same(o, h))
-		hud.card.on(b, func() -> Dictionary: return HoverCard.plain(harbour_name(h), "It calls there just before or after already." if b.disabled else "The ship calls at this harbour."))
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain(harbour_name(h), "It calls there just before or after already." if b.disabled else "The ship calls at this harbour." if not h.has("market") else "What it unloads there is sold, what it loads is bought."))
 		flow.add_child(b)
 	if all.size() < 2:
-		col.add_child(UiTheme.prose("A route needs two harbours. Send a ship with %d wood to a free island and settle it, or build a second harbour." % int(game.fleet.COLONY_WOOD), 460.0))
+		col.add_child(UiTheme.prose("A route needs two harbours. Send a ship with %d wood or bamboo poles to a free island and settle it, or build a second harbour." % int(game.fleet.COLONY_LOAD), 460.0))
 	if choosing:
 		var back := UiTheme.button("Cancel", pick_stop.bind(stop))
 		back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -570,7 +628,7 @@ func _fill_store() -> void:
 	var i: int = at["island"]
 	var head: Control = _body.get_child(0).get_node("Head")
 	_clear(head)
-	var says := UiTheme.section("Storage on " + harbour_name(at))
+	var says := UiTheme.section(("For sale in " if at.has("market") else "Storage on ") + harbour_name(at))
 	says.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(says)
 	head.add_child(UiTheme.spacer())
@@ -587,10 +645,13 @@ func _fill_store() -> void:
 		head.add_child(off)
 	var foot: Control = _body.get_child(0).get_node("Foot")
 	_clear(foot)
-	foot.add_child(UiTheme.small("Click a good to take %d more aboard." % Ship.SLOT))
+	if at.has("market"):
+		foot.add_child(_wanted(at))
+	else:
+		foot.add_child(UiTheme.small("Click a good to take %d more aboard." % Ship.SLOT))
 	var goods := _goods()
 	if goods.is_empty():
-		_store.add_child(UiTheme.prose("The storage is empty.", 200.0))
+		_store.add_child(UiTheme.prose("Nothing is for sale." if at.has("market") else "The storage is empty.", 200.0))
 	for g: String in goods:
 		_store.add_child(_cell(g, i))
 
@@ -618,11 +679,16 @@ func _cell(g: String, i: int) -> Button:
 	b.add_child(under)
 	_live.append(func() -> void:  # planned: how much goes aboard; otherwise what there will be more or less in a minute
 		b.set_pressed_no_signal(planned > 0)
-		var have: float = game.economy.isle(i).stock.get(g, 0.0)
+		var for_sale: Array = game.market.shown(ship.stops[stop])["sells"].get(g, [0, 0]) if is_instance_valid(ship) and _at_market() else []
+		var have: float = for_sale[0] if for_sale else game.economy.isle(i).stock.get(g, 0.0)
 		count.text = str(int(have))
 		pic.modulate.a = 1.0 if planned or have >= 1.0 else 0.5
 		if planned:
 			under.text = "↑ %d" % planned
+			return
+		if for_sale:
+			under.text = "%s g" % UiTheme.thousands(for_sale[1])
+			under.add_theme_color_override("font_color", UiTheme.SOFT)
 			return
 		var net: float = _nets.get(g, 0.0)
 		under.text = UiTheme.signed(net) if absf(net) >= 0.05 else ""
@@ -630,6 +696,9 @@ func _cell(g: String, i: int) -> Button:
 		count.add_theme_color_override("font_color", UiTheme.INK if have >= 1.0 else UiTheme.SOFT))
 	hud.card.on(b, func() -> Dictionary:
 		var c: Dictionary = hud.card.good(g)
+		if is_instance_valid(ship) and _at_market():
+			var row: Array = game.market.shown(ship.stops[stop])["sells"].get(g, [0, 0])
+			return HoverCard.plain(Texts.good_name(g), "%d for sale, %s gold each. A fair price is %s. Click to buy %d %s." % [row[0], UiTheme.thousands(row[1]), UiTheme.thousands(game.market.fair(g)), Ship.SLOT, "more" if planned else "each time"])
 		c["hint"] = "Click to take %d more aboard" % Ship.SLOT if planned else "Click to take %d aboard" % Ship.SLOT
 		return c)
 	return b
@@ -641,9 +710,20 @@ func _fill_plan() -> void:
 	var plan: Dictionary = ship.plans[stop]
 	var head: Control = _body.get_child(1).get_node("Head")
 	_clear(head)
-	var first := UiTheme.section("Unload here")
+	var market := _at_market()
+	var first := UiTheme.section("Sell here" if market else "Unload here")
 	first.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(first)
+	if market:
+		head.add_child(UiTheme.spacer())
+		var sum := UiTheme.label("", UiTheme.INK, 13)
+		sum.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(sum)
+		hud.card.on(sum, func() -> Dictionary: return HoverCard.plain("One visit", "What a visit with this plan brings or costs at the prices of now. Last time: %s gold." % _gold(ship.earned)))
+		_live.append(func() -> void:
+			var gold := _visit_worth()
+			sum.text = "A visit: %s gold" % _gold(gold) if not game.economy.sandbox else "Free in sandbox"
+			sum.add_theme_color_override("font_color", UiTheme.GOOD_INK if gold > 0 else UiTheme.BAD_INK if gold < 0 else UiTheme.SOFT))
 	for g: String in plan["ashore"]:
 		_plan.add_child(_ashore_row(g, one))
 	var rest: Array = one["arrive"].keys().filter(func(g: String) -> bool: return not plan["ashore"].has(g) and not plan["aboard"].has(g))
@@ -667,9 +747,9 @@ func _fill_plan() -> void:
 	elif plan["ashore"].is_empty():
 		_plan.add_child(UiTheme.prose("Nothing is aboard when the ship gets here. Load something at another harbour first, then choose here what comes off.", PLAN - 14.0, UiTheme.SOFT, 12))
 	_plan.add_child(UiTheme.rule())
-	_plan.add_child(UiTheme.section("Load here"))
+	_plan.add_child(UiTheme.section("Buy here" if market else "Load here"))
 	if plan["aboard"].is_empty():
-		_plan.add_child(UiTheme.prose("Click a good in storage.", PLAN - 14.0, UiTheme.SOFT, 12))
+		_plan.add_child(UiTheme.prose("Click a good that is for sale." if market else "Click a good in storage.", PLAN - 14.0, UiTheme.SOFT, 12))
 	for g: String in plan["aboard"]:
 		_plan.add_child(_aboard_row(g, one))
 	var foot: Control = _body.get_child(1).get_node("Foot")
@@ -731,6 +811,8 @@ func _ashore_row(g: String, one: Dictionary) -> Control:
 	, func() -> void:
 		ship.set_ashore(stop, g, Ship.ALL if n == Ship.ALL or n + STEP >= most else n + STEP)
 	, "How much of it is unloaded here. What is left goes on to the next harbour.")
+	if _at_market():
+		_price_tag(line, g, one["off"].get(g, 0.0), false)
 	_drop(line, func() -> void: ship.plans[stop]["ashore"].erase(g), "Don't unload it here")
 	return line
 
@@ -744,6 +826,10 @@ func _aboard_row(g: String, one: Dictionary) -> Control:
 		func() -> void: ship.set_aboard(stop, g, n - STEP),
 		func() -> void: ship.set_aboard(stop, g, n + STEP),
 		"How much of it is loaded here, or less if there is less." if not one["short"].has(g) else "Only %d of it fits into the hold." % int(n - one["short"][g]))
+	if _at_market():
+		_price_tag(line, g, n, true)
+		_drop(line, func() -> void: ship.set_aboard(stop, g, 0), "Don't buy it here")
+		return line
 	line.add_child(UiTheme.small("keep"))
 	line.get_child(-1).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_amount(line, str(keep), 26.0, UiTheme.INK if keep else UiTheme.SOFT,
@@ -752,3 +838,146 @@ func _aboard_row(g: String, one: Dictionary) -> Control:
 		"How much of it always stays on the island. The ship takes only what is over.")
 	_drop(line, func() -> void: ship.set_aboard(stop, g, 0), "Don't load it here")
 	return line
+
+
+# --- places of others -------------------------------------------------------------------
+
+static func _gold(n: int) -> String:
+	return ("+" if n > 0 else "−" if n < 0 else "") + UiTheme.thousands(absi(n))
+
+
+## What the plan for the stop shown brings there now, less what it costs.
+func _visit_worth() -> int:
+	if not is_instance_valid(ship) or not _at_market():
+		return 0
+	var at: Dictionary = ship.stops[stop]
+	var sum := 0
+	var one: Dictionary = _cast[stop]
+	for g: String in one["off"]:
+		sum += game.market.quote(at, g, one["off"][g], false)
+	for g: String in ship.plans[stop]["aboard"]:
+		sum -= game.market.quote(at, g, ship.plans[stop]["aboard"][g], true)
+	return sum
+
+
+## Behind a row of the plan: what so much of it brings or costs there, or that nobody wants it.
+func _price_tag(line: Control, g: String, n: float, buying: bool) -> void:
+	var l := UiTheme.label("", UiTheme.SOFT, 12)
+	l.custom_minimum_size.x = 74
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(l)
+	_live.append(func() -> void:
+		if not is_instance_valid(ship) or not _at_market():
+			return
+		var known: bool = game.market.shown(ship.stops[stop])["sells" if buying else "buys"].has(g)
+		var gold: int = game.market.quote(ship.stops[stop], g, n, buying)
+		l.text = ("not sold" if buying else "not wanted") if not known else "" if game.economy.sandbox else _gold(-gold if buying else gold)
+		l.add_theme_color_override("font_color", UiTheme.BAD_INK if not known else UiTheme.SOFT if buying else UiTheme.GOOD_INK))
+
+
+## What a place buys, and for how much. A click plans it: loaded at the stop before, sold here.
+func _wanted(at: Dictionary) -> Control:
+	var col := UiTheme.column(4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var why: String = game.market.shut(at)
+	if why:
+		col.add_child(UiTheme.small(why + ". Ships sail past until then.", UiTheme.BAD_INK))
+	col.add_child(UiTheme.section("They buy"))
+	var buys: Dictionary = game.market.shown(at)["buys"]
+	if buys.is_empty():
+		col.add_child(UiTheme.small("Nothing now."))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	for g: String in game.GOODS:
+		if not buys.has(g):
+			continue
+		var b := UiTheme.button("%s g" % UiTheme.thousands(buys[g][1]), sell_here.bind(g))
+		b.icon = Art.icon(g, 22)
+		b.custom_minimum_size.y = 32
+		if buys[g][0] < 1:
+			b.modulate.a = 0.5
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain(Texts.good_name(g), "They want %d and pay %s gold for the next one. A fair price is %s. Click to bring %d." % [buys[g][0], UiTheme.thousands(buys[g][1]), UiTheme.thousands(game.market.fair(g)), Ship.SLOT]))
+		flow.add_child(b)
+	col.add_child(flow)
+	return col
+
+
+## A slot more of a good for the stop shown: taken aboard at the last harbour of ours before it, unless it is aboard already.
+func sell_here(g: String) -> void:
+	var from := -1
+	for k in range(1, ship.stops.size()):
+		var j := posmod(stop - k, ship.stops.size())
+		if _stands(j) and not ship.stops[j].has("market"):
+			from = j
+			break
+	if from >= 0:
+		ship.set_aboard(from, g, ship.plans[from]["aboard"].get(g, 0) + Ship.SLOT)
+	ship.set_ashore(stop, g, Ship.ALL)
+	refresh()
+
+
+# --- the player's own market ----------------------------------------------------------------
+
+## Every good with what is offered of it: sold above so much in storage, bought until there is so much, and the price.
+func _offers() -> void:
+	var list := UiTheme.column(3)
+	_body.add_child(_rolling(list))
+	if isle < 0:
+		list.add_child(UiTheme.prose("You need a harbour first.", 400.0))
+		return
+	var board: Dictionary = game.market.board(isle)
+	var stock: Dictionary = game.economy.isle(isle).stock
+	var rank := func(g: String) -> int: return 0 if board.has(g) else 1 if stock.get(g, 0.0) >= 1.0 else 2
+	for r in 3:
+		var some: Array = game.GOODS.filter(func(g: String) -> bool: return rank.call(g) == r)
+		if some:
+			list.add_child(UiTheme.section(["On offer", "In storage", "All other goods"][r]))
+		for g: String in some:
+			list.add_child(_offer_row(g, stock))
+
+
+func _offer_row(g: String, stock: Dictionary) -> Control:
+	var m: RefCounted = game.market
+	var o: Dictionary = m.offer(isle, g)
+	var line := _named(g)
+	var have := UiTheme.label("", UiTheme.SOFT, 13)
+	have.custom_minimum_size.x = 40
+	have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(have)
+	_live.append(func() -> void: have.text = str(int(stock.get(g, 0.0))))
+	for part: Array in [["above", "Sell", "over", o["above"] >= 0, -1, 50], ["until", "Buy", "up to", o["until"] > 0, 0, 40]]:
+		var on: bool = part[3]
+		var b := UiTheme.button(part[1], func() -> void:
+			m.set_offer(isle, g, part[0], part[4] if on else part[5])
+			refresh())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(on)
+		b.custom_minimum_size = Vector2(46, 28)
+		hud.card.on(b, func() -> Dictionary: return HoverCard.plain(part[1], "Everything over this much in your storage is for sale." if part[0] == "above" else "You buy it from them until so much lies in your storage."))
+		line.add_child(b)
+		var box := UiTheme.row(4)
+		box.custom_minimum_size.x = 132
+		line.add_child(box)
+		if on:
+			box.add_child(UiTheme.small(part[2]))
+			box.get_child(-1).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_amount(box, str(o[part[0]]), 28.0, UiTheme.INK,
+				func() -> void: m.set_offer(isle, g, part[0], maxi(0 if part[0] == "above" else STEP, o[part[0]] - STEP)),
+				func() -> void: m.set_offer(isle, g, part[0], o[part[0]] + STEP),
+				"So much always stays in your storage." if part[0] == "above" else "So much you want to have.")
+	var price := UiTheme.row(4)
+	price.custom_minimum_size.x = 118
+	line.add_child(price)
+	if board_has(g):
+		_amount(price, "%s g" % UiTheme.thousands(roundi(m.fair(g) * o["price"] / 100.0)), 52.0, UiTheme.INK,
+			func() -> void: m.set_offer(isle, g, "price", o["price"] - 10),
+			func() -> void: m.set_offer(isle, g, "price", o["price"] + 10),
+			"Your price for one, %d%% of the fair one of %s gold." % [o["price"], UiTheme.thousands(m.fair(g))])
+	return line
+
+
+func board_has(g: String) -> bool:
+	return game.market.board(isle).has(g)

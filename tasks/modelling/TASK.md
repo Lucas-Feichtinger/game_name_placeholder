@@ -100,9 +100,10 @@ The main session keeps it. States: open, building, to check, sent back, done.
 | house3 (villas of 1 to 4 houses) | main session | done | 2026-12-22, his idea; `tests/test_villas.gd`, `tests/test_villa_game.gd` |
 | Kythera, the Spartans' fort (`grown/spartan_fort.gd`, its island in `World.OUTPOSTS`) | main session | done | 2026-12-22; look only, trade and troops come later; `tests/test_outposts.gd` |
 | the 13 tier 2 workplaces | main session | done | 2026-12-22, wave 2 complete |
-| the Jade isles, tiers 1 and 2: jadehouse (8 looks), paddyhut, saltpans, bamboohut, incensehut, incensemaker, mulberryhut, silkworms, silkweaver, porcelainkiln, shrine | main session | to check | 2026-12-22, picture `jade_isles.png`; still old: jademine, jadecarver, lacquerhut, lacquerworks and the house of tier 13 |
+| the Jade isles, tiers 1 and 2: jadehouse (8 looks), paddyhut, saltpans, bamboohut, incensehut, incensemaker, mulberryhut, silkworms, silkweaver, porcelainkiln, shrine | main session | to check | 2026-12-22, picture `jade_isles.png` |
 | the Jade isles, the later workplaces: earthpit, rammersyard, shennong, jiaodi, fort, warworkshop, mirrormaker, pearlfishery; the five eastern fields; warriors, crossbow cart, trebuchet | main session | to check | 2026-12-22, picture `jade_workplaces.png`; `tests/test_jadework.gd` |
 | the land of the Jade isles: 9 trees, 4 plants, karst pillars, round boulders, 6 animals and egrets | main session | to check | 2026-12-22, picture `jade_land.png`; `tests/test_eastland.gd` |
+| the last 27: waves 4, 5, 8 and the rest of the Jade isles | main session | to check | 2026-12-23, picture `last_27.png`; still old: only the Jade house of tier 13 |
 | wheat | | open | stage 1 |
 
 ## Done when

@@ -24,6 +24,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.basket(b, Vector3(-0.4, 0, 1.32), 0.16, E.RAMMED[1], 82)
 	for i in 4:
 		E.cane(b, Vector3(-1.44, 0.06 + 0.1 * (i / 2), 1.24 + 0.14 * (i % 2)), Vector3(-0.72, 0.06 + 0.1 * (i / 2), 1.24 + 0.14 * (i % 2)), 0.055, E.DRY, 86 + i, 2)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.banner(b, Vector3(1.0, 0, -1.34), 1.3, [K.RED[1], K.RED[2], K.RED[3]], 500)
+	T.stack(b, Vector3(-0.98, 0, -0.44), 4, 2, Vector3(0.2, 0.11, 0.22), E.RAMMED[0], 506)
+	T.dog(b, Vector3(0.12, 0, -0.3), 0.3, T.LOAF, 516)
+	E.stone_lantern(b, Vector3(1.36, 0, 1.42), 522)
 	b.spot = Vector3(0.36, 0, 0.42)
 
 

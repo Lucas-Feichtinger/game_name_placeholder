@@ -3,7 +3,9 @@
 **Built on 2026-12-22:** everything that needs no new model or icon (user). Progress per region, the new needs and tiers, incense in tier 1, no fish or clay in the east, bamboo in place of wood, the first bamboo, tin and bronze on the isles, the numbers of all three tiers, old saves, tests. Then the **bamboo workshop and the poles**, with their model and icons. DESIGN.md 5.2 has it as it is. Later that day the models of everything in tiers 1 and 2 that can be built (`tasks/modelling/jade_isles.png`).
 Then the eight missing workplaces with their goods, squads, icons and models: earth pit, rammer's yard, Hall of Shennong, wrestling ring, fort, war workshop, mirror maker, pearl fishery; and new models for the eastern fields.
 Then the land itself: karst, silver beaches, eastern plants and animals on Lianhua and Yushan (DESIGN.md 5.2).
-**Not built:** more islands (their number, sizes and shapes are open) and new models for tier 3 (jade, lacquer, the nobles' house).
+**More islands:** built 2026-12-23, DESIGN.md 3.2.
+
+**Not built:** new models for tier 3 (jade, lacquer, the nobles' house).
 
 User, 2026-12-22: "the building materials there should be bamboo, bamboo is then worked into a buildable material so the raw bamboo isnt used for building", "the first tier supplies to be rice, salt and incense", "at the end of tier 1 there should be a building that kind of embraces their farming feats", "This building should give a buff to nearby farms. It should unlock after 300 settling of the first tier", "everything not mentioned should be moved back a tier". Then: "remove fish from asia", "asia should grow in islands later on so dont consider that now". Then: "for tier 2 they want shrines, and wrestling jiaodi, they want silk porcelain so greek islands must supply clay. They have ship building for big ships that carry more but are a little slower. they have war machines like crossbows that can move and trebuchets. they require bronze to build. they have a fort where warriors can be trained. they should not be very powerful though". Then: "there should be tin on the islands, for tier 3 bronze mirrors should be made and fisherys for pearls should be in t3".
 
@@ -25,7 +27,7 @@ Marked **(user)** = asked for. **(default)** = my choice, stands unless the user
 |---|---|
 | 1 | house, harbour, warehouse, dirt path, bamboo cutter, **bamboo workshop** (new), rice paddy, salt works, incense garden, **incense maker** (was 2) |
 | 1, from 300 people | **Hall of Shennong** (new, section 4) |
-| 2 | mulberry farm (was 1), silkworm house, silk weaver, porcelain kiln, shrine, **jiaodi ring** (new), shipyard, **war workshop** (new), **fort** (new), **tin mine and foundry** (now in the east too), woodcutter (was 1), stone road |
+| 2 | mulberry farm (was 1), silkworm house, silk weaver, porcelain kiln, shrine, **jiaodi ring** (new), shipyard, **war workshop** (new), **fort** (new), **tin mine and foundry** (now in the east too), stone road (the woodcutter went on 2026-12-23) |
 | 3 | jade mine (was 1), jade carver (was 2), lacquer plantation (was 2), lacquer workshop (was 2), **mirror maker** (new), **pearl fishery** (new) |
 
 - **What stays in tier 1 although it wasn't named (default):** house, harbour, warehouse and path, as nobody can settle without them; the bamboo cutter and the incense garden, as they feed what was named.

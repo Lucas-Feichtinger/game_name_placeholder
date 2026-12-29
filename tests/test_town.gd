@@ -215,6 +215,31 @@ func _run() -> void:
 	check(w.is_mine(melos) and s.cargo["wood"] == 10.0 and e.gold < gold and not settle.visible and g.message.begins_with("Melos is yours"), "the island is settled, the screen goes: %s" % g.message)
 	g._select_none()
 
+	# bamboo poles do as well as wood, here and on the Jade isles
+	var fl: RefCounted = g.fleet
+	var jade: int = range(w.islands.size()).filter(func(i: int) -> bool: return w.region(i) == "east")[0]
+	for c: Array in [[{"poles": 10.0}, "poles", "poles"], [{"wood": 12.0, "poles": 12.0}, "wood", "poles"], [{"wood": 12.0, "poles": 9.0}, "wood", "wood"], [{"wood": 9.0, "poles": 9.0}, "", ""]]:
+		s.cargo = c[0].duplicate()
+		for k in 2:
+			var t := {"island": [melos, jade][k], "ship": s}
+			var good: String = c[k + 1]
+			check((fl.settle_problem(t) == "") == (good != ""), "%s in the hold for %s: %s" % [c[0], w.islands[t["island"]]["name"], fl.settle_problem(t)])
+			check(good == "" or fl.settle_cost(t).has(good), "it is built of %s: %s" % [good, fl.settle_cost(t)])
+	s.cargo = {"poles": 15.0}
+	fl.colony_ship = s
+	fl._pay_colony(jade)
+	check(s.cargo == {"poles": 5.0} and e.isle(jade).stock["poles"] >= 30.0, "10 poles go into the harbour, and the first ones for the town are there: %s" % s.cargo)
+	fl.colony_ship = null
+
+	# no woodcutters on the Jade isles, but those that stand there from before go on
+	var wild: Vector2i = w.island.keys().filter(func(h: Vector2i) -> bool: return w.island[h] == jade and w.check("storehouse", h, 0) == "" and w.check("storehouse", h + Vector2i(4, 0), 0) == "" and w.island.get(h + Vector2i(4, 0), -1) == jade)[0]
+	check(w.check("lumberjack", wild, 0) == "Only on the Greek islands", "no woodcutter there: %s" % w.check("lumberjack", wild, 0))
+	var old := w.add("lumberjack", w.footprint("lumberjack", wild, 0))
+	check(w.check_move(old, wild + Vector2i(4, 0), 0) == "", "an old one can still be moved: %s" % w.check_move(old, wild + Vector2i(4, 0), 0))
+	var d: Dictionary = JSON.parse_string(JSON.stringify(SaveGame.pack(w, e, [])))
+	check(d["buildings"].any(func(r: Dictionary) -> bool: return r["type"] == "lumberjack"), "it is in the save")
+	w.remove_at(wild)
+
 	# a box over ships
 	var wide: Vector2i = g.sea.tiles.filter(func(h: Vector2i) -> bool: return Tile.within(h, 8).all(func(o: Vector2i) -> bool: return g.sea.has(o)))[0]
 	s.position = Tile.to_world(wide)

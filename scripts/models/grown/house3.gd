@@ -11,6 +11,7 @@ extends RefCounted
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 const Trees := preload("res://scripts/trees.gd")
+const T := preload("res://scripts/grown_things.gd")
 
 const S := 3.2       # a house's plot
 const RANGE := 1.12  # how deep the back range is
@@ -131,6 +132,8 @@ static func _range(b: Models.Builder, xa: float, xb: float, zn: float, main: boo
 		var x := w * (i + 0.5) / n
 		if not (main and absf(x - w * 0.5) < hall + 0.1) and x > tower * 1.05:
 			P.window(b, s[0][0], x, 1.42, 0.24, 0.36, false, i)
+			if i % 2 == 0:
+				P.sill(b, s[0][0], x, 1.42, 0.24, 180 + salt + i * 4)
 		if x > tower * 1.05:
 			P.window(b, s[1][0], w - x, 1.42, 0.24, 0.36, true, i)
 		P.window(b, s[1][0], w - x, 0.5, 0.22, 0.3, false, i)
@@ -140,6 +143,9 @@ static func _range(b: Models.Builder, xa: float, xb: float, zn: float, main: boo
 		P.window(b, s[k][0], 0.5, 0.5, 0.22, 0.3, true, k)
 	# the colonnade
 	var zc := z1 + 0.42
+	P.chimney(b, Vector3(x1 - 0.42, hi + 0.16, z0 + 0.3), 0.42, 170 + salt)
+	for e: float in [x0 + 0.0, x1 - 0.0]:  # gilded leaves at the ends of the ridge
+		K.cyl(b, Vector3(e, hi + 0.46, (z0 + z1) * 0.5), Vector3(e, hi + 0.68, (z0 + z1) * 0.5), 0.05, 0.1, K.GRAIN, 176, null, 6, null, K.GRAIN[4])
 	P.lean(b, x0 - 0.04, x1 + 0.04, z1, zc + 0.12, 1.28, 1.06, 60 + salt)
 	K.beam(b, Vector3(x0, 0.98, zc), Vector3(x1, 0.98, zc), 0.11, P.WHITE, 65, K.mass(0.0, 1.0))
 	var bays := roundi(w / 0.56)
@@ -182,6 +188,15 @@ static func _hall(b: Models.Builder, x: float, z: float, zc: float, half: float,
 		K.beam(b, Vector3(x + s * (half + 0.12), y + 0.3, zf + 0.2), Vector3(x, y + 0.36 + half * 0.62, zf + 0.2), 0.08, P.WHITE.slice(2), 95, K.mass(0, y + 0.6))
 	for q: Array in [[0.0, 0.3], [-0.2, 0.17], [0.2, 0.17]]:
 		K.block(b, Transform3D(Basis(), Vector3(x + q[0], y + 0.34, zf + 0.12)), Vector3(0.1, q[1], 0.04), P.WHITE.slice(2), 97, K.mass(0, y + 0.5))
+	# garlands from column to column, a gilded shield in the gable, fires at both sides, a mosaic before the steps
+	for i in 3:
+		var a := lerpf(x - half + 0.08, x + half - 0.08, i / 3.0)
+		var c := lerpf(x - half + 0.08, x + half - 0.08, (i + 1) / 3.0)
+		T.garland(b, Vector3(a + 0.05, y - 0.12, zf + 0.06), Vector3(c - 0.05, y - 0.12, zf + 0.06), 0.1, 820 + i * 10, 3)
+	for s in [-1.0, 1.0]:
+		T.brazier(b, Vector3(x + s * (half + 0.24), 0.02, zf + 0.12), 0.42, 860 + int(s) * 8)
+	for q: Array in [[0.3, 0.2, P.BLUE[2], 0.026], [0.25, 0.15, P.WHITE[4], 0.031], [0.2, 0.1, P.BRICK[2], 0.036]]:
+		P.face(b, [Vector3(x - q[0], q[3], zf + 0.4 - q[1]), Vector3(x + q[0], q[3], zf + 0.4 - q[1]), Vector3(x + q[0], q[3], zf + 0.4 + q[1]), Vector3(x - q[0], q[3], zf + 0.4 + q[1])], q[2], Vector3.UP, PixelArt.Surf.PLASTER)
 	K.cyl(b, Vector3(x, y + 0.38 + half * 0.62, zf + 0.2), Vector3(x, y + 0.56 + half * 0.62, zf + 0.2), 0.05, 0.1, K.GRAIN, 98, null, 6, null, K.GRAIN[4])
 
 
@@ -197,6 +212,9 @@ static func _tower(b: Models.Builder, x: float, z: float, salt: int) -> void:
 		P.panel(b, f[0], -0.04, f[1] + 0.04, top - 0.03, top + 0.07, 0.04, P.WHITE[4], PixelArt.Surf.PLASTER)
 		P.panel(b, f[0], -0.03, f[1] + 0.03, top - 0.13, top - 0.03, 0.03, P.BRICK[2], PixelArt.Surf.PLASTER)
 	P.window(b, s[0][0], w * 0.5, 1.62, 0.26, 0.42, false, 1)
+	P.sill(b, s[0][0], w * 0.5, 1.62, 0.26, 864)
+	for k in 2:  # shields of the family beside it
+		T.shield(b, s[0][0] * Vector3(w * (0.16 + 0.68 * k), 1.84, 0.02), Vector3(0, 0, 1), 0.11, P.BLUE if k else K.RED, T.BRONZE[4], 868 + k * 3)
 	P.window(b, s[2][0], d * 0.5, 1.62, 0.26, 0.42, true, 1)
 	P.window(b, s[1][0], w * 0.5, 1.62, 0.26, 0.42, true, 1)
 	# the open storey: arches between corner posts, dark inside
@@ -335,6 +353,9 @@ static func _court(b: Models.Builder, shape: int, has: Callable, w: int, d: int,
 						_bed(b, mid + Vector3(0, 0, -0.12), Vector2(minf(0.8, x1 - x0 - 0.5), minf(0.7, z1 - z0 - 0.5)), true, 755 + c + r * 5)
 						spots[c + r * 2] = mid + Vector3(0, 0, minf(0.62, (z1 - z0) * 0.5 - 0.1))
 			_climber(b, Vector3(ox + 0.66, 0, oz + 1.3) if has.call(0, 0) else Vector3(0.66, 0, oz + 1.3), 1.5)
+	if shape in [3, 5]:  # room for the dog that watches it
+		var at: Vector3 = spots[2 if has.call(0, d - 1) and d > 1 else 0]
+		T.dog(b, at + Vector3(-0.8, 0, 0.12), 1.4, T.GOAT, 880)
 	return spots
 
 

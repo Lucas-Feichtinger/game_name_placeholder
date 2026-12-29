@@ -14,10 +14,12 @@ These scripts paint the PNGs (64×64 or a little more) in `assets/icons/` and th
 | `t2_*`, `t3_*` | the buildings of tiers II and III, the Jade isles |
 | `bamboo_works` | bamboo workshop, bamboo poles |
 | `jade_workplaces` | the Jade isles' later workplaces, their goods (loam, rammed earth, mirrors, pearls) and squads (warriors, crossbow cart, trebuchet) |
-| `fields` | fields, pastures, groves, and the pirate stockade |
+| `fields` | fields, pastures, groves, and the Telchines' stockade |
+| `places` | the places out at sea: the lighthouse (lit) and the lair of the Telchines |
 | `goods_*` | goods and the gold coins |
-| `people`, `soldiers`, `gods` | the eight kinds of people, the four kinds of soldiers, the gods' signs |
-| `ships` | the ships and the Kraken |
+| `people`, `soldiers`, `gods` | the eight kinds of people, the four kinds of soldiers (the Telchines are `squad_guards` and `squad_raiders`), the gods' signs |
+| `ships` | the ships (the Telchines' are `ship_pirate` and `ship_raider`), the Kraken, the shipwreck |
+| `signs_flat` | the white flag over a squad that runs, the pin of the production ledger |
 | `signs`, `window` | the bottom bar's signs, the problem and upgrade markers, the badge; the window's picture |
 
 Rules for a new icon: it fills the 64×64 square (the canvas has 4 pixels more on every side, and the picture gets up to 76 wide if something reaches over, so nothing is cut off), shows the work (building) or the thing itself (good), reads at 22 pixels, and has a different outline from anything similar, not just another colour.

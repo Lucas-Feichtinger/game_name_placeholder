@@ -41,6 +41,12 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	for i in 3:
 		var at: Vector3 = [Vector3(0.56, 0, 0.46), Vector3(0.62, 0, 0.98), Vector3(0.22, 0, -0.36)][i]
 		K.cyl(b, at, at + Vector3(0, 0.27, 0), 0.2, 0.23, K.WOOD, 150 + i, null, 8, null, Color(VATS[i][1]))
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 4:  # skeins of silk hung in the sun, finished bolts by the door
+		K.cyl(b, Vector3(-1.38 + i * 0.2, 0.09, 0.02), Vector3(-1.38 + i * 0.2, 0.09, 0.26), 0.085, 0.085, [E.LACQUER, E.GOLD, E.JADE, P.BLUE][i], 500 + i, null, 7, P.WHITE[4], P.WHITE[4])
+	E.stone_lantern(b, Vector3(-1.42, 0, 1.3), 506)
+	T.cat(b, Vector3(0.0, 0, 0.08), 0.6, P.WHITE, 510)
+	E.banner(b, Vector3(1.42, 0, 1.46), 1.2, [E.LACQUER[2], E.LACQUER[3], E.LACQUER[4]], 514)
 	b.spot = Vector3(0.2, 0, 0.72)
 
 

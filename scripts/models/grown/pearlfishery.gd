@@ -30,6 +30,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 			K.lump(b, at + Vector3(cos(k * 2.1) * 0.04, 0.07, sin(k * 2.1) * 0.04), Vector3(0.045, 0.07, 0.045), [Color("c8c2c4"), Color("d8d2d2"), Color("e4e0de"), Color("eae8e6"), Color("eae8e6")], 88 + i * 3 + k, null, 5, 1)
 	P.basket(b, Vector3(1.34, 0, -0.62), 0.17, SHELL, 100)
 	P.basket(b, Vector3(0.36, 0, -1.26), 0.16, SHELL, 102)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.basket(b, Vector3(-1.2, 0, 0.98), 0.15, P.WHITE, 500)
+	P.basket(b, Vector3(-0.88, 0, 1.16), 0.14, T.PURPLE, 504)
+	E.jar(b, Vector3(1.3, 0, 0.16), 0.56, E.JADE, null, 512)
+	T.cat(b, Vector3(-1.36, 0, 1.36), 0.4, P.OCHRE, 520)
 	b.spot = Vector3(0.9, 0, -0.62)
 
 

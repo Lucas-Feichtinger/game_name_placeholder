@@ -27,6 +27,15 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		K.block(b, Transform3D(Basis(), Vector3(x, 0, 0.72)), Vector3(0.1, 0.09, 0.14), K.WOOD, 92)
 	for q: Array in [[-1.24, 1.18, 0.36, 0.28], [-0.86, 1.2, 0.3, 0.22], [-0.54, 1.2, 0.24, 0.17]]:
 		T.block(b, Vector3(q[0], 0, q[1]), Vector3(q[2], q[3], q[2] * 0.85), 0.08, 95 + int(q[2] * 30))
+	# white dust and chips where they work, a capital half carved, a statue still in its block, hammer and chisel
+	T.patch(b, Vector3(-0.3, 0.015, 0.95), 0.62, 0.42, P.WHITE[2], PixelArt.Surf.PLASTER, 100)
+	for i in 6:
+		K.block(b, Transform3D(Basis(Vector3.UP, i * 1.3), Vector3(-0.52 + K.rnd(i, 101) * 0.75, 0, 0.72 + K.rnd(i, 102) * 0.5)), Vector3(0.09, 0.06, 0.08), P.WHITE, 103 + i)
+	K.block(b, Transform3D(Basis(), Vector3(0.16, 0, 1.22)), Vector3(0.38, 0.26, 0.34), P.WHITE, 112, K.mass(-0.3, 0.9), 0.2)
+	T.statue(b, Vector3(0.16, 0.22, 1.22), 0.72, T.MARBLE, null, 114, false)
+	K.block(b, Transform3D(Basis(), Vector3(-0.3, 0, -0.12)), Vector3(0.3, 0.14, 0.3), P.WHITE, 120)
+	K.cyl(b, Vector3(-0.3, 0.14, -0.12), Vector3(-0.3, 0.3, -0.12), 0.12, 0.22, P.WHITE, 121, null, 9, null, P.WHITE[4])
+	P.ladder(b, Vector3(1.42, 0, 0.98), Vector3(1.3, 1.05, 0.56), 124, 4)
 	b.spot = Vector3(-0.22, 0, 0.62)
 
 

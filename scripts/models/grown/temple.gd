@@ -6,6 +6,7 @@ extends RefCounted
 
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
+const T := preload("res://scripts/grown_things.gd")
 const Trees := preload("res://scripts/trees.gd")
 
 const STONE := [Color("a79c8a"), Color("c2b69f"), Color("d5c9b0"), Color("e0d5be"), Color("e6dcc8")]  # pale, warm marble
@@ -15,6 +16,7 @@ const BRONZE := [Color("4a4030"), Color("6a5a3a"), Color("8a7446"), Color("a88e5
 static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> void:
 	_temple(b)
 	_precinct(b)
+	_riches(b)
 	b.spot = Vector3(1.75, 0, 1.2)  # before the altar
 
 
@@ -86,8 +88,17 @@ static func _temple(b: Models.Builder) -> void:
 	P.gable(b, bx0, bx1, bz0, bz1, t, rise, "z", 70, P.BLUE.slice(1, 4), K.TILE, 0.14, 5)
 	for s in [-1.0, 1.0]:  # white mouldings along the slants
 		K.beam(b, Vector3(xm + s * ((bx1 - bx0) * 0.5 + 0.12), t - 0.02, bz1 + 0.12), Vector3(xm, t + rise + 0.02, bz1 + 0.12), 0.1, STONE.slice(2), 75, K.mass(t - 1.0, t + rise))
-	for q: Array in [[0.0, 0.46], [-0.34, 0.3], [0.34, 0.3], [-0.64, 0.17], [0.64, 0.17]]:
-		K.block(b, Transform3D(Basis(), Vector3(xm + q[0], t + 0.03, bz1 + 0.02)), Vector3(0.13, q[1], 0.05), STONE.slice(2), 80, K.mass(t - 1.0, t + 0.5))
+	# the gable's figures: the god in the middle with a spear and a gilded shield, two who kneel, two lying in the corners
+	var gz := bz1 + 0.05
+	var gm := K.mass(t - 1.0, t + 0.6)
+	for q: Array in [[0.0, 0.34], [-0.32, 0.22], [0.32, 0.22]]:
+		K.cyl(b, Vector3(xm + q[0], t + 0.03, gz), Vector3(xm + q[0], t + 0.03 + q[1], gz), 0.075, 0.05, STONE.slice(2), 80, gm, 6)
+		K.lump(b, Vector3(xm + q[0], t + 0.02 + q[1], gz), Vector3(0.055, 0.12, 0.055), STONE.slice(2), 81, gm, 6, 2)
+	K.beam(b, Vector3(xm + 0.13, t + 0.03, gz), Vector3(xm + 0.13, t + 0.46, gz), 0.045, T.BRONZE, 82)
+	K.face_round(b, Vector3(xm - 0.07, t + 0.2, gz + 0.09), Vector3.BACK, 0.09, T.BRONZE[4], 83, 9)
+	for s in [-1.0, 1.0]:
+		K.beam(b, Vector3(xm + s * 0.5, t + 0.09, gz), Vector3(xm + s * 0.78, t + 0.06, gz), 0.1, STONE.slice(2), 84, gm)
+		K.lump(b, Vector3(xm + s * 0.5, t + 0.1, gz), Vector3(0.055, 0.12, 0.055), STONE.slice(2), 85, gm, 6, 2)
 	K.cyl(b, Vector3(xm, t + rise + 0.05, bz1 + 0.12), Vector3(xm, t + rise + 0.3, bz1 + 0.12), 0.06, 0.13, K.GRAIN, 85, null, 6, null, K.GRAIN[4])
 	for s in [-1.0, 1.0]:
 		K.cyl(b, Vector3(xm + s * ((bx1 - bx0) * 0.5 + 0.1), t, bz1 + 0.12), Vector3(xm + s * ((bx1 - bx0) * 0.5 + 0.1), t + 0.18, bz1 + 0.12), 0.05, 0.09, K.GRAIN, 86, null, 6, null, K.GRAIN[4])
@@ -122,6 +133,47 @@ static func _precinct(b: Models.Builder) -> void:
 	K.beam(b, s + Vector3(-0.1, 1.2, 0), s + Vector3(-0.18, 0.94, 0.05), 0.07, BRONZE, 171, m)
 	# offerings by the wall, trees
 	for i in 2:
-		P.amphora(b, Vector3(2.2 + i * 0.27, 0, -1.2), Vector3.UP, 180 + i * 5)
+		P.amphora(b, Vector3(2.4 + i * 0.2, 0, -1.24), Vector3.UP, 180 + i * 5)
 	Trees.into(b, "cypress", 0, Vector3(2.75, 0, -1.05), 2.2)
 	Trees.into(b, "cypress", 1 % Trees.count("cypress"), Vector3(0.72, 0, -1.2), 1.8)
+
+
+## What the city has given its god (user, 2026-12-25: "polish them"): gilded shields on the beam, garlands from column to
+## column, tripods with fire by the stair, a floor with a painted border in
+## the holy place, a table of offerings, a marble maiden across from the bronze god.
+static func _riches(b: Models.Builder) -> void:
+	var front := 0.8  # the front of the beam, see _temple
+	var y := 1.76
+	var cl := -2.55
+	var cr := -0.15
+	for i in 4:
+		var x := lerpf(cl, cr, i / 3.0)
+		K.face_round(b, Vector3(x, y + 0.255, front + 0.035), Vector3.BACK, 0.13, T.BRONZE[4], 200 + i, 10)
+		K.face_round(b, Vector3(x, y + 0.255, front + 0.045), Vector3.BACK, 0.06, P.BRICK[2], 204 + i, 8)
+		if i == 3:
+			continue
+		var to := lerpf(cl, cr, (i + 1) / 3.0)
+		var last := Vector3(x + 0.12, y - 0.2, front + 0.0)
+		for k in range(1, 6):  # a garland, flowers in its middle
+			var t := k / 5.0
+			var p := Vector3(lerpf(x + 0.12, to - 0.12, t), y - 0.2 - sin(t * PI) * 0.17, front)
+			K.beam(b, last, p, 0.075, P.GREEN, 210 + i * 6 + k)
+			last = p
+		K.lump(b, Vector3((x + to) * 0.5, y - 0.44, front + 0.02), Vector3(0.09, 0.13, 0.06), P.FLOWER, 240 + i, null, 6, 2)
+	for s: float in [-1.0, 1.0]:  # the tripods
+		var at := Vector3(-1.35 + s * 1.2, 0, 1.28)
+		for i in 3:
+			var a := i * TAU / 3.0 + 0.5
+			K.beam(b, at + Vector3(cos(a) * 0.15, 0, sin(a) * 0.15), at + Vector3(cos(a) * 0.1, 0.42, sin(a) * 0.1), 0.05, T.BRONZE, 250 + i)
+		K.cyl(b, at + Vector3(0, 0.38, 0), at + Vector3(0, 0.5, 0), 0.08, 0.17, T.BRONZE, 254, null, 8, null, K.GLOW[3])
+		K.fire(b, Vector3(-1.35 + s * 1.2, 0.5, 1.28), 0.55, 256 + int(s))
+	# the floor round the altar, bordered in blue and red
+	for q: Array in [[0.62, 2.98, -0.5, 1.12, P.BLUE[2], 0.022], [0.7, 2.9, -0.42, 1.04, STONE[3], 0.026], [0.86, 2.74, -0.26, 0.88, P.BRICK[2], 0.03], [0.91, 2.69, -0.21, 0.83, STONE[2], 0.034]]:
+		P.face(b, [Vector3(q[0], q[5], q[2]), Vector3(q[1], q[5], q[2]), Vector3(q[1], q[5], q[3]), Vector3(q[0], q[5], q[3])], q[4], Vector3.UP, PixelArt.Surf.PLASTER)
+	# offerings: a low table with bread, fruit and a jug
+	K.block(b, Transform3D(Basis(), Vector3(2.62, 0, -0.62)), Vector3(0.56, 0.24, 0.24), STONE, 270, K.mass(-0.3, 0.6))
+	P.basket(b, Vector3(2.46, 0.24, -0.62), 0.09, T.LOAF, 272)
+	P.basket(b, Vector3(2.7, 0.24, -0.62), 0.09, K.RED, 276)
+	# the marble maiden
+	K.block(b, Transform3D(Basis(), Vector3(2.05, 0, -0.95)), Vector3(0.34, 0.46, 0.34), STONE, 280, K.mass(-0.3, 0.8), 0.1)
+	T.statue(b, Vector3(2.05, 0.46, -0.95), 0.86, T.MARBLE, P.BLUE, 284)

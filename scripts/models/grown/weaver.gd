@@ -26,4 +26,10 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.face(b, [Vector3(0.78, 0.27, 0.5), Vector3(1.08, 0.27, 0.56), Vector3(1.3, 0.3, 0.9), Vector3(1.02, 0.3, 0.92)], P.WHITE[4], Vector3.UP, PixelArt.Surf.PLASTER)  # a cloth over its rim
 	for i in 3:
 		P.basket(b, Vector3(0.62 + i * 0.3, 0, 1.22), 0.13, [[P.BLUE[2], P.BLUE[3], P.BLUE[4]], P.WHITE.slice(2), [K.RED[2], K.RED[2], K.RED[4]]][i], 160 + i * 4)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 3:  # yarn in all colours, the cat that plays with it
+		P.basket(b, Vector3(-1.36 + i * 0.28, 0, 1.26), 0.12, [K.RED, P.GREEN, P.OCHRE][i], 500 + i * 4)
+	T.cat(b, Vector3(-0.42, 0, 1.3), PI, T.COAL, 514)
+	T.garland(b, Vector3(-1.3, 1.14, -0.36), Vector3(-0.56, 1.14, -0.36), 0.1, 520, 4)
+	T.garland(b, Vector3(0.56, 1.14, -0.36), Vector3(1.3, 1.14, -0.36), 0.1, 534, 4)
 	b.spot = Vector3(0.0, 0, 0.06)

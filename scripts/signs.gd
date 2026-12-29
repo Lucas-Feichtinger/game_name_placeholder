@@ -4,6 +4,9 @@ extends Control
 ## finished picture and not in it, so they stay whole and sharp. Zooming out they shrink much more slowly than the
 ## town under them; where they would cover each other only some are shown.
 
+const Conquest := preload("res://scripts/conquest.gd")
+const Keys := preload("res://scripts/keys.gd")
+const IsleNames := preload("res://scripts/isle_names.gd")
 const MARK := 0.67         # how big a marker is up close, in tiles ...
 const BADGE := 1.02        # ... and the badge of a good
 const CLOSE := 32.0        # from this distance on they shrink slower than the town ...
@@ -12,6 +15,8 @@ const LEAST := [16.0, 25.0]  # never smaller than this (marker, badge), in HUD u
 const BIGGEST := 1.5       # how much bigger they get closer up than CLOSE
 const PIN := 1.45           # ... the pin with the ore over a free place for a mine
 const GIFT := 0.5         # ... and what a house would get from the bakery in hand (the height of its sign)
+const ROOFS := 14.0        # no roof is higher over its ground than this
+const LOOT_ROW := 5         # signs side by side over the goods on the beach of the lair
 const THIN_FROM := 90.0    # further out than this they can get in each other's way
 
 const ORE := {"copper": "copper_ore", "tin": "tin", "jade": "jade_stone"}  # what lies in a mine spot -> the good that comes out
@@ -62,15 +67,18 @@ func _draw() -> void:
 	var units := get_viewport_rect().size.y / (CLOSE * CameraRig.SIZE_PER_DIST)
 	var mark := size_at(rig.dist, units, MARK, LEAST[0])
 	_mine_pins(size_at(rig.dist, units, PIN, 32.0))
+	_harbours(mark)
+	_places(mark)
 	if game.preview.helps:
 		_gifts(size_at(rig.dist, units, GIFT, 15.0))
 		return  # the other signs would hide them
 	var left := _spread(marks, mark, units, "marks")
+	var near := _land_in_view(mark)
 	for k in range(left.size() - 1, -1, -1):  # problems last, on top
 		var m: Array = left[k]
-		if m[1] == "warn" or m[0].get("ready", false):  # not over a house that has just moved up
+		if near.has_point(m[0]["tiles"][0]) and (m[1] == "warn" or m[0].get("ready", false)):  # not over a house that has just moved up
 			_sign(m[0], m[1], Art.sign(m[1]), mark, 0.0)
-	if not goods and not Input.is_key_pressed(KEY_ALT):
+	if not goods and not Keys.held("goods"):
 		return
 	var badge := size_at(rig.dist, units, BADGE, LEAST[1])
 	var marked := {}
@@ -84,7 +92,11 @@ func _draw() -> void:
 
 
 ## A pin with its ore over every free place for a mine (user, 2026-12-22: "add a icon so it is easy to see the mines").
+## They go as the islands' names come in, which tell the ores too (user, 2026-12-23: "hide ore signs when zooming out").
 func _mine_pins(across: float) -> void:
+	var there := 1.0 - IsleNames.seen(game.rig.dist)
+	if there <= 0.0:
+		return
 	var w: World = game.world
 	var seen := get_viewport_rect().grow(across)
 	for s in w.mine_spots:
@@ -98,11 +110,70 @@ func _mine_pins(across: float) -> void:
 			continue
 		var at := tip - Vector2(0, across * 0.72)
 		for q: Array in [[0.3, 0.0, Color("3a2622")], [0.21, 0.07, Color("c98a3c")]]:  # the point under the badge, dark round it
-			draw_colored_polygon([at + Vector2(-across * q[0], across * 0.36), at + Vector2(across * q[0], across * 0.36), tip - Vector2(0, across * q[1])], q[2])
-		draw_circle(at, across * 0.53, Color("3a2622"))
-		draw_circle(at, across * 0.5, Color("e08a34"))  # an orange ring: the pale badge alone is lost on pale rock
-		draw_texture_rect(Art.badge(ORE[s["ore"]]), Rect2(at - Vector2.ONE * across * 0.44, Vector2.ONE * across * 0.88), false)
+			draw_colored_polygon([at + Vector2(-across * q[0], across * 0.36), at + Vector2(across * q[0], across * 0.36), tip - Vector2(0, across * q[1])], Color(q[2], there))
+		draw_circle(at, across * 0.53, Color(Color("3a2622"), there))
+		draw_circle(at, across * 0.5, Color(Color("e08a34"), there))  # an orange ring: the pale badge alone is lost on pale rock
+		draw_texture_rect(Art.badge(ORE[s["ore"]]), Rect2(at - Vector2.ONE * across * 0.44, Vector2.ONE * across * 0.88), false, Color(1, 1, 1, there))
 		shown.append([s, "spot", at, across])
+
+
+## Over a harbour whose walls are hurt or that is fought for: how the walls stand, and how far it is taken.
+func _harbours(across: float) -> void:
+	var hit := func(b: Dictionary) -> bool: return b.has("hp")
+	var list: Array = game.conquest.theirs + game.conquest.ours + game.conquest.forts.filter(hit) + game.conquest.their_forts.filter(hit)
+	for b: Dictionary in list:
+		var hurt: bool = (b["type"] != "warehouse" or Conquest.fortified(b)) and game.conquest.strength(b) < 0.999
+		var held: float = b.get("siege", 0.0)
+		if not hurt and held <= 0.0:
+			continue
+		var p := Tile.center(b["tiles"])
+		var at: Vector2 = game.rig.on_screen(Vector3(p.x, 4.2, p.y))
+		if not get_viewport_rect().grow(across * 2.0).has_point(at):
+			continue
+		var size_ := Vector2(across * 2.6, maxf(across * 0.26, 6.0))
+		var y := at.y
+		var bars := []
+		if hurt:
+			bars.append([game.conquest.strength(b), Color("c9b79a")])
+		if held > 0.0:
+			bars.append([held, UiTheme.GOOD if b.has("foreign") else UiTheme.BAD])
+		for bar: Array in bars:
+			var box := Rect2(Vector2(at.x - size_.x * 0.5, y), size_)
+			draw_rect(box.grow(2.0), Color("3a2622"))
+			draw_rect(Rect2(box.position, Vector2(size_.x * bar[0], size_.y)), bar[1])
+			y += size_.y + 5.0
+		shown.append([b, "harbour", at, size_.x])
+
+
+## Over a lighthouse that is being taken: how far it is. Over the lair: how its walls stand while they are broken, or the
+## goods on its beach. Over a shipwreck a sign, so that one finds it on the wide sea.
+func _places(across: float) -> void:
+	for o: Dictionary in game.places.sites():
+		var st: Dictionary = game.places.state(o)
+		var lair: bool = o["kind"] == "lair"
+		var at: Vector2 = game.rig.on_screen(game.places.fire_at(o) + Vector3(0, 3.2 if lair else 2.0, 0))
+		var full: float = 0.0 if lair and not game.telchines.alive() else game.telchines.strength() if lair else st["bar"]
+		if (full < 1.0 if lair else full > 0.0) and (not lair or game.telchines.alive()) and get_viewport_rect().grow(across * 2.0).has_point(at):
+			var box := Rect2(at - Vector2(across * 1.3, 0), Vector2(across * 2.6, maxf(across * 0.26, 6.0)))
+			draw_rect(box.grow(2.0), Color("3a2622"))
+			draw_rect(Rect2(box.position, box.size * Vector2(full, 1.0)), UiTheme.GOOD if not lair and st["by"] == "player" else UiTheme.BAD)
+			shown.append([o, "site", at, box.size.x])
+		elif lair and game.telchines.loot():  # every good, in rows over the piles on the beach
+			at = game.rig.on_screen(game.places.loot_at(o))
+			var goods: Array = game.telchines.loot().keys()
+			var rows := ceili(goods.size() / float(LOOT_ROW))
+			if get_viewport_rect().grow(across * (rows + LOOT_ROW)).has_point(at):
+				for k in goods.size():
+					var row := k / LOOT_ROW
+					var wide := mini(LOOT_ROW, goods.size() - row * LOOT_ROW)
+					draw_texture_rect(Art.badge(goods[k]), Rect2(at + Vector2((k % LOOT_ROW - wide * 0.5) * across * 1.15, (row - rows) * across * 1.15), Vector2.ONE * across * 1.1), false)
+				shown.append([o, "loot", at, across])
+	for w: Dictionary in game.places.wrecks():
+		var at: Vector2 = game.rig.on_screen(Vector3(w["x"], 1.6, w["z"]))
+		if get_viewport_rect().grow(across).has_point(at):
+			var wide := across * 1.5
+			draw_texture_rect(Art.badge(w["good"]), Rect2(at - Vector2(wide * 0.5, wide), Vector2.ONE * wide), false)
+			shown.append([w, "wreck", at, wide])
 
 
 ## Over each house that the building in hand would help: how many people and how much gold it gets.
@@ -135,6 +206,22 @@ func _gifts(high: float) -> void:
 			draw_string(font, Vector2(x, box.position.y + high * 0.6 + size * 0.36), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("fff6dc"))
 			x += q[2] + high * 0.03
 		shown.append([p[0], "gift", at, wide])
+
+
+## The tiles whose buildings can have a sign in the picture, `across` wide: rather too many than too few. Most of a big
+## town is out of view, and to ask the camera about every sign costs much more than this.
+func _land_in_view(across: float) -> Rect2i:
+	var rig: CameraRig = game.rig
+	var seen := get_viewport_rect().grow(across)
+	var box := Rect2()
+	for corner: Vector2 in [seen.position, Vector2(seen.end.x, seen.position.y), seen.end, Vector2(seen.position.x, seen.end.y)]:
+		var at := (corner - rig.picture_offset()) / rig.picture_scale()
+		var from := rig.cam.project_ray_origin(at)
+		var way := rig.cam.project_ray_normal(at)
+		for high: float in [0.0, game.world.land.top + ROOFS]:
+			var p := from + way * (high - from.y) / way.y
+			box = box.expand(Vector2(p.x, p.z)) if box.size else Rect2(p.x, p.z, 0.001, 0.001)
+	return Rect2i((box.position / Tile.SIZE).floor(), (box.size / Tile.SIZE).ceil()).grow(8)  # the biggest building is six tiles long
 
 
 ## One sign, `size` across, over a building's roof and `up` higher. A taller picture has its coins on top.

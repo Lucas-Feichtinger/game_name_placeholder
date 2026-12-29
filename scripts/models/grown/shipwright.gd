@@ -36,6 +36,25 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		for i in 3:
 			K.block(b, Transform3D(Basis(Vector3.UP, 0.03 * (k - 1)), Vector3(-1.5 + 0.04 * k, k * 0.075, 1.12 + i * 0.13)), Vector3(1.3, 0.065, 0.115), K.WOOD.slice(1), 130 + i + k * 4, K.mass(-0.3, 0.4), 0.4)
 	P.coil(b, Vector3(-0.5, 0, 1.2), 0.19, 150)
+	# (user, 2026-12-25: "the next set of ... buildings") oars against the loft, a carved goose's head for a stern, an
+	# anchor, logs still in their bark, a barrel of pitch, wood shavings under the bench
+	for i in 4:
+		var foot := Vector3(-0.6 + i * 0.045, 0, -1.3 + i * 0.24)
+		K.beam(b, foot + Vector3(0.12, 0, 0), foot + Vector3(-0.04, 1.3, 0), 0.05, K.WOOD, 160 + i)
+		K.block(b, Transform3D(Basis(Vector3.BACK, 0.12), foot + Vector3(-0.03, 1.2, 0)), Vector3(0.05, 0.32, 0.13), P.WHITE, 164 + i)
+	T.patch(b, Vector3(-0.16, 0.012, 0.92), 0.5, 0.34, T.LOAF[4], PixelArt.Surf.SAND, 168)
+	var g := Vector3(2.12, 0, 1.22)
+	K.block(b, Transform3D(Basis(), g), Vector3(0.42, 0.12, 0.3), K.WOOD, 170)
+	for q: Array in [[Vector3(0.0, 0.1, 0), Vector3(0.12, 0.42, 0)], [Vector3(0.12, 0.42, 0), Vector3(0.04, 0.7, 0)], [Vector3(0.04, 0.7, 0), Vector3(-0.14, 0.76, 0)]]:
+		K.beam(b, g + q[0], g + q[1], 0.13, P.WHITE, 171)
+	K.beam(b, g + Vector3(-0.14, 0.76, 0), g + Vector3(-0.32, 0.7, 0), 0.075, P.OCHRE, 174)
+	T.logs(b, Vector3(1.52, 0, 1.36), 3, 2, 176)
+	P.barrel(b, Vector3(-2.18, 0, 0.92), 186)
+	var a := Vector3(0.0, 0, 1.36)  # the anchor
+	K.beam(b, a + Vector3(-0.22, 0.06, 0), a + Vector3(0.26, 0.09, 0), 0.07, K.METAL, 190)
+	K.beam(b, a + Vector3(0.26, 0.09, 0), a + Vector3(0.14, 0.09, -0.18), 0.06, K.METAL, 191)
+	K.beam(b, a + Vector3(0.26, 0.09, 0), a + Vector3(0.14, 0.09, 0.13), 0.06, K.METAL, 192)
+	K.beam(b, a + Vector3(-0.17, 0.1, -0.12), a + Vector3(-0.17, 0.1, 0.12), 0.065, K.WOOD, 193)
 	b.spot = Vector3(0.6, 0, 1.16)
 
 

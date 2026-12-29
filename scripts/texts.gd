@@ -2,6 +2,8 @@ extends RefCounted
 ## Every description in the game, from data/texts.json: one short sentence for each building, good, kind of people,
 ## ship and button. Names of buildings live in buildings.json, names of people in gamerules.cfg.
 
+const Keys := preload("res://scripts/keys.gd")
+
 static var _all := {}
 
 
@@ -31,6 +33,11 @@ static func ship(kind: String) -> String:
 	return all()["ships"].get(kind, "")
 
 
-## [name, sentence, key] of a button or tool.
+## [name, sentence, key] of a button or tool. The key is an action of keys.gd in the file, also in the sentence as {action}.
 static func ui(id: String) -> Array:
-	return all()["ui"].get(id, [id.capitalize(), "", ""])
+	var t: Array = all()["ui"].get(id, [id.capitalize(), "", ""]).duplicate()
+	for a: String in Keys.ACTIONS:
+		t[1] = t[1].replace("{%s}" % a, Keys.word(a))
+	if Keys.ACTIONS.has(t[2]):
+		t[2] = Keys.word(t[2])
+	return t

@@ -1,41 +1,31 @@
 class_name GameMenu
 extends Control
-## The game menu (Esc, or Menu in the top right corner): carry on, save, load, start over, settings, controls, quit.
+## The game menu (Esc, or Menu in the top right corner): carry on, save, load, start over, settings with the controls, quit.
 ## The game stands still while it is open. The left side lists the pages, the right side shows one. On the settings
 ## pages the world round the panel stays bright and the mouse still zooms and drags it, so a change can be judged
 ## at once.
 
-const ENTRIES := {"save": "Save game", "load": "Load game", "new": "New game", "settings": "Settings", "controls": "Controls"}
+const ENTRIES := {"save": "Save game", "load": "Load game", "new": "New game", "multi": "Multiplayer", "settings": "Settings"}
 const SIZE := Vector2(900, 564)
 const SHADE := Color(0.05, 0.045, 0.04, 0.55)
+const GameSetup := preload("res://scripts/game_setup.gd")
+const MultiPage := preload("res://scripts/multi_page.gd")
+const Net := preload("res://scripts/net.gd")
 const SURE_FOR := 3.0  # seconds a button waits for the second click
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const KEYS := {
-	"Building": [["Left click", "Build, or select what stands there"], ["Drag", "With a house in hand: several at once; with empty hands: pick soldiers or ships"], ["R · Shift R", "Turn it right or left"], ["F", "Mirror it"],
-		["1 to 9", "Pick from the open menu, or your pins"], ["B", "Open or close the building menu"], ["Tab", "The next tier"],
-		["M", "Move a building"], ["C", "Copy a building"], ["U", "Upgrade a house"], ["X", "Demolish"],
-		["Right click", "Cancel; in the building menu: pin"]],
-	"Camera": [["W A S D", "Move, the arrow keys too"], ["Middle mouse", "Hold and drag to move"], ["Mouse wheel", "Zoom"], ["Q · E", "Turn the camera"]],
-	"Game": [["Space", "Pause"], ["P", "Production: what the island makes and uses"], ["I", "Storage: what the island has"], ["T", "Trade: what your ships carry where"], ["Alt", "Hold: what each building makes"],
-		["V · G", "The next ship, the next squad"], ["F5", "Quick save"], ["F9", "Load the newest save"], ["F11", "Full screen or window"],
-		["Esc", "Close what is open, then this menu"]],
-}
+const Keys := preload("res://scripts/keys.gd")
+const GROUPS := [["Building"], ["Camera", "Mouse"], ["Soldiers"], ["Game"]]  # the columns of the Controls page
 
-const MAP_ROWS := [
-	["shape", "Shape", "How the large islands lie.", ["Ring", "Crescent", "Star", "Chain", "Scattered", "Center"]],  # the choices for a new map: key, name, what it does, the three choices (numbers in [islands] of the rules sheet)
-	["size", "Map size", "How many Greek islands there are besides Thera.", ["Small", "Medium", "Large"]],
-	["island_size", "Island size", "How much room there is to build on each.", ["Smaller", "Normal", "Larger"]],
-	["fertile", "Fertile land", "How many crops grow on an island.", ["Scarce", "Normal", "Rich"]],
-	["variety", "Variety", "How much the islands differ in size and shape.", ["Low", "Normal", "High"]],
-]
-
-static var choice := {"which": "new", "seed": -1, "size": 1, "island_size": 1, "fertile": 1, "variety": 1, "shape": 0}  # as last picked
 static var ALWAYS := func() -> bool: return true
 
 var game: Node
+var home := false  # on the home screen: only its pages, without the list and a game behind it
+var card: Control  # explains the buttons
 var page := ""  # "" is the first page, else one of ENTRIES or "quit"
 var _tab: String = Settings.PAGES[0]
 var _speed := 1.0  # what the game goes back to
+var _steps: GameSetup
+var _asking := ""  # the action that waits for its new key, on the Controls page
 var _photo: Image  # the world as it was when the menu opened
 var _note := ""    # shown once at the foot of the page
 var _note_bad := false
@@ -64,6 +54,7 @@ func _process(dt: float) -> void:
 
 func setup(g: Node) -> void:
 	game = g
+	card = g.card if home else g.hud.card
 	visible = false
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,6 +76,7 @@ func setup(g: Node) -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	list.custom_minimum_size.x = 208
+	list.visible = not home
 	halves.add_child(list)
 	var name_ := UiTheme.title("Game menu", 22)
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -99,11 +91,16 @@ func setup(g: Node) -> void:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.add_child(gap)
+	_buttons["home"] = _entry("Home screen", show_page.bind("home"))
+	_buttons["home"].toggle_mode = true
+	list.add_child(_buttons["home"])
 	_buttons["quit"] = _entry("Quit game", show_page.bind("quit"))
 	_buttons["quit"].toggle_mode = true
 	list.add_child(_buttons["quit"])
 
-	halves.add_child(VSeparator.new())
+	var between := VSeparator.new()
+	between.visible = not home
+	halves.add_child(between)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -114,18 +111,34 @@ func setup(g: Node) -> void:
 	head.add_child(_title)
 	head.custom_minimum_size.y = 34
 	var shut := UiTheme.shut(close)
-	_explain(shut, "Back to the game", "", "Esc")
+	_explain(shut, "Back" if home else "Back to the game", "", "Esc")
 	head.add_child(shut)
 	right.add_child(head)
 	_body.add_theme_constant_override("separation", 10)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_body)
+	if home:
+		_panel.custom_minimum_size.x = 700
+		return
+	_steps = GameSetup.new()
+	_steps.visible = false
+	_steps.at_stake = func() -> bool: return game.at_stake()
+	_steps.on_leave = show_page.bind("")
+	_steps.on_start = func(n: Dictionary) -> void:
+		close()
+		game.new_game(n["sandbox"], n["map"], n["gold"], n["telchines"], n["home"])
+	add_child(_steps)
+	_explain(_steps.shut_button, "Back to the menu")
 
 
 func open(at := "") -> void:
-	if not visible:
+	if home:
+		visible = true
+	elif not visible:
+		game.hud.ask.close()
 		_speed = game.speed
-		game.set_speed(0.0)
+		if not Net.on():  # with two players the game goes on
+			game.set_speed(0.0)
 		game.hold()
 		game.rig.locked = true
 		_photo = game.photo(Vector2i(960, 540))
@@ -150,14 +163,27 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
-	game.hud.play.visible = true
+	_asking = ""
 	Settings.write()
+	if home:
+		game.back()
+		return
+	game.hud.play.visible = true
 	game.rig.locked = false
-	game.set_speed(_speed)
+	if not Net.on():
+		game.set_speed(_speed)
 
 
 func show_page(id: String) -> void:
+	if id == "controls":  # a page of the settings (user, 2026-12-23)
+		_tab = "Controls"
+		id = "settings"
 	page = id
+	if _tab != "Controls" or id != "settings":
+		_asking = ""
+	_panel.visible = true
+	if _steps:
+		_steps.visible = false
 	_save_wait.clear()
 	_save_box = null
 	for k: String in _buttons:
@@ -165,10 +191,10 @@ func show_page(id: String) -> void:
 	for c in _body.get_children():
 		_body.remove_child(c)
 		c.queue_free()
-	var seen := id == "settings"  # the world is what is being set: leave it bright and let the mouse through
-	_shade.color = Color(SHADE, 0.0) if seen else SHADE
+	var seen := id == "settings" and not home  # the world is what is being set: leave it bright and let the mouse through
+	_shade.color = Color(SHADE, 0.0) if seen or home else SHADE  # the home screen dims its picture itself
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE if seen else Control.MOUSE_FILTER_STOP
-	_title.text = {"": game.about()["title"], "quit": "Quit game"}.get(id, ENTRIES.get(id, ""))
+	_title.text = {"": "" if home else game.about()["title"], "quit": "Quit game", "home": "Home screen"}.get(id, ENTRIES.get(id, ""))
 	match id:
 		"":
 			_town()
@@ -176,12 +202,14 @@ func show_page(id: String) -> void:
 			_saves(id == "save")
 		"new":
 			_new_game()
+		"multi":
+			_body.add_child(MultiPage.new().setup(self))
 		"settings":
 			_settings()
-		"controls":
-			_controls()
 		"quit":
-			_quit()
+			_quit("quit", "Save and quit", "Quit without saving", game.leave)
+		"home":
+			_quit("home", "Save and leave", "Leave without saving", game.go_home)
 	if _note:
 		_body.add_child(UiTheme.small(_note, UiTheme.BAD_INK if _note_bad else UiTheme.GOOD_INK))
 		_note = ""
@@ -219,6 +247,17 @@ func _town() -> void:
 		facts += "  ·  sandbox, everything is free"
 	col.add_child(UiTheme.small(facts))
 	col.add_child(_last_saved())
+	if game.telchines.lair():
+		_body.add_child(HSeparator.new())
+		var levels: Array = game.Telchines.LEVELS
+		var guest: bool = Net.on() and not Net.here.is_host
+		var line := _choice("Telchines", "Only %s, who opened the game, can change this." % Net.here.other if guest else "How strong they are. It counts for new ships at once, for their lair when they next return. None sends them away.",
+			range(levels.size()).map(func(k: int) -> Array: return [k, levels[k]]), game.economy.telchines, func(k: int) -> void:
+				game.telchines.choose(k)
+				show_page.call_deferred(""), false, false)
+		for b: Button in line.get_child(1).get_children():
+			b.disabled = guest
+		_body.add_child(line)
 
 
 ## The list of saves: to write over one or add one, or to pick up the game from one.
@@ -244,7 +283,7 @@ func _saves(saving: bool) -> void:
 		_body.add_child(HSeparator.new())
 		paths = paths.filter(func(p: String) -> bool: return p != SaveGame.AUTOSAVE_PATH)  # that one is the game's own
 	if paths.is_empty():
-		_body.add_child(UiTheme.small("No saves yet." if saving else "No saves yet. The game saves by itself every few minutes, and you can save any time with F5."))
+		_body.add_child(UiTheme.small("No saves yet." if saving else "No saves yet. The game saves by itself every few minutes, and you can save any time with %s." % Keys.word("quick_save")))
 		return
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -348,74 +387,10 @@ func _save_row(path: String, saving: bool) -> Control:
 	return frame
 
 
+## The steps of a new game, in place of the menu's own panel.
 func _new_game() -> void:
-	var c := choice
-	if c["seed"] < 0:
-		c["seed"] = randi_range(1, 99999)
-	var which := [["new", "New ones"], ["now", "As now"]]
-	if game.world.map:
-		which.append(["first", "The first eight"])
-	elif c["which"] == "first":
-		c["which"] = "now"
-	var pick := func(v: Variant, key: String) -> void: c[key] = v
-	_body.add_child(_choice("Islands", {"new": "Thera and an archipelago nobody has seen yet.", "now": "Start over on the islands you have now.", "first": "The eight islands the game opens on."}[c["which"]],
-		which, c["which"], pick.bind("which"), false, "new"))
-	if c["which"] == "new":
-		var row_ := _choice("Map", "The same number and choices always give the same islands.", [], null, pick, false, "new")
-		var field := LineEdit.new()
-		field.text = str(c["seed"])
-		field.max_length = 9
-		for look: String in ["normal", "focus"]:
-			field.add_theme_stylebox_override(look, UiTheme.box(UiTheme.WELL, UiTheme.ROUND_IN, 6, UiTheme.FRAME if look == "focus" else UiTheme.LINE))
-		field.add_theme_color_override("font_color", UiTheme.INK)
-		field.add_theme_color_override("caret_color", UiTheme.INK)
-		field.custom_minimum_size = Vector2(120, 32)
-		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		field.text_changed.connect(func(t: String) -> void: c["seed"] = absi(t.to_int()))
-		row_.add_child(field)
-		row_.add_child(_button("Roll", func() -> void:
-			c["seed"] = randi_range(1, 99999)
-			show_page.call_deferred("new")))
-		_body.add_child(row_)
-		for r: Array in MAP_ROWS:
-			_body.add_child(_choice(r[1], r[2], range(r[3].size()).map(func(k: int) -> Array: return [k, r[3][k]]), c[r[0]], pick.bind(r[0]), false, "new"))
-	_body.add_child(_last_saved())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	_body.add_child(row)
-	for free_: bool in [false, true]:
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.WELL, UiTheme.ROUND_IN, 14))
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 10)
-		card.add_child(col)
-		var top := UiTheme.row(10)
-		col.add_child(top)
-		top.add_child(UiTheme.icon("temple" if free_ else "gold", 56))
-		var words := UiTheme.column(2)
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(words)
-		words.add_child(UiTheme.title("Sandbox" if free_ else "Normal", 17))
-		var about := UiTheme.small("Everything is free and nothing has to be unlocked." if free_ else "Buildings cost gold and goods, and your people want to be fed.")
-		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		about.custom_minimum_size.y = 34
-		words.add_child(about)
-		var b := _button("Start", Callable())
-		b.custom_minimum_size.y = 38
-		UiTheme.primary(b)
-		_twice(b, func() -> void:
-			close()
-			var map: Dictionary = game.world.map
-			if c["which"] == "first":
-				map = {}
-			elif c["which"] == "new":
-				map = World.map_of({"seed": c["seed"], "size": c["size"], "island_size": c["island_size"], "fertile": c["fertile"], "variety": c["variety"], "shape": c["shape"]})
-				c["seed"] = -1  # another one next time
-			game.new_game(free_, map), game.at_stake)
-		col.add_child(b)
-		row.add_child(card)
+	_panel.visible = false
+	_steps.open(game.world)
 
 
 func _settings() -> void:
@@ -434,11 +409,20 @@ func _settings() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(gap)
 	var first := _button("Reset all", Callable())
-	_explain(first, "All settings as they were at first")
+	if _tab == "Controls":
+		first.text = "Reset keys"
+		first.disabled = not Keys.changed()
+	_explain(first, "All keys as they were at first" if _tab == "Controls" else "All settings as they were at first")
 	_twice(first, func() -> void:
-		Settings.reset()
+		if _tab == "Controls":
+			Keys.reset()
+		else:
+			Settings.reset()
 		_changed(), ALWAYS)
 	tabs.add_child(first)
+	if _tab == "Controls":
+		_controls()
+		return
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
 	_body.add_child(rows)
@@ -450,7 +434,7 @@ func _settings() -> void:
 		var r: Dictionary = Settings.ROWS[key]
 		if r["page"] == _tab:
 			rows.add_child(_choice(r["name"], r["about"], r["choices"], Settings.of(key), func(v: Variant) -> void: Settings.pick(key, v), key == "panels"))
-	if _tab == "Graphics":
+	if _tab == "Graphics" and not home:
 		var foot := HBoxContainer.new()
 		foot.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 		var hint := UiTheme.small("Zoom and drag the world beside this panel with the mouse to see what a setting does.")
@@ -462,7 +446,8 @@ func _settings() -> void:
 
 
 ## A setting on one line: its name and what it does, and its choices as a row of buttons; colours as fields of them.
-func _choice(name_: String, about: String, choices: Array, now: Variant, set_: Callable, colours := false, on := "settings") -> Control:
+## kept: it is one of the Settings, not of this game.
+func _choice(name_: String, about: String, choices: Array, now: Variant, set_: Callable, colours := false, kept := true) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	var col := VBoxContainer.new()
@@ -482,10 +467,8 @@ func _choice(name_: String, about: String, choices: Array, now: Variant, set_: C
 	for c: Array in choices:
 		var b := _button(c[1], func() -> void:
 			set_.call(c[0])
-			if on == "settings":
-				_changed()
-			else:
-				show_page.call_deferred(on))
+			if kept:
+				_changed())
 		b.toggle_mode = true
 		b.button_pressed = typeof(now) == typeof(c[0]) and now == c[0]
 		b.custom_minimum_size = Vector2(72 if choices.size() > 3 else 84, 32)
@@ -523,56 +506,90 @@ func _changed() -> void:
 	show_page.call_deferred("settings")  # not while the button that was clicked still handles its click
 
 
+## Every key and what it does. A click on one waits for another; the few that are fixed are plain.
 func _controls() -> void:
-	var halves := HBoxContainer.new()
-	halves.add_theme_constant_override("separation", 22)
-	_body.add_child(halves)
-	var left := VBoxContainer.new()
-	var right := VBoxContainer.new()
-	for c: VBoxContainer in [left, right]:
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.add_theme_constant_override("separation", 7)
-		halves.add_child(c)
-	for group: String in KEYS:
-		var col := left if group == "Building" else right
-		col.add_child(UiTheme.title(group, 15))
-		for k: Array in KEYS[group]:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			var cap := PanelContainer.new()
-			var box := UiTheme.box(UiTheme.veil(0.05), 5, 3, Color(UiTheme.FRAME, 0.6))
-			box.border_width_bottom = 2
-			cap.add_theme_stylebox_override("panel", box)
-			cap.custom_minimum_size.x = 92
-			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var key := UiTheme.small(k[0], UiTheme.INK)
-			key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cap.add_child(key)
-			row.add_child(cap)
-			var what := UiTheme.small(k[1])
-			what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			what.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(what)
-			col.add_child(row)
-	_body.add_child(UiTheme.small("Farms, groves, pastures and woodcutters need their fields or forest around them."))
+	var cols := UiTheme.row(18)
+	_body.add_child(cols)
+	for groups: Array in GROUPS:
+		var col := UiTheme.column(5)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(col)
+		for group: String in groups:
+			col.add_child(UiTheme.title(group, 15))
+			for id: String in Keys.ACTIONS:
+				if Keys.ACTIONS[id]["group"] == group:
+					col.add_child(_key_row(_key_button(id), Keys.ACTIONS[id]["name"]))
+			for k: Array in Keys.FIXED.get(group, []):
+				var cap := UiTheme.cap(k[0])
+				cap.modulate.a = 0.75
+				col.add_child(_key_row(cap, k[1]))
+	var foot := UiTheme.small("Press the new key for \"%s\", or Esc to leave it." % Keys.ACTIONS[_asking]["name"] if _asking else "Click a key to change it. The arrow keys always move the view too.", UiTheme.INK if _asking else UiTheme.SOFT)
+	_body.add_child(foot)
 
 
-func _quit() -> void:
+func _key_row(cap: Control, says: String) -> Control:
+	var row := UiTheme.row(9)
+	cap.custom_minimum_size = Vector2(70, 25)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(cap)
+	var what := UiTheme.small(says)
+	what.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(what)
+	return row
+
+
+func _key_button(id: String) -> Button:
+	var b := _button("..." if id == _asking else Keys.word(id), func() -> void:
+		_asking = "" if _asking == id else id
+		show_page.call_deferred("settings"))
+	b.name = id
+	b.add_theme_font_size_override("font_size", 12)
+	b.toggle_mode = true
+	b.button_pressed = id == _asking
+	for look: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var on := look.ends_with("pressed")
+		var s := UiTheme.box(UiTheme.CHOSEN if on else UiTheme.HOVER if look == "hover" else UiTheme.veil(0.05), 5, 2, Color(UiTheme.FRAME, 0.6))
+		s.border_width_bottom = 2
+		b.add_theme_stylebox_override(look, s)
+	return b
+
+
+## While an action waits for its key, every key goes to it, before anything else sees it.
+func _input(e: InputEvent) -> void:
+	if _asking == "" or not visible or not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	get_viewport().set_input_as_handled()
+	var id := _asking
+	_asking = ""
+	if e.keycode != KEY_ESCAPE:
+		var got := Keys.give(id, e)
+		if got.has("why"):
+			_say(got["why"])
+			_asking = id
+		else:
+			var other: String = got["other"]
+			if other:
+				_say("", "\"%s\" had that key. It is on %s now." % [Keys.ACTIONS[other]["name"], Keys.word(other)])
+			Settings.write()
+	show_page.call_deferred("settings")
+
+
+## Leaving the game: `then` does it, after saving or without.
+func _quit(on: String, saved: String, unsaved: String, then: Callable) -> void:
 	_body.add_child(_view())
 	_body.add_child(_text("Save your town before you go?"))
 	_body.add_child(_last_saved())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_body.add_child(row)
-	var save := _button("Save and quit", func() -> void:
+	var save := _button(saved, func() -> void:
 		var err: String = game.save_game(SaveGame.fresh_path())
 		if err:
 			_say(err)
-			show_page("quit")
+			show_page(on)
 		else:
-			game.leave())
-	var go := _button("Quit without saving", game.leave)
+			then.call())
+	var go := _button(unsaved, then)
 	UiTheme.primary(save)
 	for b: Button in [save, go]:
 		b.custom_minimum_size = Vector2(180, 42)
@@ -656,7 +673,7 @@ func _text(t: String) -> Label:
 
 ## What a button does, on the card that explains everything else too.
 func _explain(c: Control, name_: String, says := "", key := "") -> void:
-	game.hud.card.on(c, func() -> Dictionary: return Hud.HoverCard.plain(name_, says, key))
+	card.on(c, func() -> Dictionary: return Hud.HoverCard.plain(name_, says, key))
 
 
 ## What was on the screen when the menu opened, as large as the page has room for.

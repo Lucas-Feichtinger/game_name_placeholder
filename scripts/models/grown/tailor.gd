@@ -47,4 +47,11 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 		P.rope(b, Vector3(-1.1 + i * 1.32, 0.98, 0.86), Vector3(0.22 + i * 1.2, 0.98, 0.86), 0.06, 112 + i, 4)
 		for k in 3:
 			T.chiton(b, Vector3(-0.86 + i * 1.28 + k * 0.4, 0.92, 0.86), dyes[i * 3 + k], 115, 0.92)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 5:  # bolts of cloth on a low bench
+		K.cyl(b, Vector3(-1.42 + (i % 3) * 0.17 + (i / 3) * 0.085, 0.24 + (i / 3) * 0.15, 0.42), Vector3(-1.42 + (i % 3) * 0.17 + (i / 3) * 0.085, 0.24 + (i / 3) * 0.15, 0.86), 0.085, 0.085, [K.RED, P.WHITE, P.BLUE, P.OCHRE, P.GREEN][i], 500 + i, null, 7, P.WHITE[4], P.WHITE[4])
+	K.block(b, Transform3D(Basis(), Vector3(-1.25, 0, 0.64)), Vector3(0.56, 0.15, 0.48), K.WOOD, 506)
+	K.beam(b, Vector3(-0.62, 0, 0.6), Vector3(-0.62, 0.7, 0.6), 0.06, K.WOOD, 508)  # a dress on its stand
+	T.chiton(b, Vector3(-0.62, 0.74, 0.62), T.PURPLE, 510, 1.0)
+	P.potted(b, Vector3(1.4, 0, 1.38), 0.9, true, 512)
 	b.spot = Vector3(0.6, 0, 0.1)

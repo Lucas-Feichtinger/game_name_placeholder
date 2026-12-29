@@ -14,7 +14,7 @@ User, 2026-12-22: "plan the next steps for the game towards a finished product".
 | Models | 28 workplaces still have the old look (list in section 4), tier 13 houses too |
 | Sound and music | **none at all** |
 | Home screen, first steps, a goal to play for | **none**: the game opens in a running town |
-| Name | still a placeholder |
+| Name | **Plutus** (2026-12-23) |
 
 So the building game is far along. What is missing is a beginning, an end, a threat, and sound.
 

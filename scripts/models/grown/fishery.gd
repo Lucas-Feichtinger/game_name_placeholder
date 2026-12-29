@@ -4,6 +4,7 @@ extends RefCounted
 ## hung up to dry, wicker traps, a basket of fish and rope: Greek fishermen worked with nets and traps, stones for
 ## weights. The game adds the boat right of the deck (BOAT).
 
+const T := preload("res://scripts/grown_things.gd")
 const K := preload("res://scripts/grown_kit.gd")
 const P := preload("res://scripts/grown_parts.gd")
 
@@ -15,6 +16,15 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	P.turned(b, Vector3(-0.78, 0, -0.9), 0.12, func() -> void: _hut(b))
 	P.turned(b, Vector3(0.78, 0, -0.85), -0.2, func() -> void: _rack(b))
 	_deck(b)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	P.basket(b, Vector3(0.86, 0, 0.4), 0.16, T.TIN, 500)
+	P.basket(b, Vector3(1.2, 0, 0.3), 0.14, T.TIN, 504)
+	T.cat(b, Vector3(0.62, 0, 0.62), 0.6, P.OCHRE, 508)
+	K.lump(b, Vector3(1.16, 0, 0.86), Vector3(0.34, 0.2, 0.26), P.NET, 512, null, 9, 3)
+	for i in 4:
+		K.block(b, Transform3D(Basis(), Vector3(0.94 + i * 0.14, 0.13 + 0.05 * (i % 2), 0.98)), Vector3(0.07, 0.08, 0.07), [K.RED, P.WHITE][i % 2], 513 + i)
+	P.barrel(b, Vector3(1.32, 0, 1.36), 518)
+	P.coil(b, Vector3(0.84, 0, 1.36), 0.17, 522)
 	b.spot = Vector3(-0.35, 0.03, 0.55)  # on the deck
 
 

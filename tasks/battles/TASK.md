@@ -6,6 +6,8 @@ The user asked for this on 2026-12-20. In his words:
 
 What he said is fixed. Everything marked **(default)** is a suggestion: build it that way unless he says otherwise.
 
+**2026-12-23: Stage 1, the look, is built** (DESIGN.md 8.1, `figures.gd`, `squad.gd`, `battle_fx.gd`, `war_rigs.gd`), with blood, which he asked for. **Orders, formations, flanks and charges** are built too (DESIGN.md 8.1, `battle_menu.gd`, `battle_marks.gd`, `[battle]` in the rules sheet). **Morale and fleeing** followed the same day (`tests/test_morale.gd`); question 2 below was built as suggested: who flees survives. Still open: 6 men, damage table, tiredness, cavalry and the other types, ships, the enemy's tactics.
+
 ## Start here
 
 1. Read `.claude/skills/interpret/SKILL.md` and `CLAUDE.md`. The skill lists battles as "Parked": he has now brought them back, so take that word out. He directs and plays and does not know the files. Talk to him in plain words and show him pictures.
@@ -68,7 +70,7 @@ Position must be able to beat numbers.
 - **Facing:** the rules know where a unit looks. A hit from the side does × 1.5, from behind × 2, and shields only protect the front. Turning takes time.
 - **Charge:** speed on impact adds damage and knocks men down. It needs a run-up, so cavalry that stays in a melee loses its edge and should pull out and charge again.
 - **Formations (default):** line, shield wall (slow, safe from the front and from arrows), loose (good against arrows and stones, bad against horses), wedge (cavalry).
-- **Morale:** falls with losses, hits from the side or rear, and friends fleeing nearby; rises with friends close by and a won fight. At the bottom the unit runs. It can rally if nobody chases it.
+- **Morale (dropped by the user, 2026-12-23: "remove the routing"; now a small bonus from the town, DESIGN.md 8.1):** falls with losses, hits from the side or rear, and friends fleeing nearby; rises with friends close by and a won fight. At the bottom the unit runs. It can rally if nobody chases it.
 - **Tiredness:** running and fighting tire a unit, rest restores it.
 - **Ground:** high ground helps archers and chargers; woods slow horses and stop arrows; cliffs, rivers, bridges and narrow passes already exist and should matter.
 - **No hidden rules:** the panel says in two or three words what is happening ("Flanked", "Charging", "Tired", "Out of reach").

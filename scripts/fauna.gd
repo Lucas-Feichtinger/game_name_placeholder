@@ -14,6 +14,7 @@ const CELL := 11          # tiles to a side of a home's cell
 const SEEN := 150.0       # animals are drawn while the camera's zoom is below this ...
 const NEAR := 26.0        # ... and within this and 0.9 x the zoom of where it looks
 const FLOCK_SEEN := 260.0
+const SLACK := 24.0       # how far the camera goes until the homes round it are looked up again
 
 ## Frames: 0 stands, 1 and 2 walk, 3 does what it likes best (feeds, sits, looks about). many: how many live together.
 ## pace: units a second, rests: seconds between two walks, roam: how far from home, tall: for the pictures and tests.
@@ -36,6 +37,10 @@ var game: Node
 var homes: Array[Dictionary] = []   # {kind, at: Vector2, tile, animals: [], root: Node3D or null, gen}
 var flocks: Array[Dictionary] = []
 var pods: Array[Dictionary] = []    # dolphins: {root, at, backs, clock}
+
+var _close: Array[Dictionary] = []  # the homes within _far of _from, and those with animals out
+var _from := Vector2.INF
+var _far := -1.0
 
 static var _meshes := {}
 
@@ -132,8 +137,13 @@ func _process(dt: float) -> void:
 	var rig: CameraRig = game.rig
 	var eye := Vector2(rig.position.x, rig.position.z)
 	var speed: float = game.speed
-	for home in homes:
-		var there: bool = rig.dist < SEEN and eye.distance_to(home["at"]) < NEAR + rig.dist * 0.9
+	var reach: float = NEAR + rig.dist * 0.9 if rig.dist < SEEN else 0.0
+	if eye.distance_to(_from) + reach > _far or _far > reach + SLACK * 2.0:  # most homes are far away: the few that could matter are looked up now and then
+		_from = eye
+		_far = reach + SLACK
+		_close = homes.filter(func(home: Dictionary) -> bool: return home["root"] or eye.distance_to(home["at"]) < _far)
+	for home in _close:
+		var there: bool = eye.distance_to(home["at"]) < reach
 		if there and home["gen"] != game.world.gen:  # what was built may have taken the place
 			home["gen"] = game.world.gen
 			home["free"] = _is_free(home["tile"])
@@ -325,6 +335,13 @@ func _fly(f: Dictionary, dt: float) -> void:
 
 
 # --- the models: facing +z, standing on y = 0 ------------------------------------------------
+
+## Makes them all while the game loads: together 70 ms, but up to ten of them would come in the frame the camera gets there.
+static func prepare() -> void:
+	for kind: String in KINDS:
+		for frame in 4:
+			mesh(kind, frame)
+
 
 static func mesh(kind: String, frame: int) -> ArrayMesh:
 	var key := "%s%d" % [kind, frame]

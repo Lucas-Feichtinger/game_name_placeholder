@@ -232,6 +232,7 @@ bool road(vec2 p, vec2 cell, float n2, float n3, float fine, inout vec3 c) {
 		}
 		c = edge < 0.27 ? vec3(0.847, 0.729, 0.514) : vec3(0.749, 0.612, 0.404);
 		if (n2 > 0.62 && edge < 0.36) c = vec3(0.796, 0.671, 0.459);
+		if (abs(at.x - 0.17) < 0.035 && n3 < 0.62) c *= 0.93;             // two ruts, worn away here and there
 		if (speck < 0.02) c *= 0.82;
 		else if (speck > 0.975) c = vec3(0.816, 0.776, 0.694);
 		return true;

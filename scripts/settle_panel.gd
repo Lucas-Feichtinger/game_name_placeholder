@@ -25,7 +25,7 @@ func refresh() -> bool:
 		_who = who
 		shut = false
 	var why: String = "" if target.is_empty() else game.fleet.settle_problem(target)
-	var seen := "%s %s %s" % [who, why, game.economy.sandbox]
+	var seen := "%s %s %s %s" % [who, why, game.economy.sandbox, {} if target.is_empty() else game.fleet.settle_cost(target)]
 	if seen == _seen:
 		return false
 	_seen = seen
@@ -71,10 +71,10 @@ func _fill(why: String) -> void:
 	if game.economy.sandbox:
 		costs.add_child(UiTheme.small("Free in sandbox", UiTheme.GOOD_INK))
 	else:
-		for f: Array in hud.card.price(game.fleet.settle_cost(target), -1 if ship else i):  # -1: the wood is in the hold, not on the island
+		for f: Array in hud.card.price(game.fleet.settle_cost(target), -1 if ship else i):  # -1: the wood or the poles are in the hold, not on the island
 			costs.add_child(UiTheme.fact(f[0], f[1], "", f[3]))
 		if ship:
-			costs.add_child(UiTheme.small("the wood from the %s" % ship.title))
+			costs.add_child(UiTheme.small("the %s from the %s" % [Hud.Texts.good_name(game.fleet.colony_good(ship, i)).to_lower(), ship.title]))
 	col.add_child(costs)
 	col.add_child(UiTheme.label(why if why else "Click the harbour, then the coast", UiTheme.BAD_INK if why else UiTheme.SOFT, 13))
 

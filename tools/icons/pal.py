@@ -52,6 +52,7 @@ R=dict(
  SM='8c8884 aca8a2 ccc8c0 ece8e0',                           # smoke
  GD='6e4420 a8742a d89a34 f0bc48 fcdc78 fff6c8',             # gold
  RF='5a2a24 8a3a24 b8482a dc6430 f2853c fcb050',             # roof, red stripe
+ RB='36241c 523628 74503a 94694a b0845e ccaa80',             # brown roof of the first houses
  GT='4a3a30 6e5644 94785c b89a78 dcc4a0 f4e6c8',             # goat
  SR='1e2432 343e4e 526072 7c8a98 b0bcc2',                    # slate roof tiles
  OI='5e4c10 927618 c49c26 e8c23c f8e07c fff8d0',             # olive oil
@@ -63,6 +64,12 @@ R=dict(
  GN='1c3426 2c5236 427446 62985a 92c07e c8e4b0',             # green wool
  OG='5c240e 8e3e14 c4641e ea902e f8ba58 fde2a0',             # monk's orange
  NV='141a2c 222c48 34446a 4e6492 7c94bc b0c4dc',             # dark blue wool
+ WB='15171d 272a33 3e424d 5c616d 888e98 bcc1c6',             # wet skin of the Telchines, black as a seal's
+ KP='1c2c2c 2c4434 4a6430 748a38 a4b04e',                    # seaweed
+ SH='8e4e58 bc7870 e4a894 f6ceb4 fdead6',                    # inside of a shell
+ BA2='1c1e28 2e323c 464c56 666c72 8c948e b0bab0',            # basalt
+ IV='5c5148 8a7d6c b5a78f d6cab0 ece2ca f8f2e2',             # whalebone
+ GF='1c5a2c 3c9a38 7cd848 c4f478 f4ffd0',                    # green fire
 )
 NAMES=list(R); RAMP=[h(R[k]) for k in NAMES]; IX={k:i for i,k in enumerate(NAMES)}
 OL=(0x2c,0x23,0x22)

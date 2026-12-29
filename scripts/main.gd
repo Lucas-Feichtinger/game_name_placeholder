@@ -2,6 +2,7 @@ extends Node3D
 ## The game scene: a 3D view of the simulation (World, Economy, ships), input, and the HUD.
 ## Everything visual is rebuilt from the simulation data, so the view can be swapped without touching the rules.
 
+const Sounds := preload("res://scripts/sounds.gd")
 const MAP_COLS := 502  # the fixed map the game opens on: Greek islands, then the Jade isles (square tiles of 1.6)
 const MAP_ROWS := 135
 const GrownHarbour := preload("res://scripts/models/grown/harbour.gd")
@@ -24,14 +25,27 @@ var fleet := Fleet.new()           # ships, their orders and the colonies
 var preview := BuildPreview.new()  # what is in hand, over the tiles it would take
 var squad_root := Node3D.new()
 var selected_squads: Array[Squad] = []
+const Rig := preload("res://scripts/rig.gd")
+const BattleFx := preload("res://scripts/battle_fx.gd")
 const Slip := preload("res://scripts/slip.gd")
 const Fauna := preload("res://scripts/fauna.gd")
 const Fleet := preload("res://scripts/fleet.gd")
+const Conquest := preload("res://scripts/conquest.gd")
+const Market := preload("res://scripts/market.gd")
+const Places := preload("res://scripts/places.gd")
+const Telchines := preload("res://scripts/telchines.gd")
+var conquest: Conquest  # harbours with walls, and islands taken by force
+const Net := preload("res://scripts/net.gd")
+const HomeScreen := preload("res://scripts/home.gd")
+const Keys := preload("res://scripts/keys.gd")
 const BuildPreview := preload("res://scripts/build_preview.gd")
+var line_from := Vector2.INF       # where the right button went down with soldiers picked, on screen ...
+var line_at := Vector3.INF         # ... and in the world: dragging draws the line they stand in
+var marks := preload("res://scripts/battle_marks.gd").new()  # on the ground, round the soldiers that are picked
 var drag_from := Vector2.INF       # where a box selection started, on screen
 var chunks := {}
 var tool := ""  # building id, one of PICKERS, "stopN" (picking route stop N) or "" (select)
-const PICKERS := ["demolish", "move", "upgrade", "copy", "escort"]  # tools that pick something standing there
+const PICKERS := ["demolish", "move", "upgrade", "copy", "escort", "follow"]  # tools that pick something standing there
 var moving := {}  # the building being moved, once picked up with the move tool
 var _upgraded := {}  # the last house the upgrade tool touched, so a drag across it counts once
 var _turn_of := {"ship": -1, "squad": -1}  # which one the buttons for ships and soldiers showed last
@@ -54,10 +68,17 @@ var _autosave_phase := 0   # 1: picture taken, 2: JSON and the file on a worker
 var played := 0.0      # real seconds, pauses not counted
 var _saved_at := -1    # when the player last saved or loaded (ms since the start), -1: not yet
 var _fresh := {}       # the game as it began, to start over from
+const Raising := preload("res://scripts/raising.gd")
+var sounds := Sounds.new(self)    # all other sounds
+var raising := Raising.new(self)  # how new buildings go up, with their sounds
 var thumbs := {}  # building id -> Texture2D for the build bar and the cards
 
 var rig := CameraRig.new()
 var supply := preload("res://scripts/supply.gd").new(self)  # what the islands run out of, and could ship each other
+var market: Market                  # buying and selling with others
+var places: Places                  # lighthouses and shipwrecks
+var telchines: Telchines            # the sea demons: their lair and their ships
+var news_from := ["", Vector2.INF]  # the last news of something out in the world, and where: a click on it goes there
 var lanes := preload("res://scripts/lanes.gd").new()  # the trade routes on the sea, from far out
 var isle_names := preload("res://scripts/isle_names.gd").new()  # from farther out still
 var signs := preload("res://scripts/signs.gd").new()  # over the buildings: problems, houses ready to move up, what is made
@@ -87,7 +108,8 @@ func _ready() -> void:
 		next = {"map": World.map_of({"seed": of[0], "size": of[1], "island_size": of[2], "fertile": of[3], "variety": of[4], "shape": of[5] if of.size() > 5 else 0.0})}
 	var cover: CanvasLayer = null
 	if next and DisplayServer.get_name() != "headless":
-		cover = _cover()
+		cover = HomeScreen.waiting(HomeScreen.wait_words(next))
+		add_child(cover)
 		for f in 3:
 			await get_tree().process_frame
 	if next.get("map", {}):
@@ -95,6 +117,8 @@ func _ready() -> void:
 	else:
 		world.coast = int(next.get("coast", 2))
 		world.generate(MAP_SEED, MAP_COLS, MAP_ROWS)
+	world.set_home(int(next.get("home", 0)))
+	world.set_second(int(next.get("second", -1)))
 	world.changed.connect(_on_changed)
 	economy = Economy.new(world)
 	economy.house_upgraded.connect(_on_upgraded)
@@ -102,10 +126,16 @@ func _ready() -> void:
 	logistics.carrier_moved.connect(_on_carrier)
 	sea = Sea.new(world)
 	fights = SeaFights.new(sea, economy, fleet.ships)
-	fights.removed.connect(fleet._on_ship_removed)
+	fights.removed.connect(func(s: Ship) -> void:
+		if Net.on():
+			Net.here.tell_dead(s)
+		fleet._on_ship_removed(s))
 	fights.news.connect(func(text: String) -> void:
 		message = text
 		hud.update_info())
+	fights.bounty.connect(func(gold: int) -> void:
+		if Net.on():
+			Net.here.tell_bounty(gold))
 	fights.resume = fleet._sail
 	shipyard = Shipyard.new(world, economy, sea)
 	shipyard.launch = fleet._launch
@@ -114,10 +144,19 @@ func _ready() -> void:
 		hud.update_info())
 	army = Army.new(world, economy, sea, fleet.ships)
 	army.make_squad = _make_squad
-	army.make_ship = fleet._make_ship
 	army.removed.connect(_on_squad_removed)
-	army.ship_gone.connect(fleet._on_ship_removed)
+	army.shot.connect(_on_shot)
+	conquest = Conquest.new(world, army)
+	army.conquest = conquest
+	fights.conquest = conquest
+	conquest.news.connect(func(t: String) -> void:
+		message = t
+		hud.update_info())
+	conquest.fallen.connect(give_island)
+	conquest.broken.connect(_on_broken)
 	army.fort_fallen.connect(func(b: Dictionary) -> void:
+		Sounds.at("gate", Tile.to_world(b["tiles"][0]))
+		Sounds.ui("win")
 		if b.has("node"):
 			b["node"].queue_free()
 		if is_same(b, selected):
@@ -126,10 +165,14 @@ func _ready() -> void:
 		message = text
 		hud.update_info())
 	army.garrison()
-	world.prepare_walking()
+	if not next.has("load"):  # or else once the save's buildings stand
+		world.prepare_walking()
+		world.kinds()  # for the first autosave
 	world.land = Land.new(world)
 	_setup_scene()
 	add_child(squad_root)
+	add_child(raising)
+	add_child(sounds)
 	add_child(fauna)
 	for b in world.buildings:
 		_add_view(b)
@@ -151,7 +194,11 @@ func _ready() -> void:
 	Wild.prepare(world.map_seed)
 	var blocks := chunks.values()
 	var grow := func(i: int) -> void: blocks[i].wild = Wild.grow(world, blocks[i].tiles)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(grow, blocks.size()))
+	var growing := WorkerThreadPool.add_group_task(grow, blocks.size())
+	Models.prepare(world.types)  # there is nothing else to do meanwhile
+	Fauna.prepare()
+	Worker.Figures.prepare(world.islands.any(func(i: Dictionary) -> bool: return i.get("region", "west") == "east"))
+	WorkerThreadPool.wait_for_group_task_completion(growing)
 	for ch in blocks:
 		add_child(ch)
 	if "--views" not in OS.get_cmdline_user_args():
@@ -168,8 +215,19 @@ func _ready() -> void:
 	_fresh = JSON.parse_string(JSON.stringify(SaveGame.pack(world, economy, fleet.ships, army)))
 	if next.has("load"):
 		load_game(next["load"])
-	elif next.get("sandbox", false):
-		new_game(true)
+	elif next.has("sandbox"):
+		_set_rules(next["sandbox"], next.get("gold", -1), next.get("telchines", -1))
+	if next.has("guest"):
+		_come_as_guest(next["guest"])
+		world.colour = int(next.get("colour", 1))
+		world.rival_colour = int(next.get("rival_colour", 0))
+		recolour()
+	if is_instance_valid(Net.here) or Net.open_next:
+		Net.get_or_make(get_tree()).attach(self)
+	if Net.open_next:
+		Net.open_next = false
+		message = Net.here.open()
+		hud.update_info()
 	if cover:
 		cover.queue_free()
 	get_tree().auto_accept_quit = false  # closing the window asks first
@@ -178,23 +236,6 @@ func _ready() -> void:
 	if "--screenshot" in OS.get_cmdline_user_args():
 		var debug: RefCounted = load("res://scripts/debug_views.gd").new(self)  # not loaded in an ordinary game
 		await debug.run()
-
-
-## What is seen while a map is being made.
-func _cover() -> CanvasLayer:
-	var over := CanvasLayer.new()
-	over.layer = 100
-	var back := ColorRect.new()
-	back.color = UiTheme.PANEL
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	over.add_child(back)
-	var says := UiTheme.title("Shaping the islands", 28)
-	says.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	over.add_child(says)
-	add_child(over)
-	return over
 
 
 ## Makes the whole scene again on another map: {map: the choices, {} for the fixed one; sandbox; load: a save's path}.
@@ -224,8 +265,8 @@ func _setup_scene() -> void:
 	sun.light_energy = 1.4  # sun ≈ ambient: shade is about half as bright as sunlit ground
 	sun.shadow_enabled = true
 	sun.shadow_blur = 0.0
-	sun.shadow_bias = 0.01
-	sun.shadow_normal_bias = 0.3  # the default (2) pushed every cast shadow off the ground at this shadow range
+	sun.shadow_bias = 0.03  # with these two no wall is hatched with its own shade, on every setting of the shadows (2026-12-23)
+	sun.shadow_normal_bias = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_fade_start = 1.0  # the ground sits near the far end of the shadow range: don't fade it out
 	add_child(sun)
@@ -255,6 +296,16 @@ func _setup_scene() -> void:
 	add_child(building_root)
 	preview.setup(self)
 	fleet.setup(self)
+	market = Market.new(self)
+	places = Places.new(self)
+	places.news.connect(func(t: String) -> void:
+		message = t
+		hud.update_info())
+	telchines = Telchines.new(self)
+	telchines.news.connect(tell_of)
+	army.telchines = telchines
+	fights.telchines = telchines
+	places.show()
 
 	rig.bounds = Rect2(Vector2.ZERO, size)
 	add_child(rig)
@@ -263,8 +314,10 @@ func _setup_scene() -> void:
 	lanes.game = self
 	rig.lay_over(lanes)
 	signs.game = self
+	marks.setup(self)
+	add_child(marks)
 	rig.lay_over(signs)
-	rig.set_view(world.harbours[0] + Vector2(7, 12), 40.0)  # the bay where the first harbour goes
+	rig.set_view(world.harbours[world.home] + Vector2(7, 12), 40.0)  # the bay where the first harbour goes
 
 
 func _chunk_key(h: Vector2i) -> Vector2i:
@@ -275,6 +328,9 @@ func _on_changed(tiles: Array) -> void:
 	_villas_due = true
 	for h: Vector2i in tiles:
 		_dirty_tiles[h] = true
+		for d: Vector2i in World.NORTH_ON:
+			if world.occupant.get(h + d, {}).get("type", "") in World.JOINS:
+				_walls_due[h + d] = true
 		for o: Vector2i in [Vector2i.ZERO, Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)]:  # what grows next door may have to go too
 			var key := _chunk_key(h + o)
 			if chunks.has(key):
@@ -317,18 +373,29 @@ func _second_part() -> void:
 			_update_workers()
 			_second = 3
 		3:
+			fleet.free_ships()
 			fights.tick(1.0)
 			army.tick(1.0)
+			conquest.tick(1.0)
+			_their_archers()
 			shipyard.tick(1.0)
 			_board_waiting()
 			supply.tick()
+			market.tick(1.0)
+			telchines.tick(1.0)
+			places.tick(1.0)
 			for s in army.squads:
 				_update_squad_bar(s)
 			for s in fleet.ships:
 				if not s.is_enemy():
-					s.speed_mult = economy.mult("sea")
+					s.speed_mult = economy.mult("sea") * places.sail()
 				fleet._update_bar(s)
 			_second = 0
+
+
+## Whether this frame has other work than to move things on: what can wait then does.
+func is_busy() -> bool:
+	return _second > 0 or not (_dirty_tiles.is_empty() and _dirty_chunks.is_empty())
 
 
 func _flush_second() -> void:
@@ -339,6 +406,8 @@ func _flush_second() -> void:
 # --- game loop and input ---------------------------------------------------
 
 func _process(dt: float) -> void:
+	if _walls_due:
+		_join_walls()
 	if _villas_due:
 		_villas_due = false
 		_join_villas()
@@ -351,7 +420,11 @@ func _process(dt: float) -> void:
 		_dirty_tiles.clear()
 		preview._reach_for = []  # the ground it lies on has moved
 		preview._ground_at.clear()
-	_rebuild_nearest()
+		_plants_wait = not _plants_wait  # they follow with the next frame: ground and plants in one would be felt
+	else:
+		_plants_wait = false
+	if not _plants_wait:
+		_rebuild_nearest()
 	sun.directional_shadow_max_distance = rig.lens_distance() + rig.cam.size * 2.0
 	if speed > 0.0:
 		played += dt
@@ -363,17 +436,24 @@ func _process(dt: float) -> void:
 	fleet._draw_ship_marks()
 	if drag_from != Vector2.INF:
 		hud.show_drag(Rect2(drag_from, get_viewport().get_mouse_position() - drag_from).abs())
+	Rig.go_on(dt * speed)
+	_draw_line()
 	clock += dt * speed
 	var crossed := false
 	while clock >= 1.0:
 		clock -= 1.0
 		_flush_second()  # a hitch must not skip the last second's other parts
+		economy.fleet_upkeep = fleet.upkeep()
 		economy.tick(1.0)
 		_second = 1
 		crossed = true
 	if not crossed and _second > 0:
 		_second_part()
 	hud.follow()
+	var look_now := [get_viewport().get_mouse_position(), rig.cam.global_transform, rig.cam.size, get_viewport().get_visible_rect().size, world.gen, world]
+	if look_now == _looked:
+		return  # the same tile as before
+	_looked = look_now
 	var p := terrain_at(get_viewport().get_mouse_position())
 	var h := Tile.from_plane(Vector2(p.x, p.z)) if p != Vector3.INF else Vector2i(-9999, -9999)
 	if h != hover:
@@ -386,7 +466,7 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+	if e is InputEventKey and e.pressed and not e.echo and Keys.hit("full_screen", e):
 		Settings.pick("full_screen", not Settings.of("full_screen"))
 		Settings.apply(self)
 		Settings.write()
@@ -396,6 +476,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if hud.menu.visible:  # the game waits behind it
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
 			hud.menu.close()
+		return
+	if hud.ask.visible:  # a question waits for its answer
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+			hud.ask.close()
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 		painting = false  # whatever became of the tool meanwhile
@@ -421,64 +505,81 @@ func _unhandled_input(e: InputEvent) -> void:
 			hud.update_info()
 		else:
 			_apply()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not e.pressed:
+		if line_from != Vector2.INF:
+			var places: Array = marks.plan
+			line_from = Vector2.INF
+			marks.plan = []
+			if places:
+				_march(places)
+			else:
+				order_squads(terrain_at(e.position))
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
-		if tool == "" and _my_squads().size() > 0:
-			order_squads(terrain_at(get_viewport().get_mouse_position()))
+		if tool == "" and _my_squads().size() > 0:  # the order goes out when the button is let go: until then it may become a line
+			line_from = e.position
+			line_at = terrain_at(e.position)
 		elif tool == "" and fleet.selected_ship and not fleet.selected_ship.is_enemy():
 			fleet.order_ships(terrain_at(get_viewport().get_mouse_position()))
 		else:
 			_cancel()
 	elif e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
-			KEY_R:
+		if e.keycode == KEY_ESCAPE:
+			if hud.trade.visible:
+				hud.trade.toggle()
+			elif hud.production.visible:
+				hud.production.toggle()
+			elif hud.store_panel.visible:
+				hud.store_panel.shut()
+			elif _busy():
+				_cancel()
+			else:
+				hud.menu.open()
+			return
+		match Keys.action(e):
+			"turn":
 				rot = posmod(rot + (-1 if e.shift_pressed else 1), Tile.TURNS) + rot / Tile.TURNS * Tile.TURNS
 				_refresh_preview()
 				hud.update_info()
-			KEY_F:  # mirror: left and right swapped
+			"mirror":  # mirror: left and right swapped
 				rot = (rot + Tile.TURNS) % (2 * Tile.TURNS)
 				_refresh_preview()
 				hud.update_info()
-			KEY_ESCAPE:
-				if hud.trade.visible:
-					hud.trade.toggle()
-				elif hud.production.visible:
-					hud.production.toggle()
-				elif hud.store_panel.visible:
-					hud.store_panel.shut()
-				elif _busy():
-					_cancel()
-				else:
-					hud.menu.open()
-			KEY_P:
+			"production":
 				hud.production.toggle()
-			KEY_T:
+			"trade":
 				hud.trade.toggle()
-			KEY_I:
+			"storage":
 				hud.store_panel.toggle()
-			KEY_U:  # the selected house, or else the tool for clicking houses
+			"upgrade":  # the selected house, or else the tool for clicking houses
 				if not selected.is_empty() and world.is_house(selected["type"]):
 					upgrade_selected()
 				else:
 					set_tool("upgrade")
-			KEY_M:
+			"move":
 				set_tool("move")
-			KEY_C:
+			"copy":
 				set_tool("copy")
-			KEY_B:
+			"build":
 				hud.bar.toggle_menu()
-			KEY_V:
+			"ships":
 				next_ship()
-			KEY_G:
+			"soldiers":
 				next_squad()
-			KEY_X:
+			"order_charge", "order_hold", "order_free", "order_follow", "order_back":
+				give_order(Keys.action(e).trim_prefix("order_"))
+			"order_fire":
+				toggle_fire()
+			"form_line", "form_wall", "form_loose", "form_wedge":
+				give_form(Keys.action(e).trim_prefix("form_"))
+			"demolish":
 				set_tool("demolish")
-			KEY_TAB:
+			"tier":
 				hud.bar.next_tier()
-			KEY_SPACE:
+			"pause":
 				set_speed(1.0 if speed == 0.0 else 0.0)
-			KEY_F5:
+			"quick_save":
 				save_game()
-			KEY_F9:
+			"quick_load":
 				load_game()
 			_:
 				if e.keycode >= KEY_1 and e.keycode <= KEY_9 and hud.bar.tool_at(e.keycode - KEY_1):
@@ -496,7 +597,10 @@ func repaint_hud() -> void:
 	old.queue_free()
 
 
-func set_speed(v: float) -> void:
+## Two who play together share the speed; `told`: the other has set it.
+func set_speed(v: float, told := false) -> void:
+	if Net.on() and not told and v != speed:
+		Net.here.tell_speed(v)
 	speed = v
 	for s in fleet.ships:
 		s.game_speed = v
@@ -532,6 +636,8 @@ func set_tool(id: String) -> void:
 	moving = {}
 	painting = false  # a drag ends with the tool it was for
 	drag_from = Vector2.INF
+	line_from = Vector2.INF
+	marks.plan = []
 	hud.show_drag(Rect2())
 	if id != "warehouse":
 		fleet.colony_ship = null
@@ -548,6 +654,8 @@ func _apply() -> void:
 		_select()
 	elif tool == "escort":
 		fleet._set_escort()
+	elif tool == "follow":
+		_set_leader()
 	elif tool.begins_with("stop"):
 		fleet._set_stop(int(tool.right(1)))
 	elif moving:
@@ -570,12 +678,20 @@ func _apply() -> void:
 			rot = b.get("rot", 0)
 	elif tool in World.ROADS:
 		_road_click()
+	elif tool == "wall":
+		_wall_click()
 	elif tool == "demolish":
 		var o: Dictionary = world.occupant.get(hover, {})
 		if not o.is_empty() and (world.types[o["type"]].get("enemy", false) or not world.is_mine(o["island"])):
 			message = "Not yours to pull down"
 			return
+		if not o.is_empty() and last_harbour(o):
+			painting = false
+			_ask_give_up(o)
+			return
 		var b := world.remove_at(hover)
+		if not b.is_empty():
+			Sounds.at("dig" if b["type"] in World.ROADS or world.types[b["type"]].has("module_of") else "down", Tile.to_world(hover))
 		shipyard.scrap(b)
 		if b.has("node"):
 			b["node"].queue_free()
@@ -593,10 +709,20 @@ func _apply() -> void:
 				economy.pay(tool, isle)
 			if not world.is_mine(isle):  # a colony, or building on a free island in sandbox
 				world.claim_island(isle)
+			if world.occupant.has(origin):  # a gate or a tower goes where a wall or a road is
+				var old := world.remove_at(origin)
+				if old.has("node"):
+					old["node"].queue_free()
 			var b := world.place(tool, origin, rot)
-			_add_view(b)
+			if not b.has("planted"):
+				_add_view(b)
+				raising.raise([b])
+			if b.has("planted") or Raising.sound_of(tool, world.types[tool]) == "":
+				Sounds.lay(tool, Tile.to_world(origin))
 			if founding or first:  # settled: the harbour leaves the hand
 				set_tool("")
+				if founding:
+					Sounds.ui("win")
 				message = "%s is yours! Unload the ship into the new harbour" % world.islands[isle]["name"] if founding else "Your harbour stands. Now build houses"
 				hud.update_info()
 				hud.update_stats()
@@ -606,7 +732,7 @@ func _apply() -> void:
 			var area: Dictionary = world.types[tool].get("area", {})
 			if area:  # straight on to its fields
 				set_tool(area["module"])
-				message = "Now place its %s: %d tiles within %d tiles" % [world.types[area["module"]]["name"].to_lower(), area["tiles"], area["radius"]]
+				message = "Fells the forest around it. Too little of it? Plant trees" if tool == "trees" else "Now place its %s: %d tiles within %d tiles" % [world.types[area["module"]]["name"].to_lower(), area["tiles"], area["radius"]]
 	_refresh_preview()
 	hud.update_info()
 	hud.update_stats()
@@ -662,14 +788,17 @@ func _build_block() -> void:
 		_apply()
 		return
 	var built := 0
+	var new_: Array[Dictionary] = []
 	for p: Dictionary in plan:
 		if p["why"].is_empty():
 			var isle: int = world.island[p["at"]]
 			economy.pay(tool, isle)
 			if not world.is_mine(isle):  # on a free island in sandbox
 				world.claim_island(isle)
-			_add_view(world.place(tool, p["at"], rot))
+			new_.append(world.place(tool, p["at"], rot))
+			_add_view(new_[-1])
 			built += 1
+	raising.raise(new_)
 	var said: String = "%d houses built" % built if built > 1 else "House built" if built else plan[0]["why"] if plan else ""
 	_refresh_preview()
 	message = said
@@ -711,6 +840,7 @@ func _put_down() -> void:
 		if b.has("node"):
 			b["node"].queue_free()
 		_add_view(b)
+		raising.land(b)
 		set_tool("move")
 		message = "%s moved" % world.types[b["type"]]["name"]
 
@@ -752,8 +882,8 @@ func _road_click() -> void:
 	if not world.terrain.has(hover):
 		return
 	if road_start == NO_HEX:
-		if _claim_problem(world.island.get(hover, 0)):
-			message = _claim_problem(world.island.get(hover, 0))
+		if _claim_problem(world.island.get(hover, my_start())):
+			message = _claim_problem(world.island.get(hover, my_start()))
 		elif world.road_ok(hover, world.island.get(hover, -1)):
 			road_start = hover
 			message = "Now click where the road ends"
@@ -779,8 +909,64 @@ func _road_click() -> void:
 			old["node"].queue_free()
 		_add_view(world.place(tool, h, 0))
 		built += 1
+	if built:
+		Sounds.lay(tool, Tile.to_world(hover))
 	road_start = hover  # carry on from here
 	message = "Road built (%d tiles). Click to continue it, Esc to stop" % built
+
+
+## Wall tool: the first click is the start, the second builds up to there and starts the next stretch. Where a road passes
+## there comes a gate.
+func _wall_click() -> void:
+	if not world.terrain.has(hover):
+		return
+	var isle: int = world.island.get(hover, -1)
+	if road_start == NO_HEX:
+		message = "A wall can't start here" if isle < 0 else economy.lock_problem("wall", world.region(isle))
+		if message == "":
+			message = _claim_problem(isle)
+		if message == "":
+			road_start = hover
+			message = "Now click where the wall ends"
+		return
+	var plan := wall_plan()
+	if plan["why"]:
+		message = plan["why"]
+		return
+	var new_: Array[Dictionary] = []
+	for h: Vector2i in plan["tiles"]:
+		var id: String = plan["tiles"][h]
+		economy.pay(id, isle)
+		if world.occupant.has(h):
+			var old := world.remove_at(h)
+			if old.has("node"):
+				old["node"].queue_free()
+		new_.append(world.place(id, h, 0))
+		_add_view(new_[-1])
+	raising.raise(new_)
+	message = "Wall built (%d tiles). Click to continue it, Esc to stop" % plan["tiles"].size()
+	road_start = hover
+
+
+## The stretch of wall from road_start to the mouse: {tiles: {tile: "wall" or "gate"}, bad: [tiles in the way], price, why: ""
+## if it can be built}. What stands in the way is left out: the wall ends there.
+func wall_plan() -> Dictionary:
+	var isle: int = world.island.get(road_start, -1)
+	var out := {"tiles": {}, "bad": [], "price": {}, "why": ""}
+	for h in world.wall_path(road_start, hover):
+		var id := world.wall_piece(h, isle)
+		if id in ["wall", "gate"]:
+			out["tiles"][h] = id
+			var cost := world.cost_of(id, world.region(isle))
+			for g: String in cost:
+				out["price"][g] = out["price"].get(g, 0) + cost[g]
+		elif id:
+			out["bad"].append(h)
+	if out["tiles"].is_empty():
+		out["why"] = "Something is in the way" if out["bad"] else "Wall stands here already"
+	else:
+		out["why"] = economy.cost_problem_of(out["price"], isle)
+	return out
 
 
 ## How many tiles of a route still need building.
@@ -829,12 +1015,14 @@ func _build_problem(id: String, h: Vector2i, r: int) -> String:
 
 ## Why the player may not build on an island ("" if they may): it must be theirs. Sandbox lets them anywhere.
 func _claim_problem(isle: int) -> String:
+	if world.owner(isle) == "rival":
+		return "%s belongs to %s" % [world.islands[isle]["name"], world.rival]
 	if world.is_mine(isle) or economy.sandbox:
 		return ""
 	var name: String = world.islands[isle]["name"]
 	if world.owner(isle) == "pirates":
-		return "Pirates hold %s: take their stockade with soldiers first" % name
-	return "%s isn't yours yet: sail a ship with %d wood to its coast and found a colony" % [name, Fleet.COLONY_WOOD]
+		return "The Telchines hold %s: take their stockade with soldiers first" % name
+	return "%s isn't yours yet: sail a ship with %d wood or bamboo poles to its coast and found a colony" % [name, Fleet.COLONY_LOAD]
 
 
 func _select(add := false) -> void:
@@ -860,6 +1048,8 @@ func _select(add := false) -> void:
 
 
 func _selection_changed() -> void:
+	if selected_squads:
+		Sounds.ui("ready")
 	hud.store_panel.follow(selected)
 	_refresh_preview()
 	hud.rebuild_actions()
@@ -871,7 +1061,7 @@ func _select_none() -> void:
 	selected = {}
 	fleet.selected_ship = null
 	selected_squads.clear()
-	if tool == "escort" or tool.begins_with("stop"):  # these pick something for the ship that was selected
+	if tool in ["escort", "follow"] or tool.begins_with("stop"):  # these pick something for the ship that was selected
 		set_tool("")
 	hud.store_panel.follow({})
 	hud.rebuild_actions()
@@ -968,24 +1158,56 @@ func _box_select(r: Rect2, add: bool) -> void:
 ## the mouse, or go aboard one of your ships (they march to the shore by it and board when it is near).
 func order_squads(p: Vector3) -> void:
 	var list := _my_squads()
-	if list.is_empty() or p == Vector3.INF:
+	if p == Vector3.INF:
+		return
+	if list.is_empty():
 		return
 	var at := Vector2(p.x, p.z)
 	var foe := squad_at_mouse()
 	var ship := fleet.ship_at_mouse()
 	var b: Dictionary = world.occupant.get(Tile.from_plane(at), {})
-	if foe and foe.is_enemy():
+	if foe and foe.side == "rival" and not world.war:
+		message = "You are at peace with %s. Declare war first" % world.rival
+	elif foe and foe.is_enemy():
 		for s in list:
 			s.target = foe
-			s.ordered = false
+			_attack_freely(s)
 			s.path = world.march_route(s.plane_pos(), foe.plane_pos())
-		message = "Attack the %s!" % foe.title.to_lower()
+		message = "Attack the %s!" % foe.title
 	elif not b.is_empty() and world.types[b["type"]].get("enemy", false):
 		for s in list:
 			s.target = b
-			s.ordered = false
+			_attack_freely(s)
 			s.path = world.march_route(s.plane_pos(), world.gate(b))
 		message = "Storm the stockade!"
+	elif telchines.behind(at):
+		var there := list.filter(army.at_the_lair)
+		for s: Squad in there:
+			_attack_freely(s)
+			s.target = telchines.wall()
+			s.path = world.march_route(s.plane_pos(), army._beside(s, s.target))
+		message = "Storm the lair!" if there else "No way there on foot: carry them by ship to its beach"
+	elif b.has("foreign") and b["type"] in World.FORTS:
+		if not world.war:
+			message = "You are at peace with %s. Declare war first" % world.rival
+		else:
+			for s in list:
+				_attack_freely(s)
+				s.target = b
+				s.path = world.march_route(s.plane_pos(), army._beside(s, b))
+			message = "Break the %s!" % hud.name_of(b["type"]).get_slice(" (", 0).to_lower()
+	elif b.has("foreign") and b["type"] == "warehouse":
+		if not world.war:
+			message = "You are at peace with %s. Declare war first" % world.rival
+		else:
+			for s in list:
+				_attack_freely(s)
+				if Conquest.walls(b):
+					s.target = b
+				s.path = world.march_route(s.plane_pos(), world.gate(b))
+			message = "Storm the harbour of %s!" % world.islands[b["island"]]["name"]
+			if conquest.home(b["island"]):
+				message += " But %s is their main island: it can't be taken yet" % world.islands[b["island"]]["name"]
 	elif ship and not ship.is_enemy():
 		var h := army.shore(ship)
 		if h == Vector2i.MAX:
@@ -997,25 +1219,159 @@ func order_squads(p: Vector3) -> void:
 				s.ordered = true
 				s.path = world.march_route(s.plane_pos(), Tile.to_plane(h))
 			message = "Marching to board the %s" % ship.title
-	elif not world.island.has(Tile.from_plane(at)):
+	elif world.ground(Tile.from_plane(at)) < 0:
 		message = "Soldiers can't walk on water: right-click one of your ships to go aboard"
 	else:
-		var moved := 0
-		for i in list.size():
-			var s := list[i]
-			var off := Vector2((i % 3 - 1) * 1.5, (i / 3) * 1.4)
-			var path := world.march_route(s.plane_pos(), at + off)
-			if path.is_empty():
-				path = world.march_route(s.plane_pos(), at)
-			if path.is_empty():
-				continue
-			s.path = path
-			s.ordered = true
-			s.target = null
-			s.fighting = false
-			s.remove_meta("board")
-			moved += 1
-		message = "" if moved else "No way there on foot: carry them by ship to another island"
+		var mid := Vector2.ZERO
+		var wide := 0.0
+		for s in list:
+			mid += s.plane_pos() / list.size()
+			wide += s.width() + 0.7
+		var ahead := (at - mid).normalized() if at.distance_to(mid) > 0.5 else list[0].look()
+		var right := Vector2(-ahead.y, ahead.x)
+		_march(Army.line_up(list, at - right * wide * 0.5, at + right * wide * 0.5), true)
+		return
+	hud.update_info()
+
+
+func _attack_freely(s: Squad) -> void:
+	Sounds.ui("draw")
+	s.ordered = false
+	s.leader = null
+	s.facing = NAN
+	if s.order != "charge":
+		s.order = "free"
+
+
+## The squads go to their places on a line (Army.line_up). `as_wide`: as wide as they stood, for none was drawn.
+func _march(places: Array, as_wide := false) -> void:
+	for p: Array in places:
+		if as_wide:
+			p[3] = (p[0] as Squad).abreast
+	if places:
+		Sounds.ui("boots")
+	message = "" if army.march_to(places) else "No way there on foot: carry them by ship to another island"
+	hud.update_info()
+	hud.update_details()
+
+
+## While the right button is held and moves on, the line it draws, with every man's place.
+func _draw_line() -> void:
+	if line_from == Vector2.INF:
+		return
+	var now := get_viewport().get_mouse_position()
+	marks.plan = []
+	if now.distance_to(line_from) < 14.0 or line_at == Vector3.INF:
+		return
+	var p := terrain_at(now)
+	var list := _my_squads()
+	if p != Vector3.INF and list:
+		marks.plan = Army.line_up(list, Vector2(line_at.x, line_at.z), Vector2(p.x, p.z))
+
+
+## An order from the battle menu or its key.
+func give_order(order: String) -> void:
+	var list := _my_squads()
+	if list.is_empty():
+		message = "Pick soldiers first: click them, or drag a box round them"
+	elif order == "follow":
+		if own_squads().size() <= list.size():
+			message = "There is no other squad to follow"
+		else:
+			set_tool("follow")
+			return
+	else:
+		if tool == "follow":
+			set_tool("")
+		message = army.command(list, order)
+		if message == "":
+			Sounds.ui("draw" if order in ["charge", "free"] else "boots")
+	hud.update_info()
+	hud.update_details()
+
+
+func give_form(form: String) -> void:
+	var list := _my_squads()
+	if list.is_empty():
+		message = "Pick soldiers first: click them, or drag a box round them"
+	elif not list.any(func(s: Squad) -> bool: return Squad.can_form(s.kind, form)):
+		message = "A shield wall needs men with shields" if form == "wall" else "A war machine has no formation"
+	else:
+		army.form_up(list, form)
+		Sounds.ui("ready")
+		message = ""
+	hud.update_info()
+	hud.update_details()
+
+
+func toggle_fire() -> void:
+	var bows := _my_squads().filter(func(s: Squad) -> bool: return s.ranged())
+	var shoot := bows.all(func(s: Squad) -> bool: return not s.fire)
+	for s: Squad in bows:
+		s.fire = shoot
+	message = "" if bows else "Only archers and war machines shoot"
+	hud.update_info()
+	hud.update_details()
+
+
+func _set_leader() -> void:
+	var s := squad_at_mouse()
+	if s == null or s.is_enemy():
+		message = "Click one of your other squads"
+		return
+	message = army.command(_my_squads(), "follow", s)
+	set_tool("")
+	hud.update_details()
+
+
+## A click on a squad's card in the battle menu.
+func pick_squad(s: Squad, out: bool) -> void:
+	if out:
+		selected_squads.erase(s)
+	else:
+		selected_squads.assign([s])
+	_selection_changed()
+
+
+## All soldiers of yours on the island of those that are picked.
+func pick_army() -> void:
+	var list := _my_squads()
+	var land_of := func(p: Vector2) -> int:
+		var g := world.ground(Tile.from_plane(p))
+		return g if g >= 0 else world.nearest_island(p)
+	var isle: int = land_of.call(list[0].plane_pos()) if list else current_island()
+	selected_squads.assign(own_squads().filter(func(s: Squad) -> bool: return land_of.call(s.plane_pos()) == isle))
+	_selection_changed()
+
+
+## Sandbox: Telchines come at the soldiers that are picked, about as many as they are.
+func practice_fight() -> void:
+	var list := _my_squads()
+	if list.is_empty():
+		return
+	var mid := list[0].plane_pos()
+	var spot := Vector2.INF
+	var turns := 99
+	for far: float in [16.0, 12.0, 20.0]:
+		for k in 16:  # in front of them if it can be, but where the way is straight
+			var p := mid + list[0].look().rotated((k + 1) / 2 * (1 if k % 2 else -1) * TAU / 16.0) * far
+			var way_ := PackedVector2Array() if world.occupant.has(Tile.from_plane(p)) else world.march_route(p, mid)
+			if way_ and way_.size() < turns:
+				spot = p
+				turns = way_.size()
+	if spot == Vector2.INF:
+		message = "No open ground near them for a fight"
+		hud.update_info()
+		return
+	var way := (mid - spot).normalized()
+	for k in maxi(2, list.size()):
+		var p := spot + way.orthogonal() * ((k % 4) - 1.5) * 3.0 - way * (k / 4) * 2.5
+		if world.march_route(p, mid).is_empty():
+			p = spot
+		var foe := _make_squad("raiders" if k % 3 else "guards", p, "pirates")
+		foe.turn_to(way, true)
+		foe.path = world.march_route(p, mid, true)
+	message = "The Telchines are coming!"
 	hud.update_info()
 
 
@@ -1030,6 +1386,7 @@ func _board_waiting() -> void:
 		elif army.embark(ship, [s]) == 1:
 			s.remove_meta("board")
 			selected_squads.erase(s)
+			Sounds.at("planks", ship.position)
 			message = "%s is aboard the %s" % [s.title, ship.title]
 			hud.update_info()
 			hud.rebuild_actions()
@@ -1042,6 +1399,8 @@ func _board_waiting() -> void:
 
 func land_troops(s: Ship) -> void:
 	var n := army.land(s)
+	if n:
+		Sounds.at("planks", s.position)
 	message = ("%d squad%s ashore" % [n, "" if n == 1 else "s"]) if n else "No open shore within reach of the ship"
 	hud.update_info()
 	hud.rebuild_actions()
@@ -1054,11 +1413,44 @@ func _make_squad(kind: String, at: Vector2, side: String) -> Squad:
 	s.game_speed = speed
 	squad_root.add_child(s)
 	army.add(s)
-	var bar := fleet._health_bar(Vector2(1.1, 0.14), 0.85, side != "player")  # its strength over its head, like a ship's hull
+	var bar := fleet._health_bar(Vector2(1.1, 0.12), 1.45, side != "player")  # its strength over its head, like a ship's hull
 	s.add_child(bar)
 	s.set_meta("bar", bar)
+	_dress(s)
 	_update_squad_bar(s)
 	return s
+
+
+## The colour of whoever holds something: "player", "rival", "pirates"; see-through for nobody.
+func colour_of(who: String) -> Color:
+	match who:
+		"player": return Net.COLOURS[world.colour][1]
+		"rival": return Net.COLOURS[world.rival_colour][1]
+		"pirates": return Color("3a3236")
+	return Color(0, 0, 0, 0)
+
+
+## Both players in their colours: soldiers, the bars over what is the other's.
+func recolour() -> void:
+	for s in army.squads:
+		_dress(s)
+	fleet.repaint()
+	for s in fleet.ships:
+		if s.remote and s.bar:
+			(s.bar.material_override as StandardMaterial3D).albedo_color = colour_of("rival")
+	hud.players.refresh()
+
+
+func _dress(s: Squad) -> void:
+	if s.side == "pirates":
+		return
+	var dye := Net.livery(world.rival_colour if s.side == "rival" else world.colour)
+	if dye:
+		s.set_livery(dye[0], dye[1])
+	elif s.livery:
+		s.undress()
+	if s.side == "rival" and s.has_meta("bar"):
+		((s.get_meta("bar") as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = colour_of("rival")
 
 
 func _update_squad_bar(s: Squad) -> void:
@@ -1068,9 +1460,59 @@ func _update_squad_bar(s: Squad) -> void:
 	bar.scale.x = maxf(share, 0.02)
 
 
+## Archers on the walls let fly: an arrow or two from the top of the building.
+func _on_shot(b: Dictionary, s: Node3D) -> void:
+	if not b.has("node") or (s is Squad and s.aboard):
+		return
+	var node: Node3D = b["node"]
+	var high: float = b.get("high", 1.6)
+	for c in node.get_children() if not b.has("high") else []:
+		if c is MeshInstance3D and c.mesh:
+			high = maxf(high, c.mesh.get_aabb().end.y * 0.8)
+	var p := Tile.center(b["tiles"])
+	for k in 2:
+		var to: Vector2 = (s.plane_pos() - p).normalized() * 0.5 + Vector2.from_angle(randf() * TAU) * 0.4
+		var from := Vector3(p.x + to.x, node.position.y + high, p.y + to.y)
+		if s is Squad:
+			s.shot_at(from)
+		else:
+			var fx: Node3D = Squad.BattleFx.of(squad_root)
+			if fx:
+				fx.arrow(from, s.position + Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(-0.8, 0.8)), false)
+
+
+## The other player's archers shoot on his computer. Here we only see it.
+func _their_archers() -> void:
+	if not conquest.can_fight():
+		return
+	for b: Dictionary in conquest.targets():
+		if not conquest.stands(b):
+			continue
+		var g: Dictionary = Conquest.guard() if b["type"] == "warehouse" else world.types[b["type"]]["guard"]
+		var far: float = g["range"]
+		var best: Node3D = null
+		for s in army.squads:
+			if s.side == "player" and not s.remote and s.aboard == null and s.hp > 0.0 and army._dist(s, b) <= far:
+				best = s
+		if best == null:
+			for s in fleet.own_ships():
+				if s.plane_pos().distance_to(world.gate(b)) - 3.0 <= g.get("ships", far):
+					best = s
+		if best:
+			_on_shot(b, best)
+
+
 func _on_squad_removed(s: Squad) -> void:
+	if Net.on() and s.hp <= 0.0:
+		Net.here.tell_dead(s)
 	selected_squads.erase(s)
-	s.queue_free()
+	if s.hp > 0.0 and s.aboard == null:  # they got away: gone among the bushes, or aboard
+		var t := s.create_tween().set_parallel()
+		for m in s.men:
+			t.tween_property(m, "scale", Vector3.ONE * 0.05, 0.5)
+		t.chain().tween_callback(s.queue_free)
+	else:
+		s.queue_free()
 	hud.rebuild_actions()
 	hud.update_details()
 
@@ -1088,7 +1530,52 @@ func _model_of(b: Dictionary) -> Dictionary:
 		var m := Models.villa(shape, posmod(hash(b["villa"]), 2))
 		return {"mesh": m["mesh"] if is_same(b, all[0]) else null, "spot": m["spots"][place.x + place.y * 2], "middle": all}
 	var h: Vector2i = b["tiles"][0]
+	if b["type"] in World.FORTS or b["type"] == "warehouse":
+		var look := fort_look(b["type"], h, b.get("rot", 0), int(b.get("tier", 1)))
+		return Models.building(def["model"], look[0], look[1], b.get("rot", 0) >= Tile.TURNS, world.plot_size(b["type"]))
 	return Models.building(def["model"], b.get("tier", 1), _variant(h), mirrored(b["type"], h, b.get("rot", 0)), world.plot_size(b["type"]))
+
+
+## How a wall, gate, tower or harbour looks: [tier, variant] for Models.building. Over 10: as on the Jade isles. The variant
+## says which neighbours it joins; a gate that stands alone goes by how it was turned.
+func fort_look(id: String, h: Vector2i, rot_: int, tier := 1) -> Array:
+	var side := 10 if world.region(world.island.get(h, -1)) == "east" and (id != "warehouse" or tier > 1) else 0
+	if id not in ["wall", "gate"]:
+		return [tier + side, 0]
+	var joins := world.joins(h)
+	if id == "gate":
+		joins = 5 if joins in [1, 4, 5] or (joins not in [2, 8, 10] and rot_ % 2) else 10
+	return [tier + side, joins if id == "gate" else joins + 16 * posmod(hash(h * 7 + Vector2i(5, 3)), 4)]  # no two stretches side by side quite the same
+
+
+var _walls_due := {}  # tiles whose piece of wall may join other neighbours now
+
+func _join_walls() -> void:
+	for h: Vector2i in _walls_due:
+		var b: Dictionary = world.occupant.get(h, {})
+		if b and b["type"] in ["wall", "gate"] and b.has("node"):
+			b["node"].queue_free()
+			_add_view(b)
+	_walls_due.clear()
+
+
+## A wall or a tower of ours has been broken down.
+func _on_broken(b: Dictionary) -> void:
+	var p := Tile.center(b["tiles"])
+	Sounds.at("gate", Vector3(p.x, 0, p.y))
+	var fx: Node3D = Squad.BattleFx.of(squad_root)
+	if fx:
+		var y := TerrainChunk.height_at(world, p)
+		fx.dust(Vector3(p.x, y + 0.3, p.y), 9, 0.3)
+		fx.splinters(Vector3(p.x, y + 0.8, p.y), Vector2(0, 1), y, 9)
+	world.remove_at(b["tiles"][0])
+	if b.has("node"):
+		b["node"].queue_free()
+	if is_same(b, selected):
+		_select_none()
+	if b["type"] != "wall":
+		message = "The enemy has broken a %s on %s!" % [hud.name_of(b["type"]).get_slice(" (", 0).to_lower(), world.islands[b["island"]]["name"]]
+		hud.update_info()
 
 
 ## Whether a building is shown turned over: as the player turned it (F), and of the houses every other one the other way.
@@ -1113,7 +1600,7 @@ func _add_view(b: Dictionary) -> void:
 	if m.is_empty():
 		return
 	var node := Node3D.new()
-	if not m.has("middle"):  # a villa looks to the front whichever way its houses were turned
+	if not m.has("middle") and b["type"] not in ["wall", "gate"]:  # a villa looks to the front whichever way its houses were turned
 		_turn(node, b.get("rot", 0))
 	_stand(node, b["type"], b["tiles"])
 	var mi := MeshInstance3D.new()
@@ -1128,7 +1615,7 @@ func _add_view(b: Dictionary) -> void:
 		m["spot"] += mi.position
 	var work: String = world.types[b["type"]].get("work", "sweep" if world.is_house(b["type"]) else "")
 	if work:
-		var w := Worker.make(work, hash(b["tiles"][0]))
+		var w := Worker.make(work, hash(b["tiles"][0]), world.region(b["island"]) == "east")
 		w.position = m["spot"]
 		node.add_child(w)
 		b["worker"] = w
@@ -1163,6 +1650,8 @@ func _add_view(b: Dictionary) -> void:
 ## The forts and the like on islands of their own (World.OUTPOSTS): only to look at so far.
 func _add_outposts() -> void:
 	for o: Dictionary in world.posts:
+		if o.has("kind"):  # Places
+			continue
 		var node := Node3D.new()
 		node.name = o["name"]
 		node.position = Vector3(o["center"].x, o["high"] + 0.13, o["center"].y)
@@ -1212,7 +1701,7 @@ func _on_carrier(c: Dictionary) -> void:
 		c.erase("node")
 	if c["done"]:
 		return
-	var w := Worker.make("haul" if c["back"] else "walk", hash(c["home"]["tiles"][0]))
+	var w := Worker.make("haul" if c["back"] else "walk", hash(c["home"]["tiles"][0]), world.region(c["home"]["island"]) == "east")
 	building_root.add_child(w)
 	c["node"] = w
 
@@ -1232,12 +1721,15 @@ func _place_carriers() -> void:
 
 
 func _on_upgraded(b: Dictionary) -> void:
+	sounds.risen()
 	if b.has("node"):
 		b["node"].queue_free()
 	_villas_due = true
 	_add_view(b)
 
 
+var _plants_wait := false
+var _looked := []  # mouse, camera and land when the tile under the mouse was last worked out
 var _villas_due := false  # houses were built, moved up or pulled down: look which stand together now
 var _villas_new := []      # houses found to stand in another villa than before, still to be drawn
 
@@ -1273,6 +1765,8 @@ func _update_workers() -> void:
 
 ## Whether something burns in a building: a workshop at work, even a slow one, a house somebody lives in, any other always.
 func _fire_lit(b: Dictionary) -> bool:
+	if b.has("foreign"):
+		return b.get("lit", false)
 	if world.is_house(b["type"]):
 		return b.get("residents", 0.0) > 0.0
 	if not world.types[b["type"]].has("produce"):
@@ -1391,6 +1885,257 @@ func _make_thumbs() -> void:
 	vp.queue_free()
 
 
+# --- two players (net.gd) ----------------------------------------------------------
+
+## The island we began on, also as the one who joined.
+func my_start() -> int:
+	var i := world.second if world.second >= 0 and world.owner(world.home) == "rival" else world.home
+	var mine := range(world.islands.size()).filter(world.is_mine)
+	return i if i in mine or mine.is_empty() else mine[0]  # it may have been given up
+
+
+## The second player has picked their island: it is made ready.
+func make_room_for_two(i: int) -> void:
+	world.set_second(i)  # this game began for one: that island gets its mines now
+	world.gen += 1
+	for ch: TerrainChunk in chunks.values():
+		if ch.tiles.any(func(h: Vector2i) -> bool: return world.island.get(h, -1) == i):
+			ch.wild = Wild.grow(world, ch.tiles)
+			ch.rebuild()
+
+
+## What the guest's computer needs to make the same islands, and his own game if he was here before. As World.next.
+func invitation(name_: String) -> Dictionary:
+	return {"map": world.map, "coast": world.coast, "home": world.home, "second": world.second, "sandbox": economy.sandbox, "telchines": economy.telchines,
+		"gold": world.start_gold, "name": name_, "guest": world.guest_state, "colour": world.rival_colour, "rival_colour": world.colour}
+
+
+## The start of the one who joins: his own game as the host kept it, or a new town on the island he picked.
+func _come_as_guest(state: String) -> void:
+	world.rival = Net.here.other if is_instance_valid(Net.here) else world.rival
+	var d: Dictionary = Net.open_state(state) if state else {}
+	if d and SaveGame.fits(d, world):
+		_take_up(d)
+		var home := my_start()
+		for b in world.buildings:
+			if b["type"] == "warehouse":
+				home = b["island"]
+				break
+		rig.set_view(world.harbours[home] + Vector2(7, 12), 40.0)
+		return
+	world.claim_island(world.home, "rival")
+	world.claim_island(world.second)
+	economy.isle(world.second).stock = economy.isle(world.home).stock.duplicate()
+	economy.isles.erase(world.home)
+	rig.set_view(world.harbours[world.second] + Vector2(7, 12), 40.0)
+	hud.update_stats()
+
+
+## The whole game as plain data, for the host to keep.
+func packed() -> Dictionary:
+	var d := SaveGame.pack(world, economy, fleet.ships, army)
+	d["played"] = played
+	return d
+
+
+func _end_multiplayer() -> void:
+	if is_instance_valid(Net.here) and Net.here.state != Net.OFF and Net.here.state != Net.LOADING:
+		Net.here.stop()
+
+
+var _new_foreign: Array[Dictionary] = []
+
+func put_foreign(id: String, tiles: Array[Vector2i], known: Dictionary) -> void:
+	var b := world.add_foreign(id, tiles, known)
+	if b.has("villa"):
+		_new_foreign.append(b)
+	_add_view(b)
+	light_foreign(b)
+
+
+func drop_foreign(b: Dictionary) -> void:
+	if b["type"] in World.FORTS:
+		conquest.heard.erase(b["tiles"][0])
+	world.remove_foreign(b)
+	if b.has("node"):
+		b["node"].queue_free()
+	if is_same(b, selected):
+		_select_none()
+
+
+## All that came with the last word stands: villas look at their neighbours again.
+func finish_foreign() -> void:
+	var again := {}
+	for b in _new_foreign:
+		for o: Dictionary in world.villa(b):
+			again[o["tiles"][0]] = o
+	_new_foreign.clear()
+	for o: Dictionary in again.values():
+		if is_same(world.occupant.get(o["tiles"][0]), o):
+			if o.has("node"):
+				o["node"].queue_free()
+			_add_view(o)
+			light_foreign(o)
+
+
+## Whether they work there and something burns, as the other player's computer says.
+func light_foreign(b: Dictionary) -> void:
+	if b.has("worker"):
+		b["worker"].active = b.get("lit", false)
+	if b.has("node") and b["node"].has_meta("smokes"):
+		for smoke: Smoke in b["node"].get_meta("smokes"):
+			smoke.burn(b.get("lit", false))
+
+
+## Gives a harbour walls and archers.
+func fortify(b: Dictionary) -> void:
+	var price := Conquest.cost(world.region(b["island"]))
+	message = "" if Conquest.fortified(b) else economy.cost_problem_of(price, b["island"])
+	if message == "" and not Conquest.fortified(b):
+		economy.pay_cost(price, b["island"])
+		b["tier"] = 2
+		b.erase("hp")
+		b.erase("down")
+		world.gen += 1
+		_on_upgraded(b)
+		message = "The harbour of %s is fortified" % world.islands[b["island"]]["name"]
+	hud.update_info()
+	hud.update_stats()
+	hud.rebuild_actions()
+	hud.update_details()
+
+
+const TAKEN_ALONG := ["tier", "residents", "progress", "god", "rot", "held", "villa"]
+
+## An island of ours has been taken: town and stores go to the other player as they stand.
+func give_island(i: int) -> void:
+	var here := world.buildings.filter(func(b: Dictionary) -> bool: return b["island"] == i)
+	var rows := []
+	for b: Dictionary in here:
+		var row := {"type": b["type"], "tiles": b["tiles"].duplicate()}
+		for k: String in TAKEN_ALONG:
+			if b.has(k):
+				row[k] = b[k].duplicate(true) if b[k] is Dictionary else b[k]
+		if b.has("owner"):
+			row["farm"] = b["owner"]["tiles"][0]
+		rows.append(row)
+	var stock := economy.isle(i).stock.duplicate()
+	lose_island(i)
+	_leave_island(i)
+	message = "%s has taken %s!" % [world.rival, world.islands[i]["name"]]
+	hud.update_info()
+	hud.update_stats()
+	if is_instance_valid(Net.here):
+		Net.here.tell_taken(i, rows, stock)
+
+
+## Its stores are gone, and its soldiers belong to another island of ours.
+func _leave_island(i: int) -> void:
+	economy.isles.erase(i)
+	var home := range(world.islands.size()).find_custom(world.is_mine)
+	for s in army.squads:
+		if s.home == i and not s.remote:
+			s.home = maxi(home, 0)
+
+
+## Whether an island of ours goes with this building.
+func last_harbour(b: Dictionary) -> bool:
+	return b["type"] == "warehouse" and world.is_mine(b["island"]) and world.of_type(b["island"], "warehouse").size() == 1
+
+
+## Pulling down the last harbour gives the island up: first the player is asked.
+func _ask_give_up(b: Dictionary) -> void:
+	var i: int = b["island"]
+	var name_: String = world.islands[i]["name"]
+	var elsewhere := range(world.islands.size()).any(func(k: int) -> bool: return k != i and world.is_mine(k) and world.of_type(k, "warehouse").size() > 0)
+	if not elsewhere and not economy.sandbox:  # with no island left there would be nothing to go on with
+		message = "%s is your only island, so its harbour must stay. Use Move to put it elsewhere" % name_
+		hud.update_info()
+		return
+	var n := 0
+	var people := 0.0
+	for o in world.buildings:
+		if o["island"] == i and o["type"] not in World.ROADS and not world.types[o["type"]].has("module_of"):
+			n += 1
+			people += o.get("residents", 0.0)
+	var goods := 0.0
+	for good: String in economy.isle(i).stock:
+		goods += economy.isle(i).stock[good]
+	hud.ask.ask("Give up %s?" % name_, "This is its last harbour. Without it you lose the island: everything on it is gone, and anyone may settle it. Your ships and soldiers stay yours.",
+		[["house", str(n), "buildings"], ["person1", str(roundi(people)), "people"], ["warehouse", str(roundi(goods)), "goods"]],
+		"Give up the island", "Keep it", func() -> void:
+			if is_same(world.occupant.get(b["tiles"][0]), b) and last_harbour(b):  # it still stands and is ours
+				give_up_island(i))
+
+
+## An island of ours becomes nobody's, with nothing left on it.
+func give_up_island(i: int) -> void:
+	_clear_island(i)
+	world.claim_island(i, "")
+	_leave_island(i)
+	message = "You have given up %s" % world.islands[i]["name"]
+	_refresh_preview()
+	hud.update_info()
+	hud.update_stats()
+	hud.rebuild_actions()
+
+
+## An island of the other player's is ours now.
+func take_island(i: int, rows: Array, stock: Dictionary) -> void:
+	for b in world.foreign.duplicate():
+		if b["island"] == i:
+			drop_foreign(b)
+	world.claim_island(i)
+	var made := {}
+	for row: Dictionary in rows:
+		var tiles: Array[Vector2i] = []
+		tiles.assign(row["tiles"])
+		if not world.types.has(row["type"]) or tiles.any(func(h: Vector2i) -> bool: return world.occupant.has(h)):
+			continue
+		var b := world.add(row["type"], tiles, false)
+		for k: String in TAKEN_ALONG:
+			if row.has(k):
+				b[k] = row[k]
+		if Conquest.fortified(b):  # its walls are in ruins
+			b["hp"] = 0.0
+			b["down"] = true
+		if world.is_house(b["type"]):
+			economy._reach(int(b["tier"]))
+		made[tiles[0]] = b
+	for row: Dictionary in rows:
+		if row.has("farm") and made.has(row["farm"]) and made.has(row["tiles"][0]):
+			made[row["tiles"][0]]["owner"] = made[row["farm"]]
+	world.gen += 1
+	economy.isle(i).stock = stock
+	for b: Dictionary in made.values():
+		_add_view(b)
+	_villas_due = true
+	Sounds.ui("win")
+	message = "%s is yours!" % world.islands[i]["name"]
+	hud.update_info()
+	hud.update_stats()
+	hud.rebuild_actions()
+
+
+## Both had claimed it, and it is the host's: what stood there is gone.
+func lose_island(i: int) -> void:
+	_clear_island(i)
+	world.claim_island(i, "rival")
+	message = "%s was quicker on %s" % [world.rival, world.islands[i]["name"]]
+	hud.update_info()
+
+
+func _clear_island(i: int) -> void:
+	for b in world.buildings.duplicate():
+		if b["island"] == i:
+			world.remove_at(b["tiles"][0])
+			shipyard.scrap(b)
+			if b.has("node"):
+				b["node"].queue_free()
+			if is_same(b, selected):
+				_select_none()
+
+
 # --- save / load -----------------------------------------------------------
 
 ## Picture on one frame, pack on the next, JSON and the file on a worker. No one frame does all of it.
@@ -1436,14 +2181,15 @@ func save_game(path := SaveGame.PATH) -> String:
 
 ## Picks up the game from a save: the one told, or else the newest that can be read and fits this map.
 func load_game(path := "") -> void:
+	_end_multiplayer()
 	_settle_autosave()
 	var why := ""  # what is wrong with the first one that can't be loaded
 	for p: String in [path] if path else SaveGame.all():
 		var d := SaveGame.read(p)
 		if not d.is_empty() and not SaveGame.fits(d, world):
-			var map := World.map_of(d.get("map", {}))
-			if map.get("maker", 0) in [2, World.Archipelago.VERSION] or (map.is_empty() and int(d["seed"]) == MAP_SEED and int(d["cols"]) == MAP_COLS and int(d["rows"]) == MAP_ROWS):
-				go_to({"map": map, "load": p, "coast": int(d.get("coast", 1))})
+			var next := SaveGame.way_to(p, d)
+			if next:
+				go_to(next)
 				return
 		elif not d.is_empty():
 			_take_up(d)
@@ -1459,16 +2205,17 @@ func load_game(path := "") -> void:
 	hud.update_info()
 
 
-## Starts over: on the islands there are, or with `map` ({} is the fixed map) on others.
-func new_game(sandbox: bool, map := world.map) -> void:
-	if map != world.map or (map.is_empty() and world.coast < 2):
-		go_to({"map": map, "sandbox": sandbox})
+## Starts over: on the islands there are, or with `map` ({} is the fixed map) on others. gold: what the settlers bring,
+## -1 for what the rules sheet says; level: how strong the Telchines are (Telchines.LEVELS), -1 as usual; home: the island to start on.
+func new_game(sandbox: bool, map := world.map, gold := -1, level := -1, home := 0) -> void:
+	_end_multiplayer()
+	if map != world.map or home != world.home or world.second >= 0 or (map.is_empty() and world.coast < 2):
+		go_to({"map": map, "sandbox": sandbox, "gold": gold, "telchines": level, "home": home})
 		return
 	_take_up(_fresh.duplicate(true))
-	economy.sandbox = sandbox
-	hud.sandbox_button.set_pressed_no_signal(sandbox)
+	_set_rules(sandbox, gold, level)
 	_saved_at = -1
-	rig.set_view(world.harbours[0] + Vector2(7, 12), 40.0)
+	rig.set_view(world.harbours[home] + Vector2(7, 12), 40.0)
 	hud.store_panel.shut()
 	hud.production.visible = false
 	hud.trade.visible = false
@@ -1480,6 +2227,25 @@ func new_game(sandbox: bool, map := world.map) -> void:
 	hud.update_stats()
 
 
+## How a new game is to be played (the Rules step of game_setup.gd).
+func _set_rules(sandbox: bool, gold: int, level: int) -> void:
+	economy.sandbox = sandbox
+	economy.telchines = Telchines.usual(sandbox) if level < 0 else level
+	if gold >= 0:
+		economy.gold = gold
+	world.start_gold = gold
+	hud.sandbox_button.set_pressed_no_signal(sandbox)
+	hud.update_info()
+	hud.update_stats()
+
+
+## News of something out in the world: a click on it goes there.
+func tell_of(text: String, at: Vector2) -> void:
+	news_from = [text, at]
+	message = text
+	hud.update_info()
+
+
 ## The town in a few words: for the game menu and the list of saves.
 func about() -> Dictionary:
 	var homes := {}  # island -> houses
@@ -1488,7 +2254,7 @@ func about() -> Dictionary:
 		if world.is_house(b["type"]) and world.is_mine(b["island"]):
 			homes[b["island"]] = homes.get(b["island"], 0) + 1
 			living += b.get("residents", 0.0)
-	var i: int = 0 if homes.is_empty() else homes.keys().reduce(func(a: int, b: int) -> int: return b if homes[b] > homes[a] else a)
+	var i: int = my_start() if homes.is_empty() else homes.keys().reduce(func(a: int, b: int) -> int: return b if homes[b] > homes[a] else a)
 	return {"title": world.islands[i]["name"], "people": int(living), "gold": int(economy.gold), "tier": maxi(economy.reached, economy.reached_east),
 		"played": played, "sandbox": economy.sandbox}
 
@@ -1551,7 +2317,17 @@ func hold() -> void:
 		set_tool("")
 
 
+## Back to the home screen.
+func go_home() -> void:
+	_end_multiplayer()
+	_settle_autosave()
+	World.next = {}
+	if get_tree().current_scene == self:
+		get_tree().change_scene_to_file(HomeScreen.SCENE)
+
+
 func leave() -> void:
+	_end_multiplayer()
 	_settle_autosave()
 	get_tree().quit()
 
@@ -1569,9 +2345,12 @@ func _notification(what: int) -> void:
 func _take_up(d: Dictionary) -> void:
 	_settle_autosave()
 	played = d.get("played", 0.0)
-	army.time = played  # raids and the Kraken wait for a game to have gone on a while
+	army.time = played
 	autosave_clock = 0.0
 	for b in world.buildings:
+		if b.has("node"):
+			b["node"].queue_free()
+	for b in world.foreign:
 		if b.has("node"):
 			b["node"].queue_free()
 	for s in fleet.ships:
@@ -1580,18 +2359,21 @@ func _take_up(d: Dictionary) -> void:
 	for s in army.squads:
 		s.queue_free()
 	army.squads.clear()
-	army.raids.clear()
+	BattleFx.clear()
 	selected_squads.clear()
 	_select_none()
 	SaveGame.restore(d, world, economy)
 	SaveGame.restore_training(d, army, world)
 	world.prepare_walking()
+	world.kinds()  # for the first autosave
 	world.land.reset()
 	_dirty_tiles.clear()
 	_dirty_chunks.clear()
 	preview._ground_at.clear()
-	for b in world.buildings:
+	for b in world.standing():
 		_add_view(b)
+	for b in world.foreign:
+		light_foreign(b)
 	for ch in chunks.values():
 		ch.rebuild()
 	for row in d["ships"]:
@@ -1599,7 +2381,10 @@ func _take_up(d: Dictionary) -> void:
 		s.hp = row.get("hp", s.hp)
 		s.stops = []
 		for idx in row["stops"]:
-			s.stops.append(world.buildings[int(idx)] if idx >= 0 and idx < world.buildings.size() else {})
+			if idx is String or idx is Array:  # a place of others
+				s.stops.append(market.unpacked(idx))
+			else:
+				s.stops.append(world.buildings[int(idx)] if idx >= 0 and idx < world.buildings.size() else {})
 		s.take_plans(row.get("plans", []))
 		s.take_transfers(row.get("transfers", {}))  # saves from before every stop had its own plan
 		s.cargo = row["cargo"]
@@ -1612,13 +2397,25 @@ func _take_up(d: Dictionary) -> void:
 		if row.get("goto") is Array:
 			s.goto = Vector2(row["goto"][0], row["goto"][1])
 		s.title = row.get("name", s.title)
+		s.spared = row.get("spared", 0.0)
+		s.fetch = row.get("fetch", false)
 	for row in d.get("squads", []):
+		if row["kind"] == "raiders":  # from a raid on a harbour, in a very old save: nobody raids them any more
+			continue
 		var q := _make_squad(row["kind"], Vector2(row["pos"][0], row["pos"][1]), row["side"])
+		q.might = row.get("might", 1.0)
 		q.hp = row["hp"]
 		q.home = int(row["home"])
 		q.title = row["title"]
 		if row.get("post") is Array:
 			q.post = Vector2(row["post"][0], row["post"][1])
+		q.order = row.get("order", "free")
+		q.form = row.get("form", "line")
+		q.abreast = int(row.get("abreast", 0))
+		q.fire = row.get("fire", true)
+		if row.get("facing") != null:
+			q.facing = float(row["facing"])
+			q.turn_to(Vector2(sin(q.facing), cos(q.facing)), true)
 		var on := int(row.get("aboard", -1))
 		if on >= 0 and on < fleet.ships.size():
 			q.aboard = fleet.ships[on]
@@ -1635,11 +2432,13 @@ func _take_up(d: Dictionary) -> void:
 		var e: int = int(d["ships"][k].get("escort", -1))
 		if e >= 0 and e < fleet.ships.size():
 			fleet.ships[k].escort = fleet.ships[e]
-	for b in SaveGame.settle_east(d, world, economy):
+	for b in SaveGame.settle_east(d, world, economy) + SaveGame.root_trees(world):
 		if b.has("node"):
 			b["node"].queue_free()
 	for s in fleet.ships:
 		fleet._sail(s)
+	telchines.take_up()
+	places.show()
 	set_tool("")  # what was in hand or lit up under the mouse belonged to the other game
 	hud.sandbox_button.set_pressed_no_signal(economy.sandbox)
 	hud.update_stats()

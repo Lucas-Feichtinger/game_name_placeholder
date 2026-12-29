@@ -48,7 +48,7 @@ func _init(w: World) -> void:
 	_raise()
 	_cut_rivers()
 	heights = natural.duplicate()
-	_settle_all(w.buildings)
+	_settle_all(w.standing())
 	WorkerThreadPool.wait_for_task_completion(job)
 	_draw_maps(shore[0])
 
@@ -378,7 +378,7 @@ func _resettle(patch: Rect2i) -> void:
 ## Starts again from the natural land and everything that stands on it now (a loaded game).
 func reset() -> void:
 	heights = natural.duplicate()
-	_settle_all(world.buildings)
+	_settle_all(world.standing())
 	_draw_all()
 	_show()
 	gates = {}
@@ -507,7 +507,7 @@ func _draw_tile(h: Vector2i) -> void:
 	var c := _cover.get_pixelv(h)
 	c.r = 1.0  # nothing built: the woods' own edge shows
 	c.a = clampf(wood * 1.6 + 0.5, 0.0, 1.0)
-	if ground == "forest":
+	if ground == "forest" or (o.is_empty() and world.woods.get(h, false)):
 		c.a = 0.8  # planted
 	elif not o.is_empty() or t == World.T.RIVER or (t == World.T.GRASS and wood > 0.0):  # ... or the woods were cleared
 		c.r = 0.0

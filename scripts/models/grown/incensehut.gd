@@ -23,6 +23,13 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	E.jar(b, Vector3(1.38, 0, 1.38), 0.75, K.CLAY, null, 88)
 	E.tree(b, Vector3(1.34, 0, -1.34), 0.8, "almond")
 	E.tree(b, Vector3(-1.36, 0, -1.36), 0.55, "olive")
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	E.stone_lantern(b, Vector3(-0.98, 0, 1.38), 500)
+	E.stone_lantern(b, Vector3(1.0, 0, 1.44), 504)
+	for i in 3:
+		E.lantern(b, Vector3(-0.42 + i * 0.42, 0.72, 0.56), 508 + i * 3) if i != 1 else null
+	E.banner(b, Vector3(-1.3, 0, -1.3), 1.1, [T.PURPLE[1], T.PURPLE[2], T.PURPLE[3]], 520)
+	T.cat(b, Vector3(1.4, 0, -1.2), 2.4, P.WHITE, 524)
 	b.spot = Vector3(-0.02, 0, 0.98)
 
 

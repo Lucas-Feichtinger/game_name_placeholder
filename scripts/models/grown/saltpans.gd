@@ -27,6 +27,9 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	K.beam(b, Vector3(0.6, 0.17, 1.22), Vector3(0.84, 0.17, 1.42), 0.07, K.WOOD, 61)
 	for i in 3:
 		P.basket(b, [Vector3(0.44, 0, 0.2), Vector3(0.56, 0, -0.08), Vector3(-0.86, 0, 1.36)][i], 0.15, SALT, 64 + i * 2)
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	T.sacks(b, Vector3(-0.2, 0, 0.42), 2, 500, P.WHITE)
+	E.lantern(b, Vector3(-0.02, 0.98, -0.3), 504)
 	b.spot = Vector3(0.22, 0, 0.62)
 
 

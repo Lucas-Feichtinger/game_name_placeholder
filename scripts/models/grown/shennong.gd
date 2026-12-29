@@ -27,6 +27,13 @@ static func build(b: Models.Builder, _tier: int, _variant: int, _far: int) -> vo
 	_cart(b)
 	E.banner(b, Vector3(-2.14, 0, -1.2), 1.7, E.SILK[1], 200)
 	E.tree(b, Vector3(2.1, 0, -1.2), 1.1, "almond")
+	# (user, 2026-12-25: "what are some buildings still not updated? do them now")
+	for i in 3:
+		E.lantern(b, Vector3(0.0 + i * 0.72, 0.88, 0.54), 500 + i * 3)
+	T.hen(b, Vector3(-0.4, 0, 0.9), 0.4, true, 512)
+	T.hen(b, Vector3(-0.1, 0, 1.2), 2.6, false, 516)
+	T.sacks(b, Vector3(1.96, 0, 1.38), 3, 520)
+	E.stone_lantern(b, Vector3(0.0, 0, 1.44), 526)
 	b.spot = Vector3(0.72, 0.1, 0.42)
 
 

@@ -8,6 +8,8 @@ const COLS := [["Good", 186], ["Made", 100], ["Used", 100], ["Change", 100], ["W
 const REFRESH := 1.0
 const ALL := 0         # the groups to pick from: all goods, a tier (1 to 5), or the building materials
 const MATERIALS := -1
+const SPARE := 5.0     # stock over this helps the workshops that need it along ...
+const LASTS := 5.0     # ... as if it were used up over so many minutes, so that the numbers sink slowly while it runs out
 
 var game: Node
 var hud: Hud
@@ -90,12 +92,15 @@ func _process(dt: float) -> void:
 
 
 ## The numbers for every good on island i (also used by the tests): good -> {made, houses, work, makers,
-## stalled, group, net, stock, short}. made, houses and work are per minute.
+## stalled, waiting, lacks, group, net, stock, short}. made, houses and work are per minute. made is what the workshops get
+## the ingredients for (user, 2026-12-23: "if a production like bread fails at flour, dont show a total + to bread"), work
+## what they would use at their full speed: so the good that is really missing has the minus. lacks: what holds them back.
 static func ledger(e: Economy, w: World, i: int) -> Dictionary:
 	var s: Economy.Isle = e.isle(i)
 	var out := {}
 	var row := func(g: String) -> Dictionary:
-		return out.get_or_add(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "group": 2})
+		return out.get_or_add(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "waiting": 0, "lacks": "", "group": 2})
+	var lines := {}  # good -> [[how much a minute, of what, whether it gets to the stores], ...], one for each workshop
 	for g in s.stock:
 		if s.stock[g] >= 0.5:
 			row.call(g)
@@ -114,13 +119,19 @@ static func ledger(e: Economy, w: World, i: int) -> Dictionary:
 			var p: Dictionary = def["produce"]
 			var per_min: float = 60.0 / p["cycle"] * e.speed(b)
 			var stalled: bool = b.get("status", "Working") != "Working" and b.get("status", "") != "Starting"
+			var status: String = b.get("status", "")
+			var waits: bool = p.get("in", {}).keys().any(func(g: String) -> bool: return status == "Waiting for " + g)
 			for g in p["out"]:
 				var r: Dictionary = row.call(g)
-				r["made"] += p["out"][g] * per_min
+				lines.get_or_add(g, []).append([p["out"][g] * per_min, p.get("in", {}).keys(), not status.begins_with("No harbour")])
 				r["makers"].append(b)
 				r["stalled"] += 1 if stalled else 0
+				r["waiting"] += 1 if waits else 0
 			for g in p.get("in", {}):
 				row.call(g)["work"] += p["in"][g] * per_min
+	var fed := {}
+	for g in lines:
+		_feed(g, out, lines, s.stock, fed)
 	for g in Hud.BASICS:
 		if out.has(g) and out[g]["group"] == 2:
 			out[g]["group"] = 1
@@ -130,6 +141,28 @@ static func ledger(e: Economy, w: World, i: int) -> Dictionary:
 		r["stock"] = s.stock.get(g, 0.0)
 		r["short"] = r["net"] < -0.005
 	return out
+
+
+## Works out what is made of a good with the ingredients there are, those first. Gives how much of it reaches the stores.
+static func _feed(g: String, out: Dictionary, lines: Dictionary, stock: Dictionary, fed: Dictionary) -> float:
+	if fed.has(g) or not lines.has(g):
+		return fed.get(g, 0.0)
+	fed[g] = 0.0
+	var least := 0.999
+	for line: Array in lines[g]:
+		var share := 1.0
+		for need: String in line[1]:
+			var used: float = out[need]["houses"] + out[need]["work"]
+			var comes := _feed(need, out, lines, stock, fed) + maxf(0.0, stock.get(need, 0.0) - SPARE) / LASTS
+			var part := clampf(comes / used, 0.0, 1.0) if used > 0.0 else 1.0
+			share = minf(share, part)
+			if part < least:
+				least = part
+				out[g]["lacks"] = need
+		out[g]["made"] += line[0] * share
+		if line[2]:
+			fed[g] += line[0] * share
+	return fed[g]
 
 
 ## What a group lists: [the goods themselves, everything that goes into making them]. For a tier those its people
@@ -202,7 +235,7 @@ func refresh(anew := false) -> void:
 		sections = [["Building materials" if picked == MATERIALS else "What they need", goods[0]], ["What goes into it", goods[1]]]
 		var listed := {}
 		for g: String in goods[0] + goods[1]:
-			listed[g] = data.get(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "net": 0.0, "stock": 0.0, "short": false})
+			listed[g] = data.get(g, {"made": 0.0, "houses": 0.0, "work": 0.0, "makers": [], "stalled": 0, "waiting": 0, "lacks": "", "net": 0.0, "stock": 0.0, "short": false})
 		data = listed
 	var lists := sections.map(func(part: Array) -> Array: return part[1])
 	if _same_list(i, lists, anew):  # the same goods: only the numbers move, so nothing jumps under the mouse
@@ -300,7 +333,23 @@ func _row(g: String, r: Dictionary) -> Button:
 	sign_.name = "Trouble"
 	sign_.position = Vector2(-2, 6)
 	cells[3].add_child(sign_)
-	_cells[g] = [b, cells]
+	var pin := UiTheme.button("", func() -> void: hud.pins.toggle(_shown[0], g))  # watch it, top left
+	pin.custom_minimum_size = Vector2(26, 26)
+	pin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pin.icon = Art.icon("sign_pin", 18)
+	pin.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		pin.add_theme_stylebox_override(state, UiTheme.box(Color(UiTheme.INK, 0.12 if state in ["hover", "pressed"] else 0.0), UiTheme.ROUND_IN, 3))
+	pin.set_meta("card_side", SIDE_RIGHT)
+	hud.card.on(pin, func() -> Dictionary:
+		var there: bool = hud.pins.has(_shown[0], g)
+		return Hud.HoverCard.plain("Take the pin out" if there else "Pin it", "" if there else "%d pins are the most. Take one out first." % hud.pins.MOST if hud.pins.full() else "Shows at the top left how it changes, wherever you look."))
+	var space := Control.new()
+	space.custom_minimum_size.x = 4
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(space)
+	line.add_child(pin)
+	_cells[g] = [b, cells, pin]
 	return b
 
 
@@ -310,13 +359,16 @@ func _set_row(g: String, r: Dictionary) -> void:
 	if not b.has_meta("short") or b.get_meta("short") != r["short"]:
 		b.set_meta("short", r["short"])
 		b.add_theme_stylebox_override("normal", UiTheme.box(Color(UiTheme.BAD, 0.13) if r["short"] else Color(0, 0, 0, 0), UiTheme.ROUND_IN, 3))
+	var pin: Button = _cells[g][2]
+	pin.visible = game.world.is_mine(_shown[0])
+	pin.modulate.a = 1.0 if hud.pins.has(_shown[0], g) else 0.32
 	var used: float = r["houses"] + r["work"]
 	var makers: int = r["makers"].size()
 	var net: float = r["net"]
 	var stalled: int = r["stalled"]
 	var shops := str(makers) if makers else "none"
 	var now := [
-		["%.2f" % r["made"] if r["made"] > 0.0 else "–", UiTheme.INK if r["made"] > 0.0 else UiTheme.SOFT],
+		["%.2f" % r["made"] if r["made"] > 0.005 else "0" if makers else "–", UiTheme.BAD_INK if r["lacks"] else UiTheme.INK if r["made"] > 0.0 else UiTheme.SOFT],
 		["%.2f" % used if used > 0.0 else "–", UiTheme.INK if used > 0.0 else UiTheme.SOFT],
 		[UiTheme.signed(net, 2) if absf(net) > 0.005 else "0", UiTheme.GOOD_INK if net > 0.005 else UiTheme.BAD_INK if net < -0.005 else UiTheme.SOFT],
 		[shops, UiTheme.BAD_INK if stalled or (makers == 0 and used > 0.0) else UiTheme.INK if makers else UiTheme.SOFT],
