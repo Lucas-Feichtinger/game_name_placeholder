@@ -1,8 +1,9 @@
 # Godot itself (too big for GitHub; put it back in tools/godot to play or build) and the editor's cache
 tools/godot/
 .godot/
-# build/ itself goes in (user, 2026-12-25); its log only names folders on this computer
-build/log.txt
+# of build/ only the two zips go in (user, 2026-12-25 and 2026-12-29): the Windows zip holds the .exe and .pck
+build/*
+!build/*.zip
 # old copies from before there was git
 _backup/
 # other people's pictures, only for looking at
